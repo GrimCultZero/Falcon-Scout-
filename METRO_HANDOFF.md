@@ -749,3 +749,110 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
 - Suggested next task: the fix task queued after P4a (#22 LinkedIn-first for connected leads, the FIREBELLY writing rules, #23 retry
   failed website scans, #24 no false disclaimers), then the showcase for Wednesday (METRO_PLAN 25). Map the first real Linked Helper
   webhook bodies when they arrive.
+
+---
+
+### 2026-11-30 21:45 Kyiv - P4b, LinkedIn first for connected leads + FIREBELLY writing rules + no false disclaimers + retry failed site scans - DONE (code, tests, a scratch run on a COPY with real model calls and real site fetches; nothing run on the live app or in Oleh's Chrome; the live app was not restarted)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the task asked for xhigh, the effort setting itself is not visible to me.
+- Branch / commits: metro/phase-4b (from main 289f003), merged into main, both pushed.
+  - 0aba87d feat(metro): P4b - LinkedIn first for connected leads, FIREBELLY writing rules, no false disclaimers, retry failed site scans
+  - 0f8d58e Merge metro/phase-4b into main
+  - (this entry: docs(metro): P4b handoff entry)
+- Done, Part A (METRO_PLAN 22, LinkedIn first):
+  1. Connected = L1 the built intro (working day 0), L2 observation + offer written for chat (working day 4, under 90 words, no
+     subject, no link unless a case is matched, then the link under it), L3 a short close (working day 9, under 50 words). Dates by
+     `add_working_days` (`writing.linkedin_first_steps`, `step_dates`).
+  2. The email wave is written in the same Write chains click, every email marked "only if no reply", starting L3 + 3 working days
+     (working day 12), on DIFFERENT facts: `chains.allocate` deals each fact out once (L2 first, then the hook and approach emails,
+     then L3, then the email close); `lint_wave` also flags a fact of one wave coming back in the other. Connected with no sendable
+     email = the LinkedIn wave alone (one model call, it does not wait). Connected with an email but only ONE usable fact = the
+     LinkedIn wave alone, and the panel says why (an email wave would have to reuse the fact).
+  3. A reply stops everything: `accounts.stop_company` (built in P3) cancels every unsent touch of the company; nothing sends yet,
+     so nothing new to wire. Every email touch carries `only_if_no_reply` for the sender (Phase 4).
+  4. Chain tab: "LinkedIn first" and "Email, only if no reply on LinkedIn", each message with its working day and date "if L1 goes
+     today". Linked Helper CSV: L1-L3 in order, `metro_day_N` (working day) and a NEW column `metro_date_N`.
+  5. A plain draft in P3b's mixed shape is rewritten LinkedIn first by the next Write chains click (its cell says so); an approved,
+     sending or hand-edited one keeps its shape and the panel says why. Edited or approved L2 / L3 are kept by any rewrite.
+  6. The 50/50 test: NOT built; a design note in DESIGN.md (P4b section).
+- Done, Part B (FIREBELLY rules), in the prompt AND as lint rules: plain fact (the FIREBELLY example is the prompt's reference shape
+  and passes the lints as L2 and as a hook email); a niche-specific WHY line per client niche (`writing.NICHE_WHY`); lint `praise`
+  (incl. "Keep up the great work"), `generic_why` ("I've seen / noticed that when an agency"), `filler` ("Came across", "I came
+  across", "I stumbled upon", "Hope you're well"), `case_phrase` ("Here's a similar project of ours"), `questions` (one per
+  message), lengths (approach 120, L2 90, L3 50 words). "Came across" left the lead-in pools.
+- Done, Part C: INTRO_CLOSES "Just glad to be in touch."; `disclaimer` lint ("no agenda", "nothing to sell", "not selling anything",
+  "no pitch", "no strings attached" and a few more) in writing.py AND chaincheck's BANNED (P3's chains too).
+  Stored touches that still contain one (live DB, read only, 30 Nov 21:00): lead 16 TriosCo step 1 (LinkedIn intro) and lead 76
+  Magnitude Digital step 1 (LinkedIn intro), both "no agenda", both PLAIN drafts: the next Write chains click rewrites them.
+- Done, Part D (METRO_PLAN 23): a failed scan is not enriched ("enriched" filter leaves it out; new filter value "site did not
+  answer"; a row tag); the Enrich card says "N sites did not answer - Retry" with "Retry website scan (N)": browser-like user agent
+  and a 30 s timeout first; still blocked = the browser reading is queued as a NEW job kind `website` (there was no existing website
+  kind in the extension, so I added one); the fit score is worked out after. A lead with no fit shows "not scored: no website data"
+  (or "... the site did not answer"), never 0 or blank.
+- Done, Part E: `lh_webhook_samples.local.json` does not exist (no real Linked Helper call yet), mapper unchanged. Country codes:
+  Monaco (MCO) added; the test passes on the live jobs table.
+- **The run on a copy** (`tools/scratch_check.py --copy-live`, then `--db` on the same file:
+  `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261130-202433\upwork_jobs_copy.db`; real model calls through the CLI bridge,
+  real site fetches):
+  - Write chains (campaign USA CAN Agency Claude 1, 10 primaries with a channel): 8 connected leads got LinkedIn first. EVERY L2 and
+    L3 passes every check, the new lints included. Run line: 1 ready to review, 6 with issues (email flags: "short call" in a tip, a
+    tagline read back, the word "prices"; and the model's own angle warnings), 7 colleagues held.
+  - Mark Spera's panel: "LinkedIn first · Mon 30 Nov to Fri 11 Dec", then "Email, only if no reply on LinkedIn · Wed 16 Dec to Wed 6
+    Jan"; facts: L2 = their SaaS clients, hook email = case studies, approach = services, L3 = team of 25, email close = Inc 5000.
+    His L2: "Growth Marketing Pro works with SaaS companies like SentinelOne and HiBob. For software like theirs, buyers search for the
+    problem and compare tools on Google long before they book a demo ... We can be your behind-the-scenes Google Ads and SEO team,
+    under your name ... When several SaaS clients need search work in the same month, how does your team handle the load?"
+  - Kyrin Hall (connected, no email): the LinkedIn wave alone.
+  - What the real run taught, fixed in code and pinned: the email hook repeated L2's niche sentence (prompt: the hook email gives the
+    reason from another side); "a one-line reply here is enough" was contracted to "here's enough"; every L3 ended with that same
+    line (the job text no longer hands it to the model). These three fixes came AFTER the run: the chains on the copy are from before.
+  - Failed scans: NOT 5 but **93** companies of that campaign carry a failed 25 Nov scan. Retry website scan on the copy: 529 s,
+    **60 read now, 33 still blocked** (browser readings queued). The 5 named: Digitopia fit 65 and Integrated Media Group fit 60
+    (shortlisted now), Localogy (streetfightmag.com) fit 30, Magnero and Percepture still blocked (browser queue).
+- Not done / deferred, and why:
+  - The browser reading itself was not run (it needs the reloaded extension in Oleh's Chrome and his OK for company sites).
+  - Case quality: the automatic match gave an online-games SEO case to two SaaS agencies and a Ukrainian real-estate developer to a
+    mortgage / real-estate agency; L2 carries the link because P3b's rule calls any niche + service match a direct fit. Not changed.
+  - One L3 invented a time-zone remark ("you're ahead of our day" for New York). The prompt now forbids location / time-zone claims
+    the facts do not state; no lint can catch every invention.
+  - Resume after a restart (runqueue) is not wired for the retry run; a restart mid-run just leaves the rest "did not answer".
+- Acceptance checks (METRO_TASK.md "Done means"):
+  - Tests for the schedule (working days, email wave at L3 + 3, nothing reused across the waves), each lint rule, the FIREBELLY
+    example, the retry path (mocked fetch), the fit-coverage-0 display, the intro close: PASSED (tests/metro/test_metro_p4b.py, 92
+    checks; tests/metro/p4b-ui.test.js).
+  - scratch_check on a COPY: a connected lead shows the LinkedIn-first wave with dates and the later email wave in the panel: PASSED
+    (Mark Spera, above). Write chains on the copy: L2 messages pass the new lints: PASSED (8 of 8 connected; bridge answered).
+  - Whole suite `node tests/run_all.mjs --python`: PASSED, 77 JS suites, 52 Python suites, 0 failing.
+- Tests: new tests/metro/test_metro_p4b.py, tests/metro/p4b-ui.test.js; updated test_metro_phase3.py, test_metro_phase3b.py (P3b's
+  connected pins moved to the pure `wave_steps` or to a not-connected lead), p3b-ui.test.js (track line).
+- Files changed: api/metro/{rescan, routes_p4b}.py (new); api/metro/{writing, chains, chaincheck, exports, gate, results, router,
+  routes_p1, webscan}.py; api/country_codes.py; frontend/src/metro/lib/p4b.js (new); frontend/src/metro/{components/LeadPanel,
+  components/LeadsTab}.jsx, lib/chainView.js; metro-linkedin/{manifest.json, limits.js, scrape.js, background.js, popup.html,
+  popup.js}; tests (above); DESIGN.md (section 25, "How P4b built it" + the 50/50 note), WORKLOG.md, METRO_PLAN.md (22-24 done),
+  METRO_TASK.md. No schema change. frontend/dist rebuilt (git-ignored).
+- Decisions made on my own (need Oleh's OK):
+  1. Fact order: L2 gets the BEST fact (the warmer channel first); L3 gets its own fact only when 4+ are usable, else it calls back to
+     L2's point. The email wave after LinkedIn is 3 emails, 4 only with 6+ usable facts.
+  2. One usable fact + an email = no email wave (rather than reuse the fact).
+  3. The approach email gets a SECOND matching case when one exists (so the two waves do not show the same project).
+  4. Email offsets after LinkedIn in working days: hook 12, approach 16, tip 22, close 27 (P3b's 0/5/14/21 calendar days, converted).
+  5. A lead-in is optional now (the approved FIREBELLY shape opens on the fact); code no longer adds "Noticed that".
+  6. L2 / L3 are chat messages: "Hi <first>,", no sign-off; the 300-character limit stays for the intro and pointer only.
+  7. Browser fallback = a new `website` job kind; reading company sites is an OPTIONAL extension permission Oleh grants once from the
+     popup (the Phase 2 pin "no <all_urls> in host_permissions" stays true). The browser reads the home page only.
+  8. Dates are shown "if L1 goes today" (Kyiv); nothing schedules yet.
+- Questions for Oleh:
+  1. Read two or three L2s on the live app after Write chains: is this the voice for Wednesday? (Mark Spera's is quoted above.)
+  2. Cases: keep the automatic link under L2, or only a hand-picked one ("Change case") for LinkedIn?
+  3. 93 failed scans: retry all now (about 9 minutes; 33 may need the browser reading), or only the shortlisted / connected ones?
+- What Oleh must do by hand, in this order:
+  1. Restart falconscout.bat (new backend code), then Ctrl+F5 on the Metro page.
+  2. Leads > USA CAN campaign > Enrich card > "Retry website scan (93)" (about 9 minutes; the header strip shows it). The fit scores
+     follow by themselves; then "Write hooks (N shortlisted without hooks)" for the newly shortlisted (Digitopia, IMG ...).
+  3. Optional, for the 33 still blocked: chrome://extensions > Metro LinkedIn Scraper > Reload (version 0.2.0) > its popup > "Allow
+     reading company websites" (Chrome asks once) and keep "Take jobs from Metro" on.
+  4. Write card > "Write chains (N with a channel · M waiting)": rewrites the connected leads LinkedIn first (and the two drafts with
+     "no agenda"). Model calls, your click. Then read each panel's Chain tab, Change case where the case is weak, Approve.
+  5. Delete the scratch copy when done: `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261130-202433\`.
+  6. `API_FEED_NOT_FETCHING.md` (untracked, project root) is still not mine; left uncommitted.
+- Suggested next task: the showcase for Wednesday (METRO_PLAN 25) from the chains Oleh rewrites on Tuesday; then Phase 4 sending
+  (`only_if_no_reply` and the working-day dates are ready for the scheduler).
