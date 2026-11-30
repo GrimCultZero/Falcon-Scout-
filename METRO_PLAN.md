@@ -279,3 +279,37 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
 23. [done P4b] Found 28 Nov: 5 connected leads with real agency sites and business emails (Joe Freeman digitopia.agency, Bob Generale percepture.com, Gil Lantini growwithimg.com, Ilhami G. magnero.com, Bill Dinan streetfightmag.com) have NO fit score, so no hooks and no chain, because their 25 Nov website scan failed ("the site did not answer") and a failed scan counts as "enriched" forever, so no button re-tries it. Fix: (a) a failed scan is NOT "enriched": it shows as "site did not answer" in the table and in the Enrich card's count ("5 sites did not answer - Retry"); (b) "Retry website scan (N)" re-reads them (with a browser-like user agent and a longer timeout; then the browser reading as a fallback if the plain fetch is blocked); (c) a lead whose fit coverage is 0 is shown as "not scored: no website data", never as fit 0 / silently missing.
 24. [done P4b] Oleh, 28 Nov (small wording fix, next task after P4a; do NOT edit writing.py while P4a is uncommitted): no false disclaimers. "No agenda beyond that" is untrue - we do have an agenda. In api/metro/writing.py INTRO_CLOSES replace "No agenda beyond that, just glad to be in touch." with "Just glad to be in touch." and add a lint rule (BANNED) for "no agenda", "nothing to sell", "not selling anything", "no pitch" and similar in every message the model or code writes. Chains already written keep the old line until rewritten: list the touches that contain it in the handoff so Oleh can rewrite or edit them before sending.
 25. Oleh, 30 Nov: the presentation to his superiors moved to WEDNESDAY 2 Dec. The HTML showcase (generic outreach message vs Metro's) gets reworked only AFTER the planned builds are finished (P4a, then the fix task with #22 LinkedIn-first, the FIREBELLY writing rules, #23 retry scans, #24 no false disclaimers), so it shows the real final chains. Target: showcase ready Tuesday 1 Dec evening.
+26. DECISION (Oleh, 30 Nov) - LinkedIn Wizard and Email Wizard, built like DevScout's (Phases 4-5, now the next build after the Wednesday showcase).
+    LinkedIn: Linked Helper STAYS for connect campaigns and Data Enrichment. The LinkedIn Wizard (Metro's own extension sender, DevScout's
+    li-sender model and caps: 20 messages/day, 60/week, 3/hour, 9-18 weekdays; refuse if any earlier conversation; crash = unconfirmed,
+    never retried; first launch = one watched message) sends the personalised messages to CONNECTED leads only - expected volume about
+    100-150 messages a month out of ~1,000 connects. Several LinkedIn accounts, like DevScout (up to 3 messengers), each with its own caps
+    and counters (metro_senders, role messenger / scraper). 2 more LinkedIn accounts will be added for SCRAPING only, each with its own
+    daily visit budget, to raise the total scraping capacity (DevScout's per-account visit counting and monthly tally). Safety: one
+    process per account per week (the existing week mode: a Linked Helper week or a Metro week), never Linked Helper and Metro on the
+    same account in the same week; a setting for the safe limits.
+    Email (settled earlier, METRO_PLAN "Email" row): the Email Wizard sends over IMAP/SMTP from the itforce.ua mailbox (hosting at
+    Ukraine.com.ua; SPF, DKIM, DMARC pass; mail-tester 10/10), plain text, DevScout's safety model ported (test mode on by default, per-run
+    limit, daily cap, 60-180 s gaps, stop at first error, fail-closed send log, idempotent per lead + step, scheduled sending in Kyiv time),
+    own Message-ID and In-Reply-To threading, a copy to Sent via IMAP, inbox sweep for replies / bounces / auto-replies. Artem's NEW
+    mailbox on that hosting is still to be created; it starts at 5-10 a day for two weeks. Several mailboxes allowed (metro_senders).
+27. Found 30 Nov after the first big chain run (55 leads: 23 ready, 16 leads with flagged touches): most flags are FALSE POSITIVES of the
+    chain checks, fix in the next small task: (a) `price` fires on "compare products and prices" - flag only a price or rate (a currency
+    sign or a number with /hour, per month...), not the word "prices"; (b) `number` fires on a number inside the company's own name
+    ("215 Marketing") - ignore numbers that are part of the company name or domain; (c) `delivery` fires on "demand jumps overnight" -
+    match the delivery claim ("work done overnight", "overnight for you"), not every "overnight"; (d) `tagline` now contradicts the
+    approved FIREBELLY rule (state the observed fact plainly, e.g. "your team already handles Shopify design, Google Ads and PPC") -
+    flag only a quoted or near-verbatim slogan / meta description, not a plain list of their services; (e) `this_company` fired on a tip
+    email opening "One setting that helps home services accounts..." - check the rule's trigger; (f) `names_list` for three CITIES is
+    minor - allow places, keep the rule for client / brand names. Real ones stay: `call_ask`, `length` (L2 over 90 words).
+    For Wednesday Oleh approves those touches with "Send anyway" or edits them in the panel.
+28. Oleh, 30 Nov: he cannot see at a glance which leads have chains. Add a "Chain" column to the SHORTLIST box too (the same pill as the
+    main Leads table: ready to review / do not send as is / approved / held / waiting for a channel / not written; a click opens the lead
+    panel at its Chain tab), and a filter "Chain: any / ready to review / do not send as is / approved / held / waiting / not written" on
+    the Leads table, plus counts in the Write card that are clickable and set that filter.
+29. [in P4c Part D] Oleh, 30 Nov: the P4c stepper becomes a METRO LINE. The five steps are stations
+    on a line in the campaign's line colour (agency = lime #B8F82C, niche = cyan #37bbd5); passed stations filled, the current one a
+    large ring with the wagon icon (brand/metro-wagon) above it, later ones hollow; each station's count under its name like a
+    platform sign ("Shortlist · 79"); while a run is going, the segment between the stations it connects animates lightly (transform /
+    opacity only). Metro opens each campaign on the step that needs Oleh next (e.g. Chains when chains wait for review), not on Import;
+    runs keep going when he switches steps. Same look as the brand-refresh draft (docs/brand-refresh/Metro.dc.html).

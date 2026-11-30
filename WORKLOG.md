@@ -11477,3 +11477,46 @@ Copy: C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261130-202433\upwork_jo
 Live DB, read only: 2 stored touches carry a false disclaimer (TriosCo and Magnitude Digital, step 1, plain drafts: Write chains
 rewrites them). Tests: new tests/metro/test_metro_p4b.py and p4b-ui.test.js; P3b pins of the connected shape moved to the pure
 `wave_steps`; country codes: Monaco (MCO) added. node tests/run_all.mjs --python: 77 JS, 52 Python, 0 failing.
+
+## 2026-11-30 22:55 Kyiv - P4c started, PAUSED before any code (owner's laptop battery)
+Branch metro/phase-4c (from main 10f1472). No code changed yet. This entry carries the analysis so the next session starts at Part B's code.
+- Read: METRO_TASK.md (P4c, Parts A-D), METRO_PLAN 22-29 + Hard rules, the P4a/P4b handoff entries, LeadsTab.jsx, chainView.js,
+  routes_p3.py, chains.recheck / approve / edit_touch / chain_status, chaincheck.py, writing.lint_message / lint_wave.
+- DB copy (read-only backup, outside the repo; NOT made by scratch_check, so use `scratch_check.py --db` on it or make a fresh one):
+  C:\Users\syzov\AppData\Local\Temp\falcon-scratch\p4c-20261130-224047\upwork_jobs_copy.db
+- What the copy holds: 250 live touches; 16 leads with failing TOUCHES; 0 approved, 0 send-anyway. Flags by rule: tagline 5,
+  this_company 5, names_list 4, price 3, delivery 1, length 1, call_ask 1, number 1. NOTE: chain_status also marks a lead "issues"
+  for CHAIN-level flags in chain_json (angle warnings from the model, fact_reused, repeat, similar_questions); about 27 leads carry
+  some, so the "Flagged" chip will stay well above the touch-level count after Part B. The handoff must say this plainly.
+- Part B diagnosis per rule (each seen on the copy):
+  (a) price: chaincheck uses hooks.PRICE_RX (has `price[sd]?`, `costs?`, `fees?`) and PRICE_IN_TIP (has `prices?`, `fees?`): fired
+      on "compare products and prices" (2x) and "exam fees". Plan: one chain regex = currency sign; currency code/word next to a
+      number; "per hour", "/hr", "/hour", "/month", "/mo", "hourly rate", "a month for". Leave hooks.PRICE_RX (facts) alone.
+  (b) number: "215" in "215 Marketing". Plan: remove the company name / company domain from the text before reading numbers
+      (check_touch gets own_names; recheck passes lead.company_name + company domain). Not a blanket allow of the number.
+  (c) delivery: DELIVERY_TERMS has bare "overnight" ("demand jumps overnight"). Plan: match the claim ("done / delivered / ready
+      overnight", "overnight for you", "while you sleep", "by morning").
+  (d) tagline: any shared 5-gram with title/meta/h1 fires (service lists). Plan: flag a quoted span from the tagline, or a run of
+      7+ tagline words in order (ignoring and/&/punctuation) with 4+ content words that are not service words. Calibrated on the
+      copy: service lists (TriosCo L3, Digital Xplode, GMP "works with companies like ...", The Profound Agency) pass; 215
+      Marketing's close ("helps franchise brands sell units and launch locations") would stay flagged as near-verbatim.
+  (e) this_company: the rule demands every approach / tip / close open on their name or "you/your" in the first two paragraphs.
+      Fired on 4 TIP emails (they open on a tip for the client niche by design) and on Full Circle's close, which names "Full
+      Circle" but not the full "Full Circle Marketing and Design". Plan: tips (value / value4) exempt; accept a short form of the
+      name (generic suffixes like Marketing / Agency / Design / Group / LLC stripped).
+  (f) names_list: cities ("Providence, Boston and New York"); also services / platforms ("Meta Ads, LinkedIn Ads, CRO, RevOps",
+      "Facebook, Instagram, LinkedIn and TikTok", HubSpot's "Marketing, Sales, Content Hub"). Plan: places never count (list + "in /
+      across / offices in" before the list); proposed own decision: service and platform names do not count either (same logic as
+      (d)); clients, brands they work for and case names still do.
+  Real ones that stay: Selfcraft Media L2 length (91 words) and its tip's call_ask ("Short calls are mostly wrong numbers" - about
+  call reporting; the task says keep call_ask, so Oleh uses Send anyway or edits).
+  Re-check of stored touches: chains.recheck(s, lead, campaign) already re-runs checks only (no text, approvals or send_anyway_at
+  touched). Plan: init_db runs a one-time recheck of every written chain when a setting `chain_checks_version` is older than the
+  code's (no run resumes by itself at startup - runqueue - so no race), plus a route for evidence; tests pin text unchanged and
+  send_anyway_at kept. Existing pins to update: tests/metro/test_metro_phase3b.py lines 120-123 (names_list, tagline), 294
+  (DELIVERY_TERMS).
+- Part A notes: the chip counts must come from routes_p3.campaign_chains_summary's `states` (p3_cells -> chain_status over the
+  shortlisted). Map: written = Ready to review, issues = Flagged, approved, held, waiting, ready + none = Not written. Plan: one
+  shared helper for the summary and a new review-list route. Approve = POST /leads/{id}/chain/approve (send_anyway flag);
+  edit = PUT /touches/{id}.
+- Next session: Part B code + tests first, then A, then C, then D; deadline merge + push by Tue 1 Dec 12:00 Kyiv.
