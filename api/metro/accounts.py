@@ -6,11 +6,16 @@ the company stops every channel for all of them (`stop_company`, called by the r
 
 Who is primary, first rule that separates them:
   1. a real person (a "lead" whose name is the company's own name is a company page, never primary);
-  2. a hand choice (`make_primary`) is kept until changed;
-  3. persona score, higher first;
-  4. who can be reached now: LinkedIn connected, then a sendable email, then invited;
-  5. the more senior title (founder / owner / CEO / president / managing partner first);
-  6. the older lead (smaller id).
+  2. a hand choice (`make_primary`) is kept until changed; so is (P4a) a primary whose chain is approved, sending, or edited by
+     hand: its work is never moved to a colleague behind Oleh's back;
+  3. (P4a, fix 14: chains are written only for a lead with a channel) a lead that can be reached NOW (LinkedIn connected or a
+     sendable email) before one that cannot;
+  4. persona score, higher first;
+  5. who can be reached now: LinkedIn connected, then a sendable email, then invited;
+  6. the more senior title (founder / owner / CEO / president / managing partner first);
+  7. the older lead (smaller id).
+A primary that loses its place (a colleague got an email) has its plain DRAFT chain removed, so its facts are free for the new
+primary's wave (P4a: before, the old draft kept holding them in the ledger).
 """
 from __future__ import annotations
 
@@ -44,8 +49,31 @@ def reach(lead: MetroLead) -> int:
     return 0
 
 
+def has_channel(lead: MetroLead) -> bool:
+    """P4a, fix 14: the lead can be written to now: a sendable email (verified or domain_ok) or a LinkedIn connection."""
+    return reach(lead) >= 2
+
+
 def rank_key(lead: MetroLead) -> tuple:
-    return (is_company_page(lead), -(lead.persona_score or 0), -reach(lead), not bool(SENIOR.search(lead.title or "")), lead.id)
+    return (is_company_page(lead), not has_channel(lead), -(lead.persona_score or 0), -reach(lead), not bool(SENIOR.search(lead.title or "")), lead.id)
+
+
+def committed(s: Session, lead: MetroLead) -> bool:
+    """Its chain is approved, sending or edited by hand: it keeps the primary place."""
+    if lead.chain_approved_at is not None:
+        return True
+    return s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.status != "cancelled",
+                                      (MetroTouch.status.in_(("scheduled", "sent", "unconfirmed"))) | MetroTouch.edited_at.isnot(None)
+                                      | MetroTouch.approved_at.isnot(None)).count() > 0
+
+
+def choose(s: Session, group: list[MetroLead]) -> list[MetroLead]:
+    """[primary, *held] for one company's usable leads, by the rules above. Reads only."""
+    if not group:
+        return []
+    picked = [l for l in group if l.account_role == "primary" and (_picked_by_hand(l) or committed(s, l))]
+    primary = picked[0] if picked else sorted(group, key=rank_key)[0]
+    return [primary] + sorted([l for l in group if l.id != primary.id], key=rank_key)
 
 
 def assign(s: Session, leads: list[MetroLead]) -> dict[int, list[MetroLead]]:
@@ -62,12 +90,17 @@ def assign(s: Session, leads: list[MetroLead]) -> dict[int, list[MetroLead]]:
                                           MetroLead.status == "new").all()
         if not group:
             continue
-        picked = [l for l in group if l.account_role == "primary" and _picked_by_hand(l)]
-        primary = picked[0] if picked else sorted(group, key=rank_key)[0]
-        ordered = [primary] + sorted([l for l in group if l.id != primary.id], key=rank_key)
+        ordered = choose(s, group)
+        primary = ordered[0]
+        demoted = [l.id for l in ordered[1:] if l.account_role == "primary"]
         for l in ordered:
             l.account_role = "primary" if l.id == primary.id else "held"
             l.primary_lead_id = None if l.id == primary.id else primary.id
+        if demoted:
+            from .hooks import _clear_drafts
+            _clear_drafts(s, demoted)          # the old primary's plain draft: its facts go back to the company's pool
+            s.flush()
+            s.expire_all()
         out[lead.company_id] = ordered
     return out
 

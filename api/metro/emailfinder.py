@@ -15,7 +15,9 @@ with its Data credits; Apollo only as a fallback).
               promotes an address to `verified`: a domain that accepts mail says nothing about the mailbox.
 
 Only `verified` addresses are ever eligible for email (Phase 4 enforces it; `emailable()` is the one test).
-Metro calls no paid email service itself: no Apollo API key is used here.
+Metro calls no paid email service itself: no Apollo API key is used here. P4a (28 Nov): Hunter.io (free plan, API) is Metro's
+second finder, by button only, in `hunter.py`; its `accept_all` answers are stored as `catch_all` (not sendable until checked).
+Linked Helper's results can also arrive by its "Send person to webhook" action (`lhwebhook.py`), with the same rules as the CSV.
 """
 from __future__ import annotations
 
@@ -40,7 +42,10 @@ from .suppression import normalize
 EXPORT_COLUMNS = ["profile_url", "first_name", "last_name", "company", "title", "metro_lead_id"]
 VERIFIED_WORDS = {"verified", "valid", "deliverable", "safe", "ok"}
 INVALID_WORDS = {"invalid", "undeliverable", "bounced", "risky_invalid", "bad"}
-STATUSES = ("unverified", "domain_ok", "verified", "invalid")
+STATUSES = ("unverified", "domain_ok", "verified", "invalid", "catch_all")
+# P4a: `catch_all` = Hunter's "accept_all": the company's server accepts any address, so this one could not be confirmed. It is
+# NOT sendable until Oleh marks it verified, and the free domain check never turns it into `domain_ok` (its domain does take mail).
+NOT_RECHECKED = ("verified", "catch_all")
 
 
 def emailable(lead: MetroLead) -> bool:
@@ -240,7 +245,7 @@ def check_emails(s: Session, leads: list[MetroLead], *, mx: MxLookup | None = No
     mx = mx or nslookup_mx
     res, cache = Counter(), {}
     for l in leads:
-        if not l.email or l.email_status == "verified":
+        if not l.email or l.email_status in NOT_RECHECKED:
             continue
         if not normalize("email", l.email):
             l.email_status, l.email_checked_at = "invalid", utcnow()
@@ -283,7 +288,7 @@ def start_mx_check(campaign_id: int, *, include_checked: bool = True, mx: MxLook
         targets: dict[str, list[int]] = {}
         with Session(get_engine()) as s:
             for l in s.query(MetroLead).filter(MetroLead.campaign_id == campaign_id, MetroLead.email.isnot(None)).all():
-                if l.email_status == "verified" or (not include_checked and l.email_status in ("domain_ok", "invalid")):
+                if l.email_status in NOT_RECHECKED or (not include_checked and l.email_status in ("domain_ok", "invalid")):
                     continue
                 if not normalize("email", l.email):
                     l.email_status, l.email_checked_at = "invalid", utcnow()
@@ -329,7 +334,7 @@ def start_mx_check(campaign_id: int, *, include_checked: bool = True, mx: MxLook
                     if dom not in verdict:
                         continue
                     for l in s.query(MetroLead).filter(MetroLead.id.in_(ids)).all():
-                        if l.email_status == "verified":
+                        if l.email_status in NOT_RECHECKED:
                             continue
                         if v is True:
                             l.email_status, l.email_checked_at = "domain_ok", utcnow()

@@ -5,23 +5,50 @@
 // P3b (27 Nov): the chain is a WAVE (DevScout's shape): its ONE angle and the 2-3 facts it uses are shown above the messages, each
 // message says its job, a failing wave says "Do not send as is", and "Change case" picks the case under the approach email (the
 // cases matching the agency's client niche and the service first, then all).
-import { useCallback, useEffect, useState } from 'react'
+// P4a (Minor fixes 12 and 13, Oleh 28 Nov): this is the ONE place for a lead's details. The Leads table, a shortlist row and every
+// hooks count open it; it slides in from the right, fixed to the viewport (the page behind stays where it was), scrolls on its own,
+// has Summary · Hooks · Chain tabs (it opens at the one that was clicked), Prev / Next (and the arrow keys) through the list it was
+// opened from, and Esc / Close. The summary shows the email with its status (catch-all amber), its source and "I verified it".
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill, input } from './ui.jsx'
 import { Empty } from './Marks.jsx'
 import { chainPill, channelsText, sizeNote, touchHead, trackText } from '../lib/chainView.js'
+import { canMarkVerified, emailChip, neighbours, panelKey } from '../lib/p4a.js'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
 const h4 = { margin: '16px 0 6px', fontSize: 12, fontWeight: 800, color: METRO.teal, letterSpacing: '0.05em', textTransform: 'uppercase' }
 
-export default function LeadPanel({ leadId, onClose, onChanged, onOpenLead }) {
+const SECTIONS = [['summary', 'Summary'], ['hooks', 'Hooks'], ['chain', 'Chain']]
+
+export default function LeadPanel({ leadId, section = 'summary', list = null, onClose, onChanged, onOpenLead }) {
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
+  const [tab, setTab] = useState(section)
+  const [evidence, setEvidence] = useState(null)
+  const bodyRef = useRef(null)
+  const refs = { summary: useRef(null), hooks: useRef(null), chain: useRef(null) }
+  const nav = neighbours(list, leadId)
+  const go = useCallback((id) => { if (id != null) onOpenLead?.(id) }, [onOpenLead])
   const load = useCallback(async () => {
     try { setD(await api(`/leads/${leadId}/panel`)); setError('') } catch (e) { setError(e.message) }
   }, [leadId])
-  useEffect(() => { setD(null); load() }, [load])
+  useEffect(() => { setD(null); setEvidence(null); load() }, [load])
+  // open at the section that was clicked (a hooks count opens at Hooks); Prev / Next keep the section shown
+  const jump = useCallback((key) => {
+    setTab(key)
+    const el = refs[key]?.current, box = bodyRef.current
+    if (el && box) box.scrollTop = key === 'summary' ? 0 : el.offsetTop - box.offsetTop - 6
+  }, [])     // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (d && d.lead?.id === leadId) jump(tab) }, [d, leadId])     // eslint-disable-line react-hooks/exhaustive-deps
+  const onScroll = () => {
+    const box = bodyRef.current
+    if (!box) return
+    let cur = 'summary'
+    for (const [k] of SECTIONS) { const el = refs[k].current; if (el && el.offsetTop - box.offsetTop - 40 <= box.scrollTop) cur = k }
+    if (cur !== tab) setTab(cur)
+  }
   // a chain run finishing (the header strip) reloads the panel, so a rewrite shows up by itself
   useEffect(() => {
     const h = () => setTimeout(load, 1200)
@@ -29,10 +56,22 @@ export default function LeadPanel({ leadId, onClose, onChanged, onOpenLead }) {
     return () => window.removeEventListener('metro-progress', h)
   }, [load])
   useEffect(() => {
-    const esc = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
+    const key = (e) => {
+      if (e.key === 'Escape') { onClose(); return }
+      const k = panelKey(e)
+      if (!k) return
+      const to = k === 'prev' ? nav.prev : nav.next
+      if (to != null) { e.preventDefault(); go(to) }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [onClose, nav.prev, nav.next, go])
+  const loadEvidence = async () => { if (!evidence) { try { setEvidence(await api(`/leads/${leadId}/evidence`)) } catch (e) { setError(e.message) } } }
+  const markVerified = async () => {
+    await api(`/leads/${leadId}/email-status`, { method: 'POST', json: { status: 'verified' } })
+    await load(); onChanged?.()
+    return `${d?.lead?.email} marked verified`
+  }
 
   const changed = (chain) => { if (chain) setD((x) => (x ? { ...x, chain } : x)); onChanged?.() }
   const approve = async (sendAnyway) => {
@@ -62,13 +101,26 @@ export default function LeadPanel({ leadId, onClose, onChanged, onOpenLead }) {
           <div style={{ fontSize: 17, fontWeight: 800 }}>{lead ? (lead.full_name || '(no name)') : 'Loading ...'}</div>
           {lead && <div style={muted}>{lead.title}{lead.company_name ? ` · ${lead.company_name}` : ''}{lead.location ? ` · ${lead.location}` : ''}</div>}
         </div>
-        <button type="button" className="mt-panel-x" onClick={onClose} aria-label="Close the panel" data-testid="panel-close">×</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
+          {nav.total > 1 && nav.pos && <span style={{ ...muted, marginRight: 2 }} data-testid="panel-pos">{nav.pos} of {nav.total}</span>}
+          <button type="button" className="mt-panel-nav" onClick={() => go(nav.prev)} disabled={nav.prev == null} aria-label="Previous lead (up arrow)" title="Previous lead (up arrow)" data-testid="panel-prev">‹</button>
+          <button type="button" className="mt-panel-nav" onClick={() => go(nav.next)} disabled={nav.next == null} aria-label="Next lead (down arrow)" title="Next lead (down arrow)" data-testid="panel-next">›</button>
+          <button type="button" className="mt-panel-x" onClick={onClose} aria-label="Close the panel (Esc)" title="Close (Esc)" data-testid="panel-close">×</button>
+        </div>
       </div>
-      <div className="mt-panel-body">
+      <div className="mt-panel-tabs" role="tablist" aria-label="Lead sections">
+        {SECTIONS.map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`mt-panel-tab${tab === k ? ' is-on' : ''}`} onClick={() => jump(k)} data-testid={`panel-tab-${k}`}>
+            {label}{k === 'hooks' && d ? ` (${d.hooks.length})` : ''}{k === 'chain' && d?.chain?.touches?.length ? ` (${d.chain.touches.length})` : ''}
+          </button>
+        ))}
+      </div>
+      <div className="mt-panel-body" ref={bodyRef} onScroll={onScroll}>
         <Err error={error} />
         {!d ? <Empty moving>Loading ...</Empty> : (
           <>
             {/* summary */}
+            <div ref={refs.summary} />
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} data-testid="panel-summary">
               <Pill color={METRO.teal}>fit {lead.fit_score ?? '-'}</Pill>
               <Pill color={METRO.teal}>persona {lead.persona_score ?? '-'} {lead.persona_verdict || ''}</Pill>
@@ -78,6 +130,8 @@ export default function LeadPanel({ leadId, onClose, onChanged, onOpenLead }) {
               {lead.account_role === 'held' && <Pill color="#8a6d00">held: same company</Pill>}
               {lead.account_role === 'primary' && d.colleagues.length > 0 && <Pill color={METRO.teal}>primary contact</Pill>}
             </div>
+            <EmailLine lead={lead} onMark={markVerified} />
+            {lead.waiting && <div className="mt-warn-line" data-testid="panel-waiting">Chain: {lead.waiting}</div>}
             {(chain?.notes?.angle || d.angle) && <p style={{ fontSize: 13, margin: '10px 0 0' }} data-testid="panel-angle"><b>Angle:</b> {chain?.notes?.angle || d.angle}</p>}
             <CompanyFacts c={d.company} />
             {d.why_scored.length > 0 && <div style={{ ...muted, marginTop: 6 }}><b>Why it scored:</b> {d.why_scored.slice(0, 5).join('; ')}</div>}
@@ -96,7 +150,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onOpenLead }) {
             {lead.status === 'new' && <div style={{ marginTop: 6 }}><Btn small kind="ghost" onClick={() => decide('junk')}>Mark junk</Btn></div>}
 
             {/* hooks */}
-            <div style={h4}>Hooks ({d.hooks.length})</div>
+            <div style={h4} ref={refs.hooks} data-testid="panel-hooks">Hooks ({d.hooks.length})</div>
             {d.hooks.length === 0 && <div style={muted}>No hooks yet. "Write hooks" on the Enrichment card writes them for the shortlisted leads.</div>}
             {d.hooks.map((h) => (
               <details key={h.id} className="mt-hook" data-testid="panel-hook">
@@ -113,9 +167,17 @@ export default function LeadPanel({ leadId, onClose, onChanged, onOpenLead }) {
                 </div>
               </details>
             ))}
+            <details style={{ marginTop: 8 }} onToggle={(e) => { if (e.currentTarget.open) loadEvidence() }} data-testid="panel-evidence">
+              <summary style={{ cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>All stored evidence{evidence ? ` (${evidence.evidence.length})` : ''}</summary>
+              {!evidence ? <div style={muted}>Loading ...</div> : (
+                <table style={{ fontSize: 11, marginTop: 6 }}><tbody>{evidence.evidence.map((e) => (
+                  <tr key={e.id}><td style={{ paddingRight: 8, verticalAlign: 'top' }}>{e.id}</td><td style={{ paddingRight: 8, verticalAlign: 'top' }}><code>{e.path}</code></td>
+                    <td style={{ paddingRight: 8 }}>{String(e.value).slice(0, 160)}</td><td style={{ whiteSpace: 'nowrap' }}>{e.at}</td></tr>))}</tbody></table>
+              )}
+            </details>
 
             {/* chain */}
-            <div style={{ ...h4, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ ...h4, display: 'flex', alignItems: 'center', gap: 8 }} ref={refs.chain} data-testid="panel-chain">
               <span>Chain</span>
               <Pill color={pill.color}>{pill.label}</Pill>
               {chain?.track && <span style={{ ...muted, textTransform: 'none', letterSpacing: 0, fontWeight: 600 }} data-testid="chain-track">{trackText(chain.track, chain.notes)}</span>}
@@ -147,6 +209,25 @@ export default function LeadPanel({ leadId, onClose, onChanged, onOpenLead }) {
         )}
       </div>
     </aside>
+  )
+}
+
+// P4a: the email address, its status in words (catch-all is amber, with its plain tooltip), where it came from, a personal address
+// kept as a second one, and "I verified it" when Oleh checked it another way.
+function EmailLine({ lead, onMark }) {
+  if (!lead) return null
+  const chip = emailChip(lead)
+  return (
+    <div style={{ fontSize: 12.5, marginTop: 8 }} data-testid="panel-email">
+      <b>Email:</b> {lead.email || <span style={muted}>none yet</span>}
+      {lead.email && <span title={chip.title} style={{ marginLeft: 6 }}><Pill color={chip.color}>{chip.label}</Pill></span>}
+      {lead.email_source && <span style={muted}> · from {lead.email_source === 'linkedhelper' ? 'Linked Helper' : lead.email_source === 'hunter' ? 'Hunter' : lead.email_source}</span>}
+      {lead.hunter?.score != null && lead.email_source === 'hunter' && <span style={muted}> · Hunter score {lead.hunter.score}</span>}
+      {canMarkVerified(lead) && <span style={{ marginLeft: 8 }}><Btn small kind="ghost" onClick={onMark} data-testid="panel-mark-verified"
+        title="You checked this address another way (a reply, a call, their site): mark it verified so it can be sent to">I verified it</Btn></span>}
+      {lead.other_emails?.length > 0 && <div style={muted}>Also known: {lead.other_emails.join(', ')} (kept as a second address)</div>}
+      {lead.hunter && lead.hunter.result !== 'found' && <div style={muted}>Hunter: {lead.hunter.note || lead.hunter.result} ({String(lead.hunter.at || '').slice(0, 10)})</div>}
+    </div>
   )
 }
 

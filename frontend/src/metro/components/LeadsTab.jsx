@@ -14,12 +14,16 @@ import { METRO } from '../theme.js'
 import ImportDialog from './ImportDialog.jsx'
 import EnrichPanel from './EnrichPanel.jsx'
 import LeadPanel from './LeadPanel.jsx'
+import CampaignCards from './CampaignCards.jsx'
+import LhPendingDialog from './LhPendingDialog.jsx'
 import { Btn, Err, LinePill, Logo, MoreMenu, Pill, card, input } from './ui.jsx'
 import { Empty } from './Marks.jsx'
-import { enrichNextLabel, join, part, plural } from '../lib/resultLines.js'
+import { useProgress } from '../lib/progressStore.js'
+import { join, part, plural } from '../lib/resultLines.js'
 import { campaignToShow, readLeadsView, writeLeadsView } from '../lib/metroState.js'
 import { chainPill, chainStatesLine, channelsText } from '../lib/chainView.js'
 import { companiesOf, scopeLabel } from '../lib/scopeLabels.js'
+import { SHORTLIST_TIP, chainsButton, emailChip, enrichButtons, hooksButton, retryDelay } from '../lib/p4a.js'
 
 const store = typeof window !== 'undefined' ? window.localStorage : null
 
@@ -32,6 +36,11 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   const [pipe, setPipe] = useState(null)
   const [f, setF] = useState(() => readLeadsView(store, pickedId).filters)
   const [panel, setPanel] = useState(() => readLeadsView(store, pickedId).panel)
+  // P4a fix 13: ONE lead panel; it opens at a section (summary / hooks / chain) and Prev / Next walk the list it was opened from
+  const [panelAt, setPanelAt] = useState({ section: 'summary', list: null, n: 0 })
+  const [lhPending, setLhPending] = useState(0)        // P4a Part B: people Linked Helper sent who are in no campaign
+  const [showPending, setShowPending] = useState(false)
+  const [campaignsError, setCampaignsError] = useState('')
   const [chainSum, setChainSum] = useState(null)
   const [cases, setCases] = useState(null)
   const [ticked, setTicked] = useState(new Set())
@@ -49,8 +58,20 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   const [sc, setSc] = useState(null)               // P3b #5: what the buttons will really process among the rows shown
 
   // The campaign list is read again every time this tab is shown and after any campaign change (create, delete, edit).
-  const loadCampaigns = useCallback(() => api('/campaigns').then((j) => setCampaigns(j.campaigns)).catch((e) => setError(e.message)), [])
+  // P4a fix 11 (the restore bug of 28 Nov): a failed read is asked again (the launcher opens the page while the backend still starts),
+  // and until the list arrives the remembered campaign stays open; the cards never replace it because of a failed read.
+  const retryRef = useRef({ attempt: 0, timer: null })
+  const loadCampaigns = useCallback(() => {
+    clearTimeout(retryRef.current.timer)
+    return api('/campaigns').then((j) => { retryRef.current.attempt = 0; setCampaignsError(''); setCampaigns(j.campaigns) })
+      .catch((e) => {
+        const a = retryRef.current.attempt++
+        setCampaignsError(`${e.message} Trying again ...`)
+        retryRef.current.timer = setTimeout(() => loadCampaigns(), retryDelay(a))
+      })
+  }, [])
   useEffect(() => { if (active) loadCampaigns() }, [active, rev, loadCampaigns])
+  useEffect(() => () => clearTimeout(retryRef.current.timer), [])
   // A remembered campaign that no longer exists falls back to the picker (only then).
   useEffect(() => { if (campaigns && pickedId && campaignToShow(pickedId, campaigns) === null) onCampaign(null) }, [campaigns, pickedId, onCampaign])
   // Another campaign: its own remembered filters and panel.
@@ -67,7 +88,6 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   const picked = all.find((c) => c.id === pickedId) || null
   const campaignId = picked && line && picked.type !== line ? null : pickedId
   const campaign = all.find((c) => c.id === campaignId) || null
-  const listed = all.filter((c) => !line || c.type === line)
 
   // The filters as query parameters: the same for the table, the ids and the batch buttons.
   const filterParams = useCallback(() => {
@@ -101,6 +121,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
         api(`/leads/scope?${filterParams()}`).catch(() => null)])    // optional: a backend from before P3b has no such route
       setData(d); setPipe(pl); setUsable(uu.total); setRemaining(rr.total); setNoDomain(nn.total); setLastRun(d.last_run); setPlans(pn)
       setChainSum(cs); setCases(ca.total); setSc(scp); setError('')
+      api('/lh-pending').then((x) => setLhPending(x.total || 0)).catch(() => setLhPending(0))      // optional: a backend from before P4a
     } catch (e) { setError(e.message) }
   }, [campaignId, f, limit, filterParams, nextParams])
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [load])
@@ -111,6 +132,14 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
     window.addEventListener('metro-progress', h)
     return () => window.removeEventListener('metro-progress', h)
   }, [load])
+  // P4a: when a run of this campaign ENDS (Hunter, chains, hooks, enrich), the table, the cards' counts and the shortlist are read
+  // again, so found emails and new chains show without a reload.
+  const runningHere = useProgress().runs.filter((r) => r.status === 'running' && (!r.campaign_id || r.campaign_id === campaignId)).length
+  const wasRunningHere = useRef(0)
+  useEffect(() => {
+    if (wasRunningHere.current > runningHere) { load(); setTick((x) => x + 1) }
+    wasRunningHere.current = runningHere
+  }, [runningHere, load])
 
   const shown = data.leads
   const scope = ticked.size > 0 ? { n: ticked.size, what: 'ticked' } : { n: data.total, what: 'shown' }
@@ -186,12 +215,10 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   // P3b #5: a label says what the button will really process: "Write hooks (13 shortlisted · 8 companies)", never the rows merely shown
   const tickedRows = shown.filter((l) => ticked.has(l.id))
   const tickedCompanies = companiesOf(tickedRows)
-  const hooksLabel = ticked.size ? scopeLabel('Write hooks', { n: ticked.size, what: 'ticked', companies: tickedCompanies })
-    : scopeLabel('Write hooks', { n: sc?.shortlisted ?? 0, what: 'shortlisted', companies: sc?.shortlisted_companies ?? 0 })
+  const hooksBtn = hooksButton(sc, ticked.size, tickedCompanies)       // P4a fix 19: shortlisted WITHOUT hooks; greys out at 0
   const deepLabel = ticked.size ? scopeLabel('Queue deep readings', { n: ticked.size, what: 'ticked', companies: tickedCompanies })
     : scopeLabel('Queue deep readings', { n: sc?.shortlisted ?? 0, what: 'shortlisted', companies: sc?.shortlisted_companies ?? 0 })
-  const chainsLabel = ticked.size ? scopeLabel('Write chains', { n: ticked.size, what: 'ticked', companies: tickedCompanies })
-    : scopeLabel('Write chains', { n: chainSum?.shortlisted ?? pipe?.write?.ready ?? 0, what: 'shortlisted', companies: chainSum?.companies ?? 0 })
+  const chainsBtn = chainsButton(chainSum, ticked.size, tickedCompanies)   // P4a fix 14: only leads with a channel are written
   const download = async (what) => {
     let r
     r = await fetchOrExplain(`/metro/campaigns/${campaignId}/export/${what}`)
@@ -207,8 +234,12 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
       : join([`Saved ${name}`, part(info.emails, 'email'), part(info.no_sendable_address, 'approved lead', 'approved leads', 'without a sendable address left out')])
   }
 
-  // The label of an "Enrich next N" button is plain (F5, Oleh 25 Nov): how many it will take. What those companies have is said in the small line.
-  const nextLabel = (n) => enrichNextLabel(Math.min(n, plans?.plans?.[String(n)]?.companies ?? n))
+  // The label of an "Enrich next N" button is plain (F5, Oleh 25 Nov): how many it will take. P4a fix 16: fewer left than a batch =
+  // ONE button "Enrich the 7 left", never two identical ones.
+  const enrichBtns = enrichButtons(plans?.pool?.companies ?? remaining)
+  // P4a fix 13: open the one lead panel at a section, remembering the list it came from (Prev / Next walk it)
+  const openPanel = (id, section = 'summary', list = null) => { setPanelAt((x) => ({ section, list, n: x.n + 1 })); setPanel(id) }
+  const tableIds = shown.map((l) => l.id)
   const toggleAll = () => setTicked(ticked.size === shown.length ? new Set() : new Set(shown.map((l) => l.id)))
 
   const setFilter = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setLimit(PAGE) }
@@ -217,11 +248,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        <select style={{ ...sel, minWidth: 240, fontWeight: 700 }} value={campaignId || ''} data-testid="leads-campaign"
-          onChange={(e) => onCampaign(Number(e.target.value) || null)}>
-          <option value="">Choose a campaign...</option>
-          {listed.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.leads})</option>)}
-        </select>
+        {campaignId && <button type="button" className="mt-linkish" onClick={() => { setPanel(null); onCampaign(null) }} data-testid="all-campaigns"
+          title="Back to the campaign cards" style={{ fontSize: 12.5 }}>← All campaigns</button>}
+        {campaignId && <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }} data-testid="leads-campaign">{campaign ? campaign.name : (campaigns ? '' : 'Loading the campaign ...')}</h2>}
         {campaign && <LinePill type={campaign.type}>{campaign.type} · {campaign.status}</LinePill>}
         {campaign && <Btn kind="ghost" small onClick={() => onOpenBrief?.(campaign.id)} data-testid="open-brief"
           title="The campaign page: brief, offer, launch checklist, import records">Brief and settings</Btn>}
@@ -229,11 +258,10 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
       </div>
 
       {!campaignId && (
-        <div style={{ ...card, fontSize: 13, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }} data-testid="leads-empty">
-          <Empty>{listed.length ? 'Choose a campaign above to see its leads and import a list, or start a new one.' : 'No campaign yet. Create one to import a list into.'}</Empty>
-          <Btn onClick={() => onCreateCampaign?.()} data-testid="create-campaign">Create campaign</Btn>
-        </div>
+        <CampaignCards campaigns={campaigns} line={line} loading={campaigns == null} error={campaignsError}
+          onOpen={(id) => onCampaign(id)} onNew={() => onCreateCampaign?.()} />
       )}
+      {campaignId && campaignsError && <div style={{ fontSize: 12, color: METRO.errorText }} data-testid="campaigns-retry">{campaignsError}</div>}
 
       {campaignId && pipe && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }} data-testid="pipeline">
@@ -241,14 +269,17 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
             sub={join([part(pipe.import.new, 'ready', 'ready'), part(pipe.import.junk, 'junk', 'junk'), part(pipe.import.suppressed, 'suppressed', 'suppressed'),
               part(pipe.import.previously_contacted, 'previously contacted', 'previously contacted')]).replace(/, /g, ' · ')}>
             <Btn small onClick={() => setShowImport(true)} data-testid="open-import">Import CSV</Btn>
+            {lhPending > 0 && <div style={{ marginTop: 6 }}><button type="button" className="mt-linkish" onClick={() => setShowPending(true)} data-testid="lh-pending-link"
+              title="Linked Helper sent these people to Metro's webhook, but they match no lead of any campaign. Nothing is added by itself: add them here or dismiss them."
+              style={{ fontSize: 11.5 }}>{lhPending} {lhPending === 1 ? 'person' : 'people'} from Linked Helper not in any campaign</button></div>}
           </Stage>
           <Stage n="2" title="Enrich" line={`${pipe.enrich.ready} ready`}
             sub={campaign?.type === 'agency' ? 'Domain and website scan, then the browser readings' : 'Domain, website scan and PageSpeed, then the browser readings'}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <Btn small kind={remaining === 0 ? 'ghost' : 'primary'} onClick={() => enrichNext(20)} disabled={remaining === 0} data-testid="enrich-next-20"
-                title="The next 20 companies of the current filter and sort that are not enriched yet. Companies with a website come first; the ones without a website only after them.">{nextLabel(20)}</Btn>
-              <Btn key={50} small kind="secondary" onClick={() => enrichNext(50)} disabled={remaining === 0} data-testid="enrich-next-50"
-                title="The next 50 companies, companies with a website first">{nextLabel(50)}</Btn>
+              {enrichBtns.map((b, i) => (
+                <Btn key={`${i}-${b.take}`} small kind={b.kind} onClick={() => enrichNext(b.take)} disabled={!!b.disabled} data-testid={i === 0 ? 'enrich-next-20' : 'enrich-next-50'}
+                  title={`The next ${b.take} companies of the current filter and sort that are not enriched yet. Companies with a website come first; the ones without a website only after them.`}>{b.label}</Btn>
+              ))}
               <MoreMenu testid="enrich-more">
                 <Btn small kind="ghost" onClick={enrich} disabled={eligible === 0} title="Runs on the ticked rows, or on every row the filters show; above 50 it asks first." data-testid="enrich-btn">{ticked.size ? scopeLabel('Enrich', { n: eligible, what: 'ticked', companies: tickedCompanies }) : scopeLabel('Enrich all', { n: eligible, what: 'shown', companies: sc?.usable_companies ?? 0 })}</Btn>
                 {noDomain > 0 && <Btn small kind="ghost" onClick={retryShown} data-testid="retry-domains" title="Run the website finder again (name patterns, then an AI lookup with web search) for the companies in this view that were tried and still have no website">{`Retry domain (${ticked.size ? 'ticked' : `${noDomain} tried, not found`})`}</Btn>}
@@ -268,9 +299,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
           <Stage n="3" title="Write" line={chainSum ? `${chainSum.shortlisted} shortlisted · ${plural(chainSum.companies, 'company', 'companies')}` : `${pipe.write.ready} shortlisted`}
             sub={(chainSum && chainStatesLine(chainSum.states)) || 'One chain per company: its best contact; colleagues are held'}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <Btn small onClick={writeChains} disabled={!(ticked.size || chainSum?.shortlisted)} data-testid="write-chains"
-                title="One wave per company (its best contact), one call through /claude: ONE angle, 2-3 facts, 3-4 emails; the LinkedIn intro and the pointer are built by code for connected leads. Rewrites the draft waves (never an approved one). The checks run in code; nothing is sent.">
-                {chainsLabel}</Btn>
+              <Btn small onClick={writeChains} disabled={!ticked.size && chainsBtn.disabled} data-testid="write-chains"
+                title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. A connected lead with no email gets its LinkedIn intro (built by code). Never rewrites an approved wave or emails you edited. Nothing is sent.">
+                {chainsBtn.label}</Btn>
               <MoreMenu testid="write-more">
                 <Btn small kind="ghost" onClick={importCases} data-testid="import-cases" title="Read itforce.ua/en/cases and store every English case with its industry tags. The chain attaches one, chosen by code.">
                   {cases ? `Read the case pages again (${cases} stored)` : 'Import IT Force case pages'}</Btn>
@@ -290,7 +321,8 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
       )}
 
       {campaignId && campaign && <EnrichPanel campaign={campaign} refreshKey={tick} onChanged={load} targetIds={targetIds}
-        scope={scope} ticked={ticked.size > 0} hooksLabel={hooksLabel} deepLabel={deepLabel} logosMissing={chainSum?.logos_missing || 0} onReadLogos={readLogos} />}
+        scope={scope} ticked={ticked.size > 0} hooksBtn={hooksBtn} deepLabel={deepLabel} logosMissing={chainSum?.logos_missing || 0} onReadLogos={readLogos}
+        onOpenLead={openPanel} />}
 
       {campaignId && (
         <div style={card}>
@@ -336,14 +368,15 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
               <thead>
                 <tr style={{ textAlign: 'left', color: METRO.teal, fontSize: 12 }}>
                   <th style={{ width: 28 }}><input type="checkbox" aria-label="Tick all shown" checked={shown.length > 0 && ticked.size === shown.length} onChange={toggleAll} /></th>
-                  <th>Person and company</th><th>Fit</th><th>Channels</th><th>Hooks</th><th>Chain</th>
+                  <th>Person and company</th><th title={`Fit score (0-100) from the website scan and the browser readings. ${SHORTLIST_TIP}`} style={{ cursor: 'help' }}>Fit</th><th>Channels</th><th>Hooks</th><th>Chain</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((l) => {
                   const ch = channelsText(l.channels)
                   const pill = chainPill(l.chain)
-                  const openRow = (e) => { if (e.target.closest('input,a,button,select,details,summary')) return; setPanel(l.id) }
+                  const openRow = (e) => { if (e.target.closest('input,a,button,select,details,summary')) return; openPanel(l.id, 'summary', tableIds) }
+                  const chip = emailChip(l)
                   return (
                     <tr key={l.id} className={`mt-row${panel === l.id ? ' is-open' : ''}`} onClick={openRow} data-testid="lead-row" data-lead={l.id}
                       title="Click to open the lead: summary, hooks with their evidence, the chain">
@@ -374,11 +407,13 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                           persona {l.persona_score ?? '-'}</div>
                       </td>
                       <td style={{ fontSize: 11.5, whiteSpace: 'nowrap' }} data-testid="channels-cell">
-                        <div style={{ color: l.channels?.email_sendable ? '#1a9d5c' : 'rgba(0,12,14,0.6)' }}>{ch.email}</div>
+                        <div style={{ color: l.channels?.email_sendable ? '#1a9d5c' : l.channels?.email_status === 'catch_all' ? chip.color : 'rgba(0,12,14,0.6)' }}
+                          title={l.email ? chip.title : undefined}>{ch.email}</div>
                         <div style={{ color: l.channels?.linkedin === 'connected' ? '#1a9d5c' : 'rgba(0,12,14,0.6)' }}>{ch.linkedin}</div>
                         {ch.extra && <div data-testid="open-profile-badge" className="mt-tag" style={{ marginLeft: 0 }}>Open Profile</div>}
                       </td>
-                      <td style={{ fontWeight: 800, color: l.hooks ? METRO.teal : 'rgba(0,12,14,0.4)' }} data-testid="hooks-cell">{l.hooks ?? 0}</td>
+                      <td data-testid="hooks-cell"><button type="button" className="mt-count" onClick={() => openPanel(l.id, 'hooks', tableIds)}
+                        title="Open this lead's hooks and the evidence behind them" style={{ color: l.hooks ? METRO.teal : 'rgba(0,12,14,0.4)' }}>{l.hooks ?? 0}</button></td>
                       <td data-testid="chain-cell"><Pill color={pill.color}>{pill.label}</Pill></td>
                     </tr>
                   )
@@ -393,7 +428,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
         </div>
       )}
 
-      {panel && campaignId && <LeadPanel leadId={panel} onClose={() => setPanel(null)} onChanged={load} onOpenLead={(id) => setPanel(id)} />}
+      {panel && campaignId && <LeadPanel key={`p${panelAt.n}`} leadId={panel} section={panelAt.section} list={panelAt.list || tableIds}
+        onClose={() => setPanel(null)} onChanged={load} onOpenLead={(id) => setPanel(id)} />}
+      {showPending && campaign && <LhPendingDialog campaign={campaign} onClose={() => setShowPending(false)} onDone={() => { load(); loadCampaigns() }} />}
 
       {showImport && campaign && <ImportDialog campaign={campaign} onClose={() => setShowImport(false)}
         onDone={() => { load(); loadCampaigns() }} />}

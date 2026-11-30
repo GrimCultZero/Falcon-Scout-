@@ -38,7 +38,7 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   assert(!/Scored fit for \$\{r\.scored\}/.test(enrich) && !/Queued for the browser: \$\{Object\.entries/.test(enrich), 'the old zero-printing lines are gone from the Enrichment card')
 
   // ── 4. labels and the small line ──
-  assert(/const nextLabel = \(n\) => enrichNextLabel\(/.test(leads) && !/· \$\{mix\}/.test(leads), 'Enrich next N: plain label, no "· N with a domain" suffix')
+  assert(/const enrichBtns = enrichButtons\(/.test(leads) && !/· \$\{mix\}/.test(leads), 'Enrich next N: plain label, no "· N with a domain" suffix (P4a: lib/p4a.js enrichButtons)')
   assert(/tried, not found/.test(leads) && /not tried yet/.test(leads) && !/without`\}\)/.test(leads), '"Retry domain (N tried, not found)" and "N not tried yet"')
   assert(/with a website/.test(leads) && /data-testid="enrich-remaining"/.test(leads), 'the with / without detail is in the small line')
 
@@ -69,7 +69,7 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   assert(/<details className="mt-trail" data-testid="domain-trail"/.test(leads) && /no website · details/.test(leads), 'a long domain trail is one line with "details"')
   // P3: Write and Send are live now (Write chains; the two exports): pinned by phase3-ui.test.js
   assert(/data-testid="write-chains"/.test(leads) && /data-testid="export-lh"/.test(leads), 'Write and Send are live cards from Phase 3')
-  assert(/data-testid="hooks-btn"/.test(enrich) && /data-testid="emails-btn"/.test(enrich) && /data-testid="open-import"/.test(leads) && /data-testid="enrich-next-20"/.test(leads), 'what is not moved stays: import, enrich next, hooks, emails')
+  assert(/data-testid="hooks-btn"/.test(enrich) && /data-testid="emails-btn"/.test(enrich) && /data-testid="open-import"/.test(leads) && /'enrich-next-20'/.test(leads), 'what is not moved stays: import, enrich next, hooks, emails')
   assert(/export function MoreMenu/.test(ui) && /e\.key === 'Escape'/.test(ui) && /mousedown/.test(ui), 'More closes on Escape and on a click outside')
 
   // ── 6. the marks ──
@@ -86,7 +86,7 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   const app = read('MetroApp.jsx')
   assert(/<MetroMark running=\{anyRunning\}/.test(app) && !/metro-wagon\.svg/.test(app) && /useProgress\(\)\.runs\.some\(\(r\) => r\.status === 'running'\)/.test(app), 'the header shows the Metro mark (P3b #1), which breathes while something runs')
   assert(/<Wagon width=\{26\} \/>/.test(strip) && /mt-chip-wagon/.test(strip) && /'--p': pct/.test(strip) && /is-roaming/.test(strip), 'the wagon rides the strip\'s bar (follows the percent; roams when there is no total)')
-  assert(/<Empty/.test(leads) && /<Empty/.test(enrich) && /<Empty testid="coming-soon">/.test(app) && /<Empty moving>/.test(enrich), 'the wagon sits on empty states and the loading state')
+  assert(/<Empty/.test(leads) && /<Empty/.test(enrich) && /<Empty testid="coming-soon">/.test(app) && /<Empty moving>/.test(read('components', 'LeadPanel.jsx')), 'the wagon sits on empty states and the loading state (P4a: the loading state of a lead\'s hooks is the lead panel\'s)')
   const css = read('metro.css')
   assert(/\.mt-badge\.is-running \.lamp \{ animation: mt-lamp/.test(css), 'the headlights pulse while something runs')
   // every keyframe added in F5 moves only transform or opacity

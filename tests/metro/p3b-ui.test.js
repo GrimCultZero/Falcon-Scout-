@@ -29,7 +29,7 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   const leads = read('components', 'LeadsTab.jsx')
   const enrich = read('components', 'EnrichPanel.jsx')
   assert(/api\(`\/leads\/scope\?\$\{filterParams\(\)\}`\)/.test(leads) && /shortlisted_companies/.test(leads), 'the counts come from the backend for the rows the filters show (/leads/scope)')
-  assert(!/shortlisted only\)/.test(enrich) && /hooksLabel/.test(enrich), '"Write hooks (495 shown, shortlisted only)" is gone')
+  assert(!/shortlisted only\)/.test(enrich) && /hooksBtn\?\.label/.test(enrich), '"Write hooks (495 shown, shortlisted only)" is gone (P4a fix 19: lib/p4a.js hooksButton)')
 
   // ── #9 and #4b in the strip ──
   const act = await imp('lib', 'activity.js')

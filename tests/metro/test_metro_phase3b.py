@@ -400,6 +400,7 @@ check(not any(c["rule"] == "fact_reused" for c in lw2["chain"]), "the niche word
 check(w.fix_marks("those clicks quietly eat the budget") == "those clicks eat the budget", "'quietly' (DevScout's banned adverb) is dropped by code")
 with S() as s:                                    # an old-shape (P3) draft of a lead with no facts does not linger
     l0 = mdb.MetroLead(campaign_id=AG, full_name="Eve Nohooks", first_name="Eve", company_name="Empty Co", status="new", persona_score=70,
+                       email="eve@empty.example", email_status="domain_ok", email_type="business",   # P4a fix 14: a channel, so it is tried
                        fit_score=70, chain_written_at=DAY, chain_json=json.dumps({"plan": {"steps": []}}), account_role="primary")
     s.add(l0)
     s.flush()

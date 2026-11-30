@@ -78,11 +78,11 @@ function memStore() {
 
   // ── the Leads page and the panel ──
   const leads = read('components', 'LeadsTab.jsx')
-  assert(/<th>Person and company<\/th><th>Fit<\/th><th>Channels<\/th><th>Hooks<\/th><th>Chain<\/th>/.test(leads), "the table has Oleh's five columns")
-  assert(/data-testid="write-chains"/.test(leads) && /scopeLabel\('Write chains', \{ n: chainSum\?\.shortlisted/.test(leads) && /\{chainsLabel\}/.test(leads),
-    'Write card: "Write chains (N shortlisted · M companies)" is its button (P3b #5)')
+  assert(/<th>Person and company<\/th><th [^>]*>Fit<\/th><th>Channels<\/th><th>Hooks<\/th><th>Chain<\/th>/.test(leads), "the table has Oleh's five columns (P4a: Fit carries the shortlist tooltip)")
+  assert(/data-testid="write-chains"/.test(leads) && /chainsButton\(chainSum/.test(leads) && /\{chainsBtn\.label\}/.test(leads),
+    'Write card: "Write chains (N with a channel · M waiting)" is its button (P3b #5, P4a fix 14)')
   assert(/data-testid="export-lh"/.test(leads) && /data-testid="export-email"/.test(leads), 'Send card: the Linked Helper and email exports')
-  assert(/setPanel\(l\.id\)/.test(leads) && /<LeadPanel leadId=\{panel\}/.test(leads), 'a click on a row opens the lead panel')
+  assert(/openPanel\(l\.id, 'summary', tableIds\)/.test(leads) && /<LeadPanel key=\{`p\$\{panelAt\.n\}`\} leadId=\{panel\}/.test(leads), 'a click on a row opens the lead panel')
   assert(/readLeadsView\(store, pickedId\)/.test(leads) && /writeLeadsView\(store, pickedId/.test(leads), 'the Leads view is read from and written to the remembered state')
   const panel = read('components', 'LeadPanel.jsx')
   assert(/data-testid="approve"/.test(panel) && /data-testid="send-anyway"/.test(panel) && /data-testid="do-not-send"/.test(panel), 'the panel: Approve, Send anyway, "Do not send as is"')

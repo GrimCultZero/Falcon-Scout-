@@ -2080,3 +2080,67 @@ he shows a generic outreach message next to Metro's. The decision row "Chain sha
 - **Found in passing (fixed):** after a rewrite the ledger could lose a fact silently: `_clear_drafts` frees hooks with a bulk UPDATE the
   session does not see, and SQLite reuses the deleted touch ids, so a hook whose old and new touch share an id looked unchanged and
   stayed NULL (P3's writer had the same exposure). The writer now expires the session after clearing.
+
+### How P4a built it (2026-11-28/30): emails in without manual moves (Hunter + Linked Helper webhook), Minor fixes 11-14, 16, 19
+Why: Oleh's first real batch had chains but no addresses (2 of the 15 first shortlisted had one). Hunter's free plan has an API
+(Apollo's does not: dropped, METRO_PLAN 18); Linked Helper 2 has a "Send person to webhook" action. Built across two sessions: the
+28 Nov one wrote the backend and its tests and stopped without a handoff; the 30 Nov one reviewed it, kept it, and built the rest.
+- **Hunter (`hunter.py`, new).** `find_email(first, last, domain)` -> {found, email, score, status}; the key (`HUNTER_API_KEY` in
+  `.env`) goes ONLY in the `X-API-KEY` header (never the URL, an answer, a log or the DB). 429 = wait (Retry-After, else 3/8/20 s),
+  four times = stop; 401 = key refused; 451 / 400 / 404 / 422 = "no email" (not an error); 5xx and network = one retry. Credits from
+  `/v2/account` (numbers and plan only, cached a minute). `KEY_SOURCE`, `HTTP` and `SLEEP` are swappable (tests, the offline scratch run).
+- **The policy (Oleh's #21, `hunter.plan`).** Shortlisted leads only (fit >= `shortlist_min_fit`); only companies where no usable lead
+  has a WORK email (none, or only a personal one); ONE person per company, ordered highest fit, then the decision-maker (`accounts.SENIOR`:
+  owner / founder / CEO / president / managing partner), then persona; a miss (free) asks the next person; the first work email stops
+  the company; best-fit companies first. "Up to N credits" = N companies. A person Hunter found nothing for is not asked again for 30
+  days. Runs only on the button, in the background (`progress` kind `hunter`, Stop), result line "Found 14 of 17, 3 catch-all ...".
+- **Storing (`hunter.store_found`).** Source `hunter`; Hunter `valid` -> `verified`; `accept_all` -> NEW status `catch_all` (not
+  sendable until Oleh's "I verified it"; the free MX check never turns it into `domain_ok`: `emailfinder.NOT_RECHECKED`); `invalid` ->
+  `invalid`; anything else -> `unverified` (then the free domain check). A work email beats a personal one (even a verified personal one,
+  per the 25 Nov "Personal emails" row; the old one is kept in `raw_json.mapped.other_emails`); a verified work address is never
+  replaced; Hunter's verified address replaces an unconfirmed work one; the suppression list wins.
+- **Oleh's test file through the ONE import.** `importer.kind_of` recognises a Hunter results CSV ("Hunter email" column) as
+  `hunter-results`; rows are matched by first + last name AND the company's domain (or company name) within the campaign; ambiguous
+  rows are left out and named; the summary says verified / catch-all / replaced personal / kept / not found. Same file twice is stopped.
+  Also reachable as Enrichment > More > "Import Hunter results (CSV)".
+- **Linked Helper webhook (`lhwebhook.py`, new; table `metro_lh_pending`, schema 8).** `POST /metro/lh-webhook/{secret}` (the router's
+  prefix is `/metro`, not `/api/metro`); the secret is `METRO_LH_WEBHOOK_SECRET`, made on first use and appended to `.env`
+  (`METRO_ENV_FILE` points tests and the scratch launcher elsewhere); a wrong secret is a plain 404. The URL uses 127.0.0.1 (the
+  backend listens on IPv4; newer Electron resolves localhost to ::1 first). The body is taken as it comes (JSON object, list, wrapper,
+  form); the first 25 raw bodies go to `lh_webhook_samples.local.json` (git-ignored) so the real field names can be checked. Mapping:
+  the person is flattened into CSV-like keys (nested objects, positions -> organization_1..., email lists, distance / "connected"
+  flags -> member_distance DISTANCE_1) and read by the CSV import's own `detect_cols` / `normalize_row` / `row_enrichment`. Matching
+  like the CSV import (member id, profile URL, email, name + company only when exactly one fits); a match gets `leads._fill_existing` +
+  `_update_existing` (email with type and source linkedhelper, invite status only forward, DISTANCE_1 = connected); idempotent. An
+  unknown person is a PENDING row, never added by itself: the Import card shows "N people from Linked Helper not in any campaign"; Add
+  runs them through the CSV import itself; Dismiss keeps them out unless a later call brings a new email or a later invite state.
+  Settings > "Linked Helper connection": the URL (masked until Show), Copy, Test (posts a fake person to our own URL; only counted),
+  last call, calls today. NOT verified against the real Linked Helper yet (no sample body exists).
+- **Fix 14, chains only with a channel (`chains.has_channel`, `waiting_reason`).** A channel = a sendable email (verified or
+  domain_ok) or a LinkedIn connection. Others: Chain cell "waiting for an email" / "waiting for acceptance" / "its email is catch-all
+  ...", not written, no model call. Connected with no sendable email: the LinkedIn intro only (built by code, no model call; plan
+  `email_part: false`); when an email arrives the cell says "ready to write the emails" and the next Write chains click adds them,
+  keeping the LinkedIn touches that are approved, sent or edited. A batch click never rewrites emails Oleh edited (the panel's Rewrite
+  does). The Write card: "Write chains (3 with a channel · 12 waiting)", off at 0. `accounts.rank_key`: a lead WITH a channel is the
+  company's primary before a better persona without one; a primary whose chain is approved / sending / edited keeps its place; a demoted
+  primary's plain draft is removed so its facts are free again.
+- **Fix 19.** `/leads/scope` returns `shortlisted_no_hooks`; "Write hooks (13 shortlisted without hooks · 9 companies)", "All shortlisted
+  have hooks" and off at 0; the click sends `missing_only` (ticked rows still rewrite).
+- **Fix 16.** `enrichButtons(left)`: fewer left than 20 = ONE "Enrich the 7 left"; 20-50 = "Enrich next 20" + "Enrich the 37 left".
+- **Fix 11.** No campaign open = campaign CARDS on the Leads tab (`CampaignCards.jsx`: line colour, segment, region, leads, stage
+  "15 shortlisted · 12 with an email · 9 chains", last activity, status, "+ New campaign"); "← All campaigns" replaces the dropdown. The
+  28 Nov restore bug: the launcher opens the page while the backend still starts, `/campaigns` failed once and was never asked again, so
+  the remembered campaign had no option and the dropdown read "Choose a campaign...". Now the list is asked again (1.5 s ... 12 s) and the
+  remembered campaign stays open meanwhile. `/campaigns` returns `stage` and `last_activity` per campaign.
+- **Fixes 12 and 13, ONE lead panel.** `LeadPanel.jsx` is the only place for a lead's details: opened from a Leads row, a shortlist
+  row, or any hooks count (at the Hooks tab); Summary · Hooks · Chain tabs (scroll anchors, the active one follows the scroll); Prev /
+  Next and the arrow keys walk the list it was opened from (never while typing in a field); Esc / Close; fixed to the viewport. The
+  summary shows the email with its chip, source, Hunter score, second addresses and "I verified it". The old inline "Hooks and the
+  stored evidence" block of the Enrichment card is gone ("All stored evidence" lives in the panel's Hooks tab). "Shortlist" and "Fit"
+  carry the tooltip "Shortlisted = enriched leads whose fit score is 50 or more; only they get hooks and chains."
+- **Refresh when a run ends.** The Leads tab watches the progress store: when a run of its campaign stops running, the table, the cards'
+  counts and the shortlist are read again (found emails, new chains show without a reload).
+- **Scratch launcher.** `tools/scratch_check.py` sets `METRO_ENV_FILE` next to the copy (the webhook secret is never written to the
+  repo's `.env` by a scratch run); `--offline` replaces Hunter with a stand-in (fake key, "not found", 60 credits).
+- **Not built:** Hunter Domain Search (#21.5, when the decision-maker is unknown); a tunnel for Linked Helper (only if it refuses
+  127.0.0.1; Oleh decides); fixes 15, 17, 22-24 (queued after P4a).

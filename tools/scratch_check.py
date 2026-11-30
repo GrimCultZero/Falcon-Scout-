@@ -206,6 +206,19 @@ def _go_offline(db: Path) -> None:
     webscan.http_fetcher = lambda *a, **k: fetch
     pagespeed.http_json_getter = lambda *a, **k: (lambda url: (200, {"lighthouseResult": {"categories": {"performance": {"score": 0.42}}, "audits": {}, "finalUrl": url}}))
     aiclient.ask = lambda *a, **k: '{"domain": null, "reason": "offline scratch run"}'
+    # P4a: Hunter is a stand-in (a fake key, "not found" for everyone, 60 credits): a scratch click never spends a real credit and
+    # Oleh's key is never sent anywhere.
+    import json as _json
+    from api.metro import hunter
+    hunter.KEY_SOURCE = lambda: "offline-scratch-key"
+
+    def _hunter_http(url, headers, timeout):
+        if "/account" in url:
+            return 200, {}, _json.dumps({"data": {"plan_name": "Free (offline stand-in)", "reset_date": "2026-12-28",
+                                                  "requests": {"credits": {"available": 60, "used": 17}}}}).encode()
+        return 200, {}, b'{"data": {"email": null, "score": null}}'
+    hunter.HTTP = _hunter_http
+    hunter.SLEEP = lambda _s: None
     conn.execute("insert or replace into metro_settings(key, value_json) values ('pace_seconds', '{\"web\": 0, \"pagespeed\": 0}')")
     conn.commit()
     conn.close()
@@ -253,6 +266,9 @@ def run(argv=None) -> int:
     # Metro's model calls go to the backend's own /claude (aiclient.py). Without this they went to :8000, the LIVE backend
     # (found 26 Nov, Phase 3): the scratch backend must call ITSELF, so any record of the call lands in the copy.
     os.environ["METRO_SELF_URL"] = f"http://127.0.0.1:{args.backend_port}"
+    # P4a: the Linked Helper webhook secret is made on first use and written to an env file; a scratch run writes it NEXT TO THE
+    # COPY, never into the repo's .env.
+    os.environ["METRO_ENV_FILE"] = str(db.parent / "scratch.env")
     sys.path.insert(0, str(ROOT))
     sys.path.insert(0, str(ROOT / "api"))
     try:

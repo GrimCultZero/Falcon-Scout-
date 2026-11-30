@@ -94,8 +94,26 @@ def _bad(e: Exception) -> HTTPException:
 def campaigns_list():
     with Session(get_engine()) as s:
         rows = s.query(MetroCampaign).order_by(MetroCampaign.id.desc()).all()
-        return {"campaigns": [camp.to_dict(s, c, full=False) for c in rows],
+        return {"campaigns": [{**camp.to_dict(s, c, full=False), **_card_stage(s, c)} for c in rows],
                 "types": list(camp.TYPES), "regions": list(camp.REGIONS)}
+
+
+def _card_stage(s: Session, c: MetroCampaign) -> dict:
+    """P4a, fix 11: what a campaign card says: shortlisted, chains written / approved, work emails, the last activity."""
+    from . import scoring as _sc
+    from .db import MetroTouch
+    th = float(get_setting(s, "shortlist_min_fit", 50))
+    leads = s.query(MetroLead).filter(MetroLead.campaign_id == c.id).all()
+    short = [l for l in leads if _sc.shortlist_filter(l, th)]
+    chains_n = sum(1 for l in leads if l.chain_written_at and l.account_role != "held")
+    approved = sum(1 for l in leads if l.chain_approved_at)
+    last = max([x for x in [c.updated_at, c.created_at] + [l.updated_at for l in leads] if x] or [None]) if leads or c.updated_at else None
+    t_last = s.query(func.max(MetroTouch.updated_at)).join(MetroLead, MetroLead.id == MetroTouch.lead_id).filter(MetroLead.campaign_id == c.id).scalar()
+    i_last = s.query(func.max(MetroImport.created_at)).filter(MetroImport.campaign_id == c.id).scalar()
+    last = max([x for x in (last, t_last, i_last) if x] or [None])
+    return {"stage": {"shortlisted": len(short), "chains": chains_n, "approved": approved,
+                      "with_email": sum(1 for l in short if l.email)},
+            "last_activity": last.isoformat() if last else None}
 
 
 @p1.post("/campaigns")
@@ -437,8 +455,14 @@ def leads_scope(campaign_id: int | None = None, status: str | None = None, verdi
         usable = [r for r in rows if r[2] == "new"]
         short = [r for r in usable if r[3] != "junk" and r[4] is not None and r[4] >= threshold]
         key = lambda r: r[1] or f"l{r[0]}"  # noqa: E731
+        # P4a, fix 19: "Write hooks" counts only the shortlisted leads WITHOUT hooks (a lead's hooks = its company's + its own)
+        from . import hooks as _hk
+        short_leads = s.query(MetroLead).filter(MetroLead.id.in_([r[0] for r in short])).all() if short else []
+        counts = _hk.hook_counts(s, short_leads)
+        no_hooks = [r for r in short if not counts.get(r[0])]
         return {"shown": len(rows), "usable": len(usable), "shortlisted": len(short), "shortlisted_companies": len({key(r) for r in short}),
-                "usable_companies": len({key(r) for r in usable})}
+                "usable_companies": len({key(r) for r in usable}), "shortlisted_no_hooks": len(no_hooks),
+                "no_hooks_companies": len({key(r) for r in no_hooks})}
 
 
 @p1.patch("/leads/{lead_id}")

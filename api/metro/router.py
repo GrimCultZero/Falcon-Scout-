@@ -83,3 +83,7 @@ router.include_router(_p2)
 
 from .routes_p3 import p3 as _p3   # noqa: E402  Phase 3 routes (case pages, chains, review, exports)
 router.include_router(_p3)
+
+
+from .routes_p4a import p4a as _p4a   # noqa: E402  P4a routes (Hunter, Linked Helper's webhook, people waiting under Import)
+router.include_router(_p4a)
