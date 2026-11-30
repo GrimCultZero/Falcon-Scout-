@@ -11421,3 +11421,31 @@ Tests: node tests/run_all.mjs --python: 75 JS suites, 50 Python suites, 0 failin
 tests/metro/p3b-ui.test.js; updated: test_metro_phase3.py sections F/H/I, launcher.test.js, fix5-ui, metro-ui, phase3-ui, side-switch).
 Not done: the Metro intro loading screen (it does not exist yet), CRM cards (no CRM yet), logos from LinkedIn pages / Linked Helper
 columns (the hook is there: `logos.store_from_url`), Operatic's rewrite (bridge down).
+
+## 2026-11-30 - Metro P4a: emails in without manual moves (Hunter + Linked Helper webhook), Minor fixes 11-14, 16, 19 (branch metro/phase-4a)
+Why: the chains for the first batch were written, but only 2 of the first 15 shortlisted had an email address. Hunter's free plan has
+an API (Apollo's does not), and Linked Helper 2 can push each person to a webhook. Presentation moved to Wed 2 Dec (METRO_PLAN 25).
+How it went: the 28 Nov session built the backend (hunter.py, lhwebhook.py, routes_p4a.py, fix 14 in chains.py / accounts.py, fixes 11
+and 19 data) and a 576-line test file, then stopped without a handoff or commit. The 30 Nov session reviewed it (kept all of it; one
+change: a dismissed Linked Helper person stays dismissed unless a later call brings a new email or a later invite state) and built the
+whole frontend: campaign cards + "All campaigns" + the restore fix, the ONE lead panel (Summary · Hooks · Chain, Prev / Next, arrow
+keys, Esc) opened from table rows, shortlist rows and every hooks count, the Hunter button with its credits, catch-all chips with
+"I verified it", "Import Hunter results", Settings > Linked Helper connection (URL masked until Show, Copy, Test, call counts) and
+Hunter's credits, the "people from Linked Helper not in any campaign" dialog, the new Write chains / Write hooks / Enrich labels.
+Details: DESIGN.md section 25, "How P4a built it".
+The restore bug (fix 11), found: falconscout.bat opens the page while the backend still starts; /campaigns failed once and was never
+asked again, so the remembered campaign had no option in the dropdown and it read "Choose a campaign...". Now the list is asked again.
+Scratch check (tools/scratch_check.py --copy-live --offline, copy C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261130-190957\upwork_jobs_copy.db;
+Hunter replaced by an offline stand-in, no credit spent, the webhook secret written to the copy's scratch.env, not the repo .env):
+Oleh's "Hunter test results.csv" through the one import: 19 rows, 19 matched, 17 work emails stored (14 verified, 3 catch-all),
+4 personal addresses replaced (kept as second addresses), 2 not found - exactly his test. After it: Write chains (16 with a channel ·
+1 waiting) instead of (10 · 7); the Hunter button has 1 company left to ask; 20 shortlisted with a work email. The lead panel opened
+from a shortlist row (2 of 24) and from a hooks count (at Hooks); Down moved to the next lead, Esc closed it. Settings > Test reached
+the scratch backend.
+Tests: new tests/metro/p4a-ui.test.js; tests/metro/test_metro_p4a.py (from 28 Nov) passes; old pins of superseded behaviour updated
+(activity-strip, fix1-ui, fix5-ui, p3b-ui, phase3-ui, progress-dock, week-switch, test_metro_foundation 16 tables, test_metro_phase3 and
+phase3b: their leads get a sendable email, since a lead without a channel is no longer written). One unrelated failure stays:
+tests/test_country_codes.py reads the LIVE jobs table and finds a 3-letter country the map does not know (Falcon Scout side).
+Not done: Hunter Domain Search (#21.5); Linked Helper's real webhook body is unknown (no sample yet), so the mapper is built from the
+CSV export's columns and common JSON shapes; nothing was run in Oleh's Linked Helper or Chrome; the live app was not restarted.
+u.db (a database copy, found in the repo root, 0 bytes on 30 Nov) and every *.db / *.sqlite are now git-ignored; never committed.

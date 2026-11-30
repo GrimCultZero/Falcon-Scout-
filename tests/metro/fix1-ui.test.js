@@ -42,29 +42,30 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8')
     '5: Enrich no longer sends "no ids" (= the whole campaign) when nothing is ticked')
   assert(/const ids = await targetIds\(\)/.test(leads) && /return runEnrich\(ids\)/.test(leads) && /if \(!ids\.length\) return \{ kind: 'warn', text: 'Nothing to enrich in this view/.test(leads),
     '5: Enrich runs on the resolved ids, and on nothing when the view is empty')
-  assert(/targetIds=\{targetIds\}/.test(leads) && !/json: \{\} \}/.test(enrich) && (enrich.match(/lead_ids: ids/g) || []).length >= 3,
+  // P4a: the ONE call with an empty body is Hunter's, whose scope is the campaign's shortlist by Oleh's #21 (its label says so)
+  assert(/targetIds=\{targetIds\}/.test(leads) && (enrich.match(/json: \{\} \}/g) || []).length === 1 && /\/hunter`, \{ method: 'POST', json: \{\} \}/.test(enrich) && (enrich.match(/lead_ids: ids/g) || []).length >= 3,
     '5: Score, queue-deep and hooks go through the same resolved ids')
   assert(/shortlist_only: !ticked/.test(enrich), '5: hooks on rows merely shown are limited to the shortlisted; ticked rows are the person\'s own choice')
   assert(/json: \{ lead_ids: ids \} \}\)\s*\n\s*setNote\(`Rescored/.test(leads) || /rescore`, \{ method: 'POST', json: \{ lead_ids: ids \}/.test(leads), '5: Rescore is scoped too')
   assert(/if \(!ids\.length\) return \{ kind: 'warn', text: 'No leads shown, so there is nothing to do/.test(enrich), '5: an empty view runs nothing, with a warning notice')
 
   // 6
-  assert(/enrichNext\(20\)/.test(leads) && /enrichNext\(50\)/.test(leads) && /nextLabel\(20\)/.test(leads) && /nextLabel\(50\)/.test(leads) && /enrichNextLabel\(/.test(leads), '6: "Enrich next 20" and "Enrich next 50" buttons (F2: next 20 is the primary one)')
+  assert(/enrichNext\(b\.take\)/.test(leads) && /enrichButtons\(plans\?\.pool\?\.companies/.test(leads), '6: "Enrich next 20" and "Enrich next 50" buttons (P4a fix 16: lib/p4a.js enrichButtons; one "Enrich the N left" when fewer are left)')
   assert(/enrich-next\?\$\{p\}/.test(leads) && /p\.set\('take', n\)/.test(leads) && /p\.set\('sort', f\.sort\)/.test(leads),
     '6: the batch is asked from the backend: the next N companies of the current filter and sort (F4: companies with a domain first)')
   assert(/not enriched yet in this view/.test(leads) && /data-testid="enrich-remaining"/.test(leads), '6: it shows how many remain')
   assert(/wasRunning\.current && !running\) onChanged\?\.\(\)/.test(enrich), '6: the counts are read again when a run ends')
 
   // 7
-  assert(/data-testid="create-campaign"/.test(leads) && /onClick=\{\(\) => onCreateCampaign\?\.\(\)\}/.test(leads) && /Create campaign/.test(leads),
-    '7: the empty Leads page has a Create campaign button')
+  assert(/onNew=\{\(\) => onCreateCampaign\?\.\(\)\}/.test(leads) && /\+ New campaign/.test(read('components', 'CampaignCards.jsx')),
+    '7: the empty Leads page has a Create campaign button (P4a fix 11: the "+ New campaign" card)')
   assert(/const createCampaign = \(\) => \{ setWantNew\(true\); pick\('campaigns'\) \}/.test(app) && /if \(startNew\) \{ setCreating\('choose'\)/.test(camps),
     '7: it opens the new-campaign chooser in the Campaigns tab')
 
   // 8
   assert(/aria-pressed=\{!!on\}/.test(app) && /toggleLine = \(k\) => setLine\(\(cur\) => \(cur === k \? null : k\)\)/.test(app),
     '8: the legend items are toggle buttons; the active one is aria-pressed, clicking it again shows both')
-  assert(/line=\{line\}/.test(app) && /filter\(\(c\) => !line \|\| c\.type === line\)/.test(camps) && /all\.filter\(\(c\) => !line \|\| c\.type === line\)/.test(leads),
+  assert(/line=\{line\}/.test(app) && /filter\(\(c\) => !line \|\| c\.type === line\)/.test(camps) && /line=\{line\}/.test(leads) && /filter\(\(c\) => !line \|\| c\.type === line\)/.test(read('components', 'CampaignCards.jsx')),
     '8: Campaigns and Leads show only the chosen line')
   assert(/border: `1px solid \$\{on \? METRO\.cyan/.test(app) && /fontWeight: on \? 800 : 600/.test(app), '8: the active line is visibly selected')
 

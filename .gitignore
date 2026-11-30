@@ -79,6 +79,20 @@ FalconScout-setup-*.zip
 # Database backups taken before migrations - full client data, never commit.
 upwork_jobs.db.bak-*
 
+# Database copies with client data (u.db was found in the repo root on 30 Nov 2026), and any other SQLite file
+# dropped in the root or a sub-folder. No database is tracked; none may ever be.
+u.db
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Metro P4a: raw bodies Linked Helper sent to the webhook (lead data), and any other local-only JSON.
+lh_webhook_samples.local.json
+*.local.json
+
 # Folders the Claude apps create in the project folder (generated outputs, cowork files).
 Claude outputs/
 Claude Cowork Folder/

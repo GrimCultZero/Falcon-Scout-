@@ -348,6 +348,12 @@ check(len(ch.plan(L(invite_status="none"), 2)["steps"]) == 3 and len(ch.plan(L(i
       "3 emails with 2-3 usable facts, 4 with 4 or more (never more)")
 
 # ═════════════ G. one primary per company ═════════════
+# P4a (fix 14): a lead WITH a channel is primary before one without (tests/metro/test_metro_p4a.py pins that). Ann gets a sendable
+# address here, so both she and Bob (connected) have a channel and the persona order below is what decides.
+with S() as s:
+    _a = s.get(mdb.MetroLead, ann)
+    _a.email, _a.email_status, _a.email_type = "ann@brightpixel.example", "domain_ok", "business"
+    s.commit()
 with S() as s:
     groups = accounts.assign(s, [s.get(mdb.MetroLead, ann)])
     roles = {l.id: l.account_role for l in groups[CO]}
@@ -408,7 +414,7 @@ with S() as s:
     s.commit()
     r = ch.write_chain(s, lead_a, s.get(mdb.MetroCampaign, AG), ask=chain_model())
     view = ch.chain_view(s, lead_a)
-check(r["written"] and r["track"] == "linkedin_first" and r["touches"] == 6, f"ann (connected, no email, 5 hooks): intro + 4 emails + pointer ({r})")
+check(r["written"] and r["track"] == "linkedin_first" and r["touches"] == 6, f"ann (connected, a sendable email, 5 hooks): intro + 4 emails + pointer ({r})")
 check(view["status"]["state"] in ("written", "issues"), f"the chain cell says written or issues ({view['status']})")
 case_t = [t for t in view["touches"] if t["case"]]
 check(len(case_t) == 1 and case_t[0]["body"].endswith("https://itforce.ua/en/cases/dentistry-ppc/") and "itforce.ua" not in case_t[0]["text"],
@@ -472,6 +478,10 @@ check(all(k in rows[0] for k in ("profile_url", "first_name", "metro_message_1",
 check("network" in rows[0]["metro_message_1"] and "thanks for connecting" not in rows[0]["metro_message_1"].lower()
       and "buried" in rows[0]["metro_message_2"], "the messages are the approved ones: the built intro, then the pointer")
 
+with S() as s:                                    # P4a: Ann got an address in G; take it away again so she is the approved lead without one
+    _a = s.get(mdb.MetroLead, ann)
+    _a.email, _a.email_status = None, None
+    s.commit()
 with S() as s:
     text, info = ex.email_csv(s, AG)
     erows = list(csv.DictReader(io.StringIO(text.lstrip("﻿"))))

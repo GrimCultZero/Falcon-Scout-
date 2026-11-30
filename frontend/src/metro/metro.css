@@ -225,3 +225,20 @@
 .mt-dnsa { border: 1.5px solid var(--mt-orange); background: rgba(242, 113, 28, 0.08); color: #8a3c08; border-radius: 9px; padding: 8px 12px; font-size: 12.5px; font-weight: 700; }
 .mt-line-pill { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 800; color: var(--mt-ink); }
 @media (prefers-reduced-motion: reduce) { .mt-mark.is-running img { animation: none; } .mt-btn:hover:not(:disabled) { transform: none; } }
+
+/* ── P4a: campaign cards (fix 11), counts that open what they count (fix 12), the one lead panel's tabs and Prev / Next (fix 13) ── */
+.mt-ccard { transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.mt-ccard:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 12, 14, 0.12); }
+.mt-ccard:focus-visible { outline: 2px solid #37bbd5; outline-offset: 2px; }
+.mt-count { border: none; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; cursor: pointer;
+  font-family: 'Manrope', system-ui, sans-serif; font-weight: 800; font-size: inherit; }
+.mt-count:hover { background: rgba(55, 187, 213, 0.16); text-decoration: underline; }
+.mt-panel-nav { border: 1px solid rgba(0, 86, 105, 0.25); background: #fff; border-radius: 8px; width: 30px; height: 30px; cursor: pointer;
+  font-size: 20px; line-height: 1; color: #005669; font-weight: 700; }
+.mt-panel-nav:hover:not(:disabled) { background: rgba(55, 187, 213, 0.14); }
+.mt-panel-nav:disabled { opacity: 0.35; cursor: default; }
+.mt-panel-tabs { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid rgba(0, 86, 105, 0.15); background: #fbfdfe; flex: none; }
+.mt-panel-tab { border: none; background: none; cursor: pointer; padding: 9px 12px 8px; font-family: 'Manrope', system-ui, sans-serif;
+  font-size: 12.5px; font-weight: 700; color: rgba(0, 12, 14, 0.6); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.mt-panel-tab.is-on { color: #005669; border-bottom-color: #37bbd5; }
+.mt-panel-tab:hover { color: #005669; }

@@ -67,8 +67,9 @@ def channels_of(l: MetroLead) -> dict:
     """The Channels cell: email business / personal / none (and whether it is sendable), LinkedIn connected / invited / not,
     Open Profile."""
     kind = email_kind(l)
-    return {"email": kind or "none", "email_sendable": email_sendable(l), "email_status": l.email_status,
-            "linkedin": {"connected": "connected", "invited": "invited"}.get(l.invite_status, "not"), "open_profile": bool(l.open_profile)}
+    return {"email": kind or "none", "email_sendable": email_sendable(l), "email_status": l.email_status, "email_source": l.email_source,
+            "linkedin": {"connected": "connected", "invited": "invited"}.get(l.invite_status, "not"), "open_profile": bool(l.open_profile),
+            "channel": chains.has_channel(l)}
 
 
 def p3_cells(s: Session, leads: list[MetroLead]) -> dict[int, dict]:
@@ -118,10 +119,19 @@ def lead_panel(lead_id: int):
                          "location": l.location, "profile_url": l.profile_url, "email": l.email, "persona_score": l.persona_score,
                          "persona_verdict": l.persona_verdict, "fit_score": l.fit_score, "status": l.status,
                          "account_role": l.account_role, "primary_lead_id": l.primary_lead_id, "channels": channels_of(l),
-                         "segment": seg},
+                         "segment": seg, "email_status": l.email_status, "email_source": l.email_source, "email_type": l.email_type,
+                         "other_emails": (_mapped(l).get("other_emails") or []), "hunter": _mapped(l).get("hunter"),
+                         "waiting": chains.waiting_reason(l) if l.status == "new" else None},
                 "why_scored": [m["label"] for m in (notes.get("fit") or {}).get("matched", [])],
                 "angle": notes.get("angle"), "case_tag": notes.get("case_tag"), "company": facts, "colleagues": colleagues,
                 "hooks": hk.hooks_for(s, l.id), "chain": chains.chain_view(s, l)}
+
+
+def _mapped(l: MetroLead) -> dict:
+    try:
+        return (json.loads(l.raw_json) if l.raw_json else {}).get("mapped") or {}
+    except ValueError:
+        return {}
 
 
 # ───────────────────────── writing chains ─────────────────────────
@@ -166,7 +176,28 @@ def campaign_chains_summary(cid: int):
         drafts = sum(1 for c in cells.values() if c["chain"]["state"] in ("written", "issues"))
         from . import logos as _logos
         logos_missing = len(_logos.missing(s, cid))
+        # P4a, fix 14: the chains the Write click would write = one primary per company (accounts.choose, read only), and of those
+        # the ones with a channel now; the others wait for an email or an acceptance.
+        with_channel, waiting, ready = 0, 0, 0
+        seen_co: set = set()
+        for l in leads:
+            key = l.company_id or f"l{l.id}"
+            if key in seen_co:
+                continue
+            seen_co.add(key)
+            group = (s.query(MetroLead).filter(MetroLead.company_id == l.company_id, MetroLead.campaign_id == cid, MetroLead.status == "new").all()
+                     if l.company_id else [l])
+            primary = accounts.choose(s, group)[0] if group else l
+            if primary.stopped_reason:
+                continue
+            if chains.has_channel(primary):
+                with_channel += 1
+                if chains.chain_status(s, primary)["state"] == "ready":
+                    ready += 1
+            else:
+                waiting += 1
         return {"shortlisted": len(leads), "companies": companies, "states": states, "approved": approved, "drafts": drafts,
+                "with_channel": with_channel, "waiting": waiting, "ready": ready,
                 "hooks_written": sum(1 for c in cells.values() if c["hooks"] > 0),
                 "hook_companies": len({l.company_id or f"l{l.id}" for l in leads if cells[l.id]["hooks"] > 0}), "logos_missing": logos_missing}
 
@@ -177,7 +208,7 @@ def lead_chain_write(lead_id: int):
     with Session(get_engine()) as s:
         l = _lead(s, lead_id)
         cid = l.campaign_id
-    return chains.start_chains_run(cid, [lead_id])
+    return chains.start_chains_run(cid, [lead_id], batch=False)
 
 
 @p3.post("/campaigns/{cid}/logos")

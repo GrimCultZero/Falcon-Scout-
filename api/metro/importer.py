@@ -29,7 +29,11 @@ AUTO_MX = True          # after an import that stored emails, check their domain
 
 def kind_of(headers: list[str]) -> str:
     """"email-results": our exported list coming back from the finder (it carries `metro_lead_id`), or an Apollo-style file that
-    judges its addresses (an email status column) without any Linked Helper invite columns. Everything else is a lead list."""
+    judges its addresses (an email status column) without any Linked Helper invite columns. "hunter-results" (P4a): Hunter's
+    answers (a "Hunter email" column; Oleh's test file of 28 Nov). Everything else is a lead list."""
+    from . import hunter
+    if hunter.is_hunter_file(headers):
+        return "hunter-results"
     cols = ci.detect_cols(headers)
     if cols.get("metro_lead_id"):
         return "email-results"
@@ -84,6 +88,34 @@ def plain_summary(kind: str, r: dict, filename: str | None) -> dict:
     """The result in words a person reads: {"headline", "lines"}. No JSON, no keys. Zero counts are left out."""
     name = filename or "the file"
     lines: list[str] = []
+    if kind == "hunter-results":
+        head = (f"{name}: {_plural(_n(r.get('rows_read')), 'Hunter row')} read, {_n(r.get('matched'))} matched to leads of this campaign"
+                f" (by first and last name and the company's website)")
+        st = r.get("status") or {}
+        if _n(r.get("stored")):
+            bits = [f"{_n(st.get('verified'))} verified" if _n(st.get("verified")) else None,
+                    f"{_n(st.get('catch_all'))} catch-all (the company's server accepts any address, so not sendable until you check them)" if _n(st.get("catch_all")) else None,
+                    f"{_n(st.get('unverified'))} unverified" if _n(st.get("unverified")) else None,
+                    f"{_n(st.get('invalid'))} invalid" if _n(st.get("invalid")) else None]
+            lines.append(f"{_plural(_n(r['stored']), 'work email')} stored, source hunter: " + ", ".join(b for b in bits if b))
+        if _n(r.get("replaced_personal")):
+            lines.append(f"{_plural(_n(r['replaced_personal']), 'personal address', 'personal addresses')} replaced by a work one (kept as a second address)")
+        if _n(r.get("replaced_unverified")):
+            lines.append(f"{_n(r['replaced_unverified'])} unconfirmed work addresses replaced by Hunter's verified one (kept as a second address)")
+        if _n(r.get("same_email")):
+            lines.append(f"{_n(r['same_email'])} addresses were already known")
+        kept = _n(r.get("kept_existing_email")) + _n(r.get("kept_verified_email"))
+        if kept:
+            lines.append(f"{_plural(kept, 'lead')} kept the address they already had (a verified one is never replaced)")
+        if _n(r.get("not_found")):
+            lines.append(f"{_n(r['not_found'])} matched people Hunter found nothing for (Find work emails asks the next person of their company)")
+        if _n(r.get("refused_suppressed")):
+            lines.append(f"{_n(r['refused_suppressed'])} addresses were refused: on the suppression list")
+        if _n(r.get("no_matching_lead")):
+            lines.append(f"{_n(r['no_matching_lead'])} rows matched no lead in this campaign: " + ", ".join(r.get("unmatched_rows") or []))
+        if _n(r.get("ambiguous")):
+            lines.append(f"{_n(r['ambiguous'])} rows matched more than one lead and were left out: " + ", ".join(r.get("ambiguous_rows") or []))
+        return {"headline": head + ".", "lines": lines}
     if kind == "email-results":
         head = f"{name}: {_plural(_n(r.get('rows_read')), 'row')} read, {_n(r.get('matched'))} matched to leads of this campaign"
         if _n(r.get("stored")):
@@ -161,7 +193,10 @@ def import_file(s: Session, campaign: MetroCampaign, raw: bytes, *, filename: st
     sha = hashlib.sha256(raw).hexdigest()
     name = filename or "the file"
     try:
-        if kind == "email-results":
+        if kind == "hunter-results":
+            from . import hunter
+            dry = hunter.import_csv(s, raw, campaign_id=campaign.id, filename=filename, dry_run=True)
+        elif kind == "email-results":
             dry = ef.import_results(s, raw, campaign_id=campaign.id, source=_source_for(headers), filename=filename, dry_run=True)
         else:
             dry = leadsmod.run_import(s, campaign, raw, filename=filename, list_source=list_source, dry_run=True)
@@ -169,7 +204,7 @@ def import_file(s: Session, campaign: MetroCampaign, raw: bytes, *, filename: st
         shown = ", ".join(h for h in headers[:8] if h) + (" ..." if len(headers) > 8 else "")
         return _stop(kind, "no_columns", f"{e}. The first columns of this file are: {shown or '(none)'}.")
     # 1. the file looks wrong: nothing in it matches this campaign and nothing would be added
-    if kind == "email-results":
+    if kind in ("email-results", "hunter-results"):
         nothing = _n(dry.get("matched")) == 0
     else:
         nothing = _n(dry.get("added")) == 0 and _n(dry.get("duplicate")) == 0
@@ -193,7 +228,13 @@ def import_file(s: Session, campaign: MetroCampaign, raw: bytes, *, filename: st
                      "Importing it again would change nothing new.", can_force=True, rows_read=_n(dry.get("rows_read")))
     # 3. write
     with progress.track("import", f"Importing {name}", campaign_id=campaign.id) as t:
-        if kind == "email-results":
+        if kind == "hunter-results":
+            from . import hunter
+            r = hunter.import_csv(s, raw, campaign_id=campaign.id, filename=filename, dry_run=False)
+            s.add(MetroImport(campaign_id=campaign.id, filename=filename, file_sha256=sha, list_source=list_source or "Hunter",
+                              delimiter=r.get("delimiter"), rows_read=r.get("rows_read"), created_at=utcnow()))
+            s.commit()
+        elif kind == "email-results":
             r = ef.import_results(s, raw, campaign_id=campaign.id, source=_source_for(headers), filename=filename, dry_run=False)
             s.add(MetroImport(campaign_id=campaign.id, filename=filename, file_sha256=sha, list_source=list_source or _source_for(headers),
                               delimiter=r.get("delimiter"), rows_read=r.get("rows_read"), created_at=utcnow()))
@@ -204,7 +245,7 @@ def import_file(s: Session, campaign: MetroCampaign, raw: bytes, *, filename: st
         t["result"] = " ".join([summary["headline"], *summary["lines"][:3]])[:400]
     mx = None
     if AUTO_MX:
-        stored = _n(r.get("stored")) if kind == "email-results" else _n(r.get("with_email")) + _n(r.get("filled"))
+        stored = _n(r.get("stored")) if kind in ("email-results", "hunter-results") else _n(r.get("with_email")) + _n(r.get("filled"))
         if stored:
             try:
                 mx = ef.start_mx_check(campaign.id, include_checked=False)

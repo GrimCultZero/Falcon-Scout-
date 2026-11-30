@@ -183,6 +183,7 @@ class RunIn(BaseModel):
     limit: int | None = None
     use_ai: bool = True
     shortlist_only: bool = False              # hooks: keep only the shortlisted among lead_ids
+    missing_only: bool = False                # hooks (P4a, fix 19): keep only the leads that have no hooks yet
 
 
 @p2.post("/campaigns/{cid}/enrich")
@@ -309,8 +310,14 @@ def shortlist_dict(s: Session, l: MetroLead, hook_counts: dict) -> dict:
             "fit_matched": [m["label"] for m in (notes.get("fit") or {}).get("matched", [])],
             "fit_coverage": (notes.get("fit") or {}).get("coverage"), "deep_coverage": (notes.get("deep") or {}).get("coverage"),
             "hooks": hook_counts.get(l.id, 0), "angle": notes.get("angle"), "case_tag": notes.get("case_tag"),
-            "email": l.email, "email_status": l.email_status, "email_source": l.email_source,
+            "email": l.email, "email_status": l.email_status, "email_source": l.email_source, "email_type": l.email_type,
+            "work_email": _work(l), "company_id": l.company_id,
             "invite_status": l.invite_status, "profile_url": l.profile_url}
+
+
+def _work(l: MetroLead) -> bool:
+    from .hunter import has_work_email
+    return has_work_email(l)
 
 
 @p2.get("/campaigns/{cid}/shortlist")
@@ -357,7 +364,14 @@ def campaign_hooks(cid: int, body: RunIn | None = None):
             q = q.filter(MetroLead.id.in_(body.lead_ids))
         # ticked leads are the person's own choice (they bypass the threshold); rows merely shown are shortlisted only
         explicit = body.lead_ids is not None and not body.shortlist_only
-        ids = [l.id for l in q.all() if sc.shortlist_filter(l, threshold) or explicit]
+        picked = [l for l in q.all() if sc.shortlist_filter(l, threshold) or explicit]
+        if body.missing_only and not explicit:
+            counts = hk.hook_counts(s, picked)
+            had = len(picked)
+            picked = [l for l in picked if not counts.get(l.id)]
+            if had and not picked:
+                return {"started": False, "reason": "all shortlisted leads have hooks (tick rows to write them again)"}
+        ids = [l.id for l in picked]
         if body.limit:
             ids = ids[:body.limit]
     if not ids:

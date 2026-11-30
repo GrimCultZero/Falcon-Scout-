@@ -7,11 +7,14 @@ import { api, fromLines, toLines } from '../api.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Field, Pill, card, input } from './ui.jsx'
 import { EnrichSettings, FitRules } from './EnrichSettings.jsx'
+import { HunterStatus, LinkedHelperConnection } from './EmailSources.jsx'
 
 export default function SettingsTab() {
   return (
     <div style={{ display: 'grid', gap: 16, maxWidth: 980 }}>
       <Defaults />
+      <LinkedHelperConnection />
+      <HunterStatus />
       <EnrichSettings />
       <FitRules />
       <Candidates />

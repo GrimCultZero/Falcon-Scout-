@@ -15,6 +15,13 @@ CODE plans, the model writes, CODE enforces and checks (decision "Chain shape", 
   * the case link: matched by code on the agency's client NICHE and the SERVICE we pitch (cases.best_match), or picked by hand
     ("Change case"), and attached by code under the approach email; the model only refers to it in a few words.
 English only. Nothing here sends anything: Phase 4/5 send, only after Approve (or "Send anyway", with its date).
+
+P4a (fix 14, Oleh 28 Nov): a chain is written ONLY for a lead that has a CHANNEL now: a sendable email (verified or domain_ok) or a
+LinkedIn connection. The others show "waiting for an email" / "waiting for acceptance" in the Chain column and are skipped (a draft
+written before is kept). A connected lead with no sendable email gets the LinkedIn part only (the intro, built by code, no model
+call); when an email appears it is "ready to write" and the next Write chains click adds the email part, keeping the LinkedIn
+touches that are approved, sent or edited by hand. Nothing is ever written by itself: model calls stay a click. A batch click never
+rewrites a draft Oleh edited by hand (the panel's Rewrite does, when he asks).
 """
 from __future__ import annotations
 
@@ -57,6 +64,29 @@ SELLS_PAID_SEARCH = re.compile(r"google ads|\bppc\b|pay[- ]per[- ]click|paid sea
                                r"adwords|paid advertising|digital advertising|paid media", re.I)
 
 
+def has_channel(lead: MetroLead) -> bool:
+    """P4a, fix 14: a sendable email (verified or domain_ok) or a LinkedIn connection."""
+    return lead.invite_status == "connected" or email_sendable(lead)
+
+
+def waiting_reason(lead: MetroLead) -> str | None:
+    """What a lead without a channel waits for (None = it has one)."""
+    if has_channel(lead):
+        return None
+    st = lead.email_status if lead.email else None
+    if st == "catch_all":
+        why = "waiting: its email is catch-all (the company's server accepts any address); check it, then mark it verified"
+    elif st == "invalid":
+        why = "waiting for an email (the one we have is invalid)"
+    elif lead.email and st in (None, "unverified"):
+        why = "waiting: its email is not checked yet (Check the domains, or mark it verified)"
+    else:
+        why = None
+    if lead.invite_status == "invited":
+        return why or "waiting for acceptance (or an email)"
+    return why or "waiting for an email"
+
+
 def track_of(lead: MetroLead) -> tuple[str, str | None]:
     """(track, waiting reason or None). linkedin_first = the connected wave (intro + emails + pointer); email_first = by email."""
     if lead.invite_status == "connected":
@@ -77,7 +107,14 @@ def plan(lead: MetroLead, n_facts: int) -> dict:
     steps = writing.wave_steps(linkedin=track == "linkedin_first", four=four)
     approach = next(s["step"] for s in steps if s["job"] == "approach")
     return {"track": track, "waiting": waiting, "four": four, "steps": steps, "case_step": approach, "version": WAVE_VERSION,
-            "intro_on_accept": lead.invite_status == "invited"}
+            "intro_on_accept": lead.invite_status == "invited", "email_part": True}
+
+
+def intro_plan(lead: MetroLead) -> dict:
+    """P4a: connected, no sendable email: the LinkedIn part only (the intro, step 1 as in the connected wave)."""
+    return {"track": "linkedin_first", "waiting": "the emails wait for an email address (the next Write chains click adds them)",
+            "four": False, "steps": [{"step": 1, "job": "intro", "channel": "linkedin", "day": 0}], "case_step": None,
+            "version": WAVE_VERSION, "intro_on_accept": False, "email_part": False}
 
 
 def available_hooks(s: Session, lead: MetroLead, segment: str) -> list[MetroHook]:
@@ -392,9 +429,86 @@ def _subject_of(steps: list[dict], got: dict, job: str) -> str | None:
     return str(t.get("subject") or "").strip() or None
 
 
-def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Callable[..., str] | None = None) -> dict:
+def _current(s: Session, lead: MetroLead) -> list[MetroTouch]:
+    return s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle,
+                                      MetroTouch.status != "cancelled").order_by(MetroTouch.step).all()
+
+
+def _job_of(t: MetroTouch, jobs: dict[int, dict]) -> str | None:
+    j = (jobs.get(t.step) or {}).get("job")
+    if j:
+        return j
+    return "intro" if t.channel == "linkedin" and t.step in (0, 1) else None
+
+
+def _kept_linkedin(touches: list[MetroTouch], jobs: dict[int, dict]) -> dict[str, MetroTouch]:
+    """P4a: the LinkedIn touches a (re)write keeps: an intro that is approved, sending / sent or edited by hand, and a pointer that
+    is sending or sent. {job: touch}."""
+    out: dict[str, MetroTouch] = {}
+    for t in touches:
+        if t.channel != "linkedin":
+            continue
+        job = _job_of(t, jobs)
+        gone = t.status in ("scheduled", "sent", "unconfirmed")
+        if job == "intro" and (gone or t.approved_at or t.send_anyway_at or t.edited_at):
+            out["intro"] = t
+        elif job == "pointer" and gone:
+            out["pointer"] = t
+    return out
+
+
+def _clear_drafts_except(s: Session, lead: MetroLead, keep_ids: set[int]) -> int:
+    """clear_chain, minus the touches kept (their hooks stay held)."""
+    drafts = [t for t in s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.status == "draft",
+                                                   MetroTouch.approved_at.is_(None), MetroTouch.send_anyway_at.is_(None)).all()
+              if t.id not in keep_ids]
+    ids = [t.id for t in drafts]
+    if ids:
+        s.query(MetroHook).filter(MetroHook.used_touch_id.in_(ids)).update({MetroHook.used_touch_id: None}, synchronize_session=False)
+        for t in drafts:
+            s.delete(t)
+    lead.chain_approved_at = None
+    return len(ids)
+
+
+def write_intro_only(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
+    """P4a: a connected lead with no sendable email gets the LinkedIn part of its wave now: the intro, built by code (no model
+    call). The emails follow on a later Write chains click, once an email address is there."""
+    jobs = _jobs_of(json.loads(lead.chain_json or "{}") if lead.chain_json else {})
+    cur = _current(s, lead)
+    if any(_job_of(t, jobs) == "intro" for t in cur):
+        s.commit()
+        return {"lead_id": lead.id, "written": False, "reason": "its LinkedIn intro is written; the emails wait for an email address"}
+    company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
+    first = lead.first_name or (lead.full_name or "").split(" ")[0]
+    fams = evm.service_families([str(x) for x in _scan(company).get("services") or []])
+    b = writing.build_intro(first=first, title=lead.title, company=(company.name if company else lead.company_name) or "", families=fams,
+                            seed=lead.id or 0, segment=hk.segment_of(campaign))
+    if not b["text"]:
+        s.commit()
+        return {"lead_id": lead.id, "written": False, "reason": f"the LinkedIn intro could not be built (no {', '.join(b['missing'])})"}
+    _clear_drafts_except(s, lead, set())
+    s.flush()
+    s.expire_all()
+    p = intro_plan(lead)
+    s.add(MetroTouch(lead_id=lead.id, cycle=lead.current_cycle, step=1, channel="linkedin", body=b["text"], model_body=b["text"], day=0,
+                     status="draft", hook_ids_json="[]"))
+    now = utcnow()
+    lead.chain_track, lead.chain_written_at, lead.chain_approved_at = "linkedin_first", now, None
+    lead.chain_json = json.dumps({"plan": p, "angle": None, "facts": [], "case": None, "missing_steps": [], "issues": [],
+                                  "written_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "linkedin_only": True}, ensure_ascii=False)
+    s.flush()
+    res = recheck(s, lead, campaign)
+    s.commit()
+    return {"lead_id": lead.id, "written": True, "touches": 1, "ok": res["ok"], "track": "linkedin_first", "waiting": p["waiting"],
+            "emails": 0, "linkedin_only": True}
+
+
+def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Callable[..., str] | None = None,
+                protect_edits: bool = False) -> dict:
     """Write ONE lead's wave: plan, angle and facts by code, one model call for the emails, intro and pointer built, the voice
-    enforced, the checks run. Never touches an approved or sent touch."""
+    enforced, the checks run. Never touches an approved or sent touch. P4a: only for a lead with a channel; a connected lead with
+    no sendable email gets the LinkedIn intro only; `protect_edits` (the batch click) leaves a wave whose emails Oleh edited."""
     ask = ask or aiclient.ask
     if lead.status != "new" or lead.stopped_reason:
         return {"lead_id": lead.id, "written": False, "reason": f"not usable ({lead.stopped_reason or lead.status})"}
@@ -402,12 +516,25 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
     if lead.account_role == "held":
         s.commit()
         return {"lead_id": lead.id, "written": False, "reason": "held: same company as the primary contact", "primary_lead_id": lead.primary_lead_id}
-    if s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.status.in_(("scheduled", "sent", "unconfirmed"))).count():
+    if not has_channel(lead):
+        s.commit()
+        return {"lead_id": lead.id, "written": False, "waiting": True, "reason": waiting_reason(lead)}
+    cur = _current(s, lead)
+    old_notes = json.loads(lead.chain_json or "{}") if lead.chain_json else {}
+    old_jobs = _jobs_of(old_notes)
+    if any(t.channel == "email" and t.status in ("scheduled", "sent", "unconfirmed") for t in cur):
         s.commit()
         return {"lead_id": lead.id, "written": False, "reason": "its chain is already sending"}
-    if lead.chain_approved_at is not None:
+    linkedin_only_before = (old_notes.get("plan") or {}).get("email_part") is False
+    if lead.chain_approved_at is not None and not (linkedin_only_before and email_sendable(lead)):
         s.commit()
         return {"lead_id": lead.id, "written": False, "reason": "its chain is approved (unapprove it to write it again)"}
+    if protect_edits and any(t.channel == "email" and t.status == "draft" and t.edited_at for t in cur):
+        s.commit()
+        return {"lead_id": lead.id, "written": False, "kept_edits": True, "reason": "kept: you edited its emails (Rewrite in the panel writes it again)"}
+    if lead.invite_status == "connected" and not email_sendable(lead):
+        return write_intro_only(s, lead, campaign)
+    kept = _kept_linkedin(cur, old_jobs)
     ctx = wave_context(s, lead, campaign)
     if not ctx["facts"]:
         old = json.loads(lead.chain_json or "{}").get("plan", {}).get("version") if lead.chain_json else None
@@ -463,14 +590,25 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
             by_step[st["step"]] = {"step": st["step"], "job": "pointer", "channel": "linkedin", "subject": None, "body": b["text"]}
             if b["generic"]:
                 notes_issues.append("the pointer's topic is generic (the value email has no usable subject)")
-    # store: the old draft goes only now, after the model answered (an error above leaves the old draft as it was)
-    clear_chain(s, lead)
+    # store: the old draft goes only now, after the model answered (an error above leaves the old draft as it was).
+    # P4a: the LinkedIn touches that are approved, sent or edited stay (the wave "keeps its LinkedIn part").
+    keep_ids = {x.id for x in kept.values()}
+    kept_steps = {job: (x.step, x.day) for job, x in kept.items()}
+    _clear_drafts_except(s, lead, keep_ids)
     s.flush()
     # _clear_drafts frees the hooks with a bulk UPDATE the session does not see, and SQLite reuses the deleted touch ids: without
     # this, a hook whose old and new touch share an id looks unchanged and stays NULL (the ledger loses the fact; found in P3b)
     s.expire_all()
     now = utcnow()
     for st in steps:
+        if st["job"] in kept_steps:               # P4a: the kept intro / pointer is not written again; the plan points at it
+            ks, kd = kept_steps[st["job"]]
+            st.update(step=ks, kept=True)
+            if kd is not None:
+                st["day"] = kd
+            if ks == 0:
+                st["on_accept"] = True
+            continue
         x = by_step.get(st["step"])
         if x is None:
             continue
@@ -654,15 +792,29 @@ def chain_status(s: Session, lead: MetroLead, touches: list[MetroTouch] | None =
         return {"state": "held", "label": "held: same company", "primary_lead_id": lead.primary_lead_id}
     ts = touches if touches is not None else s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle,
                                                                         MetroTouch.status != "cancelled").order_by(MetroTouch.step).all()
+    channel = has_channel(lead)
     if not ts:
-        return {"state": "none", "label": "not written"}
+        # P4a, fix 14: no chain is written for a lead without a channel; one with a channel is "ready to write"
+        if lead.status != "new":
+            return {"state": "none", "label": "not written"}
+        if not channel:
+            return {"state": "waiting", "label": waiting_reason(lead)}
+        return {"state": "ready", "label": "ready to write"}
+    notes = json.loads(lead.chain_json or "{}") if lead.chain_json else {}
     sent = [t for t in ts if t.status in ("sent", "scheduled", "unconfirmed")]
+    if sent and any(t.channel == "email" for t in sent):
+        return {"state": "sending", "label": f"sending step {max(t.step for t in sent)}"}
+    if (notes.get("plan") or {}).get("email_part") is False and email_sendable(lead):
+        return {"state": "ready", "label": "ready to write the emails (the LinkedIn intro is kept)", "touches": len(ts)}
     if sent:
         return {"state": "sending", "label": f"sending step {max(t.step for t in sent)}"}
     if lead.chain_approved_at:
         anyway = any(t.send_anyway_at for t in ts)
         return {"state": "approved", "label": "approved" + (" (send anyway)" if anyway else ""), "touches": len(ts)}
-    notes = json.loads(lead.chain_json or "{}") if lead.chain_json else {}
+    if not channel:
+        return {"state": "waiting", "label": f"{waiting_reason(lead)} · draft of {len(ts)} kept", "touches": len(ts)}
+    if (notes.get("plan") or {}).get("email_part") is False:
+        return {"state": "written", "label": "LinkedIn intro written · the emails wait for an email", "touches": len(ts)}
     if not all(t.checks_passed for t in ts) or notes.get("chain_flags"):
         return {"state": "issues", "label": f"Do not send as is ({len(ts)} touches)", "touches": len(ts)}
     return {"state": "written", "label": f"written {len(ts)} touches", "touches": len(ts)}
@@ -691,6 +843,14 @@ def chain_view(s: Session, lead: MetroLead) -> dict:
     notes = json.loads(lead.chain_json or "{}") if lead.chain_json else {}
     jobs = _jobs_of(notes)
     notes.pop("taglines", None)
+    if notes.get("plan"):                       # P4a: what the wave waits for is today's answer, not the one stored when it was written
+        p = dict(notes["plan"])
+        if p.get("email_part") is False:
+            p["waiting"] = None if email_sendable(lead) else p.get("waiting")
+        else:
+            p["waiting"] = waiting_reason(lead) or track_of(lead)[1]
+        notes["plan"] = p
+    notes["channel"] = has_channel(lead)
     return {"status": chain_status(s, lead, ts), "track": lead.chain_track, "notes": notes,
             "touches": [touch_dict(s, t, ledger, jobs) for t in ts]}
 
@@ -726,13 +886,24 @@ def targets(s: Session, campaign: MetroCampaign, lead_ids: list[int]) -> dict:
     return {"primaries": list(dict.fromkeys(primaries)), "held": held}
 
 
-def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, background: bool = True) -> dict:
+def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, background: bool = True, batch: bool = True) -> dict:
+    """`batch` (the Write card's click): only primaries with a channel (fix 14), and a wave whose emails Oleh edited is left as it
+    is. batch=False is the panel's Rewrite of ONE lead: it writes that lead's wave again (still only with a channel)."""
     from . import progress
     with Session(get_engine()) as s:
         camp = s.get(MetroCampaign, campaign_id)
         tg = targets(s, camp, lead_ids)
-    ids = tg["primaries"]
+        leads_ = {l.id: l for l in s.query(MetroLead).filter(MetroLead.id.in_(tg["primaries"])).all()} if tg["primaries"] else {}
+        waiting = [i for i in tg["primaries"] if i in leads_ and not has_channel(leads_[i])]
+        why_waiting = waiting_reason(leads_[waiting[0]]) if waiting else None
+    ids = [i for i in tg["primaries"] if i not in set(waiting)]
     if not ids:
+        if waiting:
+            one = len(waiting) == 1
+            return {"started": False, "waiting": len(waiting), "held": len(tg["held"]),
+                    "reason": (f"this lead has no channel yet: {why_waiting}" if one and not batch else
+                               f"no lead with a channel yet: {len(waiting)} {'is' if one else 'are'} waiting for an email or a LinkedIn "
+                               "acceptance (Find work emails, the Linked Helper webhook, or an import brings one)")}
         return {"started": False, "reason": "no lead to write for (every one is held, stopped or not usable)", "held": len(tg["held"])}
     with ChainsRun.lock:
         if ChainsRun.state.get("running"):
@@ -743,7 +914,8 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
         qid = runqueue.begin("chains", campaign_id, ids, label="Writing chains", progress_id=rid)
         progress.update(rid, queue_id=qid)
         ChainsRun.state = {"running": True, "campaign_id": campaign_id, "total": len(ids), "done": 0, "failed": 0, "ok": 0,
-                           "issues": 0, "skipped": 0, "held": len(tg["held"]), "log": [], "progress_id": rid}
+                           "issues": 0, "skipped": 0, "held": len(tg["held"]), "log": [], "progress_id": rid,
+                           "waiting": len(waiting), "kept_edits": 0, "linkedin_only": 0}
 
     def work():
         st = ChainsRun.state
@@ -756,9 +928,15 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
                     lead, camp = s.get(MetroLead, lid), s.get(MetroCampaign, campaign_id)
                     progress.update(rid, current=" - ".join(x for x in (lead.full_name, lead.company_name) if x) or str(lid), step="writing the chain")
                     try:
-                        r = write_chain(s, lead, camp, ask=ask)
-                        if not r.get("written"):
+                        r = write_chain(s, lead, camp, ask=ask, protect_edits=batch)
+                        if r.get("kept_edits"):
+                            st["kept_edits"] += 1
+                        elif r.get("waiting"):
+                            st["waiting"] += 1
+                        elif not r.get("written"):
                             st["skipped"] += 1
+                        elif r.get("linkedin_only"):
+                            st["linkedin_only"] += 1
                         elif r.get("ok"):
                             st["ok"] += 1
                         else:
@@ -776,7 +954,10 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
             progress.finish(rid, _lines.line(f"Chains for {_lines.plural(st['done'], 'lead')}" + (" (stopped)" if st.get("stopped") else ""),
                                              _lines.part(st["ok"], "ready to review", "ready to review"),
                                              _lines.part(st["issues"], "with issues", "with issues"),
+                                             _lines.part(st["linkedin_only"], "LinkedIn intro", "LinkedIn intros", "(the emails wait for an address)"),
                                              _lines.part(st["held"], "colleague held", "colleagues held", "(same company)"),
+                                             _lines.part(st["waiting"], "waiting for a channel", "waiting for a channel"),
+                                             _lines.part(st["kept_edits"], "kept as you edited it", "kept as you edited them"),
                                              _lines.part(st["skipped"], "skipped", "skipped"),
                                              _lines.part(st["failed"], "failed", "failed")),
                             "stopped" if st.get("stopped") else "done")
@@ -786,4 +967,4 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
         threading.Thread(target=work, name="metro-chains", daemon=True).start()
     else:
         work()
-    return {"started": True, "total": len(ids), "held": len(tg["held"]), "progress_id": rid}
+    return {"started": True, "total": len(ids), "held": len(tg["held"]), "waiting": len(waiting), "progress_id": rid}

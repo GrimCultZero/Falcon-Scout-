@@ -28,7 +28,8 @@ assert(/<EnrichSettings/.test(st) && /<FitRules/.test(st), 'Settings carries the
 const es = read('components', 'EnrichSettings.jsx')
 assert(/type="password"/.test(es) && /never shown again/.test(es), 'the PageSpeed key is typed into a password field and never shown again')
 const panel = read('components', 'EnrichPanel.jsx')
-assert(/source_field/.test(panel) && /seen_at/.test(panel), 'every hook is shown with the stored field and the date it rests on')
+const leadPanel = read('components', 'LeadPanel.jsx')
+assert(/source_field/.test(leadPanel) && /seen_at/.test(leadPanel), 'every hook is shown with the stored field and the date it rests on (P4a: in the one lead panel)')
 assert(/email-export/.test(panel) && /email-import/.test(panel) && /unverified/.test(panel), 'the email-finder round trip is in the UI, and says new emails start unverified')
 assert(!/\/send|method: 'POST'.*send/i.test(panel), 'nothing in the enrichment panel sends anything')
 

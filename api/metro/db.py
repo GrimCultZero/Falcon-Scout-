@@ -26,7 +26,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 
 def utcnow() -> datetime:
@@ -341,6 +341,28 @@ class MetroVisitLog(MetroBase):
     day = Column(String, nullable=False, index=True)             # YYYY-MM-DD (Kyiv)
     week_mode = Column(String, nullable=False)
     at = Column(DateTime, default=utcnow)
+
+
+class MetroLhPending(MetroBase):
+    """P4a: a person Linked Helper sent to Metro's webhook who matches no lead of any campaign. Never added to a campaign by
+    itself: the Import card shows "N people from Linked Helper not in any campaign" and Oleh adds or dismisses them. One row per
+    person (`person_key`: member id, else profile, else email); the same person sent again updates the row."""
+    __tablename__ = "metro_lh_pending"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    person_key = Column(String, nullable=False, unique=True)
+    full_name = Column(String, nullable=True)
+    title = Column(String, nullable=True)
+    company_name = Column(String, nullable=True)
+    email = Column(String, nullable=True)
+    profile_url = Column(String, nullable=True)
+    member_id = Column(String, nullable=True, index=True)
+    invite_status = Column(String, nullable=True)
+    row_json = Column(Text, nullable=True)                       # the flattened row, as the CSV import would read it
+    calls = Column(Integer, nullable=False, default=1)
+    status = Column(String, nullable=False, default="pending", index=True)   # pending | added | matched | dismissed
+    lead_id = Column(Integer, nullable=True)                     # once added or matched
+    first_at = Column(DateTime, default=utcnow)
+    last_at = Column(DateTime, default=utcnow)
 
 
 class MetroSetting(MetroBase):

@@ -5,13 +5,14 @@
 export function channelsText(ch) {
   if (!ch) return { email: 'email: none', linkedin: 'LinkedIn: not', extra: '' }
   const email = ch.email === 'none' ? 'email: none'
-    : `email: ${ch.email}${ch.email_sendable ? '' : ` (${ch.email_status === 'invalid' ? 'invalid' : 'not checked'})`}`
+    : `email: ${ch.email}${ch.email_sendable ? '' : ` (${ch.email_status === 'invalid' ? 'invalid' : ch.email_status === 'catch_all' ? 'catch-all' : 'not checked'})`}${ch.email_source === 'hunter' ? ' · Hunter' : ''}`
   const linkedin = `LinkedIn: ${ch.linkedin === 'not' ? 'not invited' : ch.linkedin}`
   return { email, linkedin, extra: ch.open_profile ? 'Open Profile' : '' }
 }
 
 export const CHAIN_COLORS = { none: '#7a8a8e', written: '#1a9d5c', issues: '#F2711C', approved: '#005669', sending: '#7a5af8',
-  held: '#8a6d00', stopped: '#8a3c08' }      // P3b #7: no red anywhere (issues and stopped are orange / brown)
+  held: '#8a6d00', stopped: '#8a3c08',      // P3b #7: no red anywhere (issues and stopped are orange / brown)
+  waiting: '#9aa7ab', ready: '#0a8fb0' }     // P4a fix 14: no channel yet (grey) / a channel, not written yet (blue)
 
 export function chainPill(chain) {
   const state = chain?.state || 'none'
@@ -55,6 +56,8 @@ export function chainStatesLine(states = {}) {
   add(states.issues, 'do not send as is')
   add(states.approved, 'approved')
   add(states.held, 'held (same company)')
+  add(states.ready, 'ready to write')
+  add(states.waiting, 'waiting for a channel')
   add(states.none, 'not written yet')
   return parts.join(', ')
 }
