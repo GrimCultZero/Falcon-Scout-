@@ -119,6 +119,16 @@
     return { ok: true, result: out }
   }
 
+  // ───────── a company website the backend could not read (P4b) ─────────
+  // Reads the HOME page only, as the page rendered it; the backend's own scanner analyses the HTML. Clicks nothing.
+  async function website() {
+    const ok = await waitFor(() => document.body && text().length > 200, 25000)
+    if (!ok) return { ok: false, error: 'the site did not render any text in the browser either' }
+    await sleep(2500)
+    const html = document.documentElement ? document.documentElement.outerHTML : ''
+    return { ok: true, result: { html: html.slice(0, 1500000), final_url: location.href, title: norm(document.title).slice(0, 300) } }
+  }
+
   window.__metroScrape = async (kind) => {
     try {
       if (kind === 'linkedin_profile') return await profile()
@@ -126,6 +136,7 @@
       if (kind === 'ads_transparency') return await ads()
       if (kind === 'gbp') return await gbp()
       if (kind === 'ahrefs') return await ahrefs()
+      if (kind === 'website') return await website()
       return { ok: false, error: 'unknown kind' }
     } catch (e) {
       return { ok: false, error: `scrape crashed: ${e && e.message}` }

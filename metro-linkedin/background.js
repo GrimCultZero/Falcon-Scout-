@@ -67,7 +67,10 @@ async function tick(reason) {
     // Linked Helper week: no LinkedIn page is ever opened; jobs on other sites (Ads Transparency, Maps, Ahrefs) still run.
     const lhWeek = wk.body.week_mode !== 'metro'
     if (lhWeek) setBadge('LH', '#005669')
-    const kinds = lhWeek ? L().JOB_KINDS.filter((k) => !L().LINKEDIN_KINDS.includes(k)) : L().JOB_KINDS
+    let kinds = lhWeek ? L().JOB_KINDS.filter((k) => !L().LINKEDIN_KINDS.includes(k)) : L().JOB_KINDS
+    // P4b: a `website` job needs the optional site permission the person grants in the popup; without it, it is not asked for
+    const sitesOk = await chrome.permissions.contains({ origins: ['https://*/*', 'http://*/*'] }).catch(() => false)
+    if (!sitesOk) kinds = kinds.filter((k) => k !== 'website')
     const nx = await api(`/jobs/next?sender_id=${encodeURIComponent(st.sender_id)}&kinds=${kinds.join(',')}`)
     if (!nx.ok) { setBadge('!', '#e6261f'); await note({ status: `Backend said ${nx.status}` }); return }
     const job = nx.body.job

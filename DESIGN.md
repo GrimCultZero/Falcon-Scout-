@@ -2144,3 +2144,69 @@ Why: Oleh's first real batch had chains but no addresses (2 of the 15 first shor
   repo's `.env` by a scratch run); `--offline` replaces Hunter with a stand-in (fake key, "not found", 60 credits).
 - **Not built:** Hunter Domain Search (#21.5, when the decision-maker is unknown); a tunnel for Linked Helper (only if it refuses
   127.0.0.1; Oleh decides); fixes 15, 17, 22-24 (queued after P4a).
+
+### How P4b built it (2026-11-30): LinkedIn first for connected leads, the FIREBELLY writing rules, no false disclaimers, failed scans retried
+Why: Oleh's decision of 28 Nov (METRO_PLAN 22): a lead CONNECTED on LinkedIn hears from us on LinkedIn first (the warmer channel,
+one conversation in one place, Artem's mailbox is not warmed yet), and email only if there is no reply. His FIREBELLY review of the
+same day set the writing rules; METRO_PLAN 23 and 24 are the failed scans and the false disclaimer. Oleh presents on Wed 2 Dec.
+- **Two waves for a connected lead (`writing.linkedin_first_steps`, `chains.plan` version 3, shape `linkedin_first`).** L1 the
+  built intro (working day 0), L2 the observation + offer written for chat (working day 4, under 90 words, no subject, opens "Hi
+  <first>,", no sign-off), L3 a short close (working day 9, under 50 words, one easy way back). The EMAIL wave (P3b's hook /
+  approach / tip, plus the close when 6+ facts) starts 3 working days after L3 (`EMAIL_AFTER_LI_WD`), every email marked
+  `only_if_no_reply`, all offsets in WORKING days (`wd`, stored in `day`; `step_dates` turns them into dates from a start day, a
+  weekend start moving to Monday). P3b's mixed shape (intro + emails + pointer) is no longer planned; its pointer code stays.
+  Not connected = P3b's email wave, unchanged; invited = the email wave now and the intro on acceptance (`ensure_intro`), unchanged.
+- **Nothing reused across the two waves (`chains.allocate`, `SLOT_ORDER`).** Every usable fact is ordered as in P3b (best first,
+  a new kind each time when there is one: `order_facts`), then dealt out once: L2, the hook email, the approach email, L3, the
+  email close. L2 gets the best fact (the warmer channel goes first). L3 gets its own fact only when 4+ are usable; with fewer it
+  calls back to L2's point in a few words (no new fact). With a sendable email but only ONE usable fact the email wave is not
+  planned (`email_blocked = "no_fact"`, the panel says why): an email wave on the same fact would be a reuse. A connected lead with
+  no sendable email gets the LinkedIn wave alone (one model call; it does not wait for an email); when an email arrives the Chain
+  cell says "ready to write the emails (the LinkedIn messages are kept)" and the next Write chains click adds the email wave on
+  facts the kept messages do not hold (`available_hooks(exclude_touch_ids=...)`: an edited L2 keeps its fact). No usable fact at
+  all = the built intro only, no model call (P4a's `write_intro_only`, now "L2 and L3 need hooks"). `lint_wave` also reads the two
+  waves against each other: a fact of one wave coming back anywhere in the other is flagged; the pairwise "repeat wording" and
+  "similar questions" checks run across the waves too (the copy's first real run repeated L2's SaaS reason in the hook email, so
+  the prompt now says the hook email gives the reason from another side).
+- **Case links.** L2 carries the case link when a case is matched (P3b's match already requires the client niche AND the service,
+  i.e. a direct fit; a hand pick counts too); the approach email gets a SECOND matching case when there is one, so the two waves
+  do not show the same project. "Change case" puts the picked case under both.
+- **Old chains (task item 5).** A plain version-2 draft of a connected lead is rewritten LinkedIn first by the next Write chains
+  click (the cell says "the old mixed shape; Write chains rewrites it LinkedIn first"); an approved, sending or hand-edited one
+  keeps its shape and the panel's `shape_note` says why (`chains.old_mixed_shape`). Approved LinkedIn messages and messages Oleh
+  edited are kept by any rewrite (`_kept_linkedin` now covers L2 and L3 as it did the intro).
+- **Panel and export.** The Chain tab groups the touches into "LinkedIn first" and "Email, only if no reply on LinkedIn", each
+  message with its working day and its date if L1 goes today (Kyiv; `chain_view` adds `date`, `notes.dates_from`). The Linked
+  Helper CSV carries L1-L3 in order with `metro_day_N` (working day) and the new `metro_date_N` (if L1 goes on the export day).
+- **Writing rules (Oleh's FIREBELLY review, in the prompt AND as lint rules in `writing.lint_message`).** State the observed fact
+  plainly (the FIREBELLY example is in the prompt as the reference shape: `FIREBELLY_EXAMPLE`); a niche-specific WHY line per
+  client niche (`NICHE_WHY`, keyed by `cases.NICHE_TAGS`; food and beverage = shoppers google "where to buy"); lint rules `praise`
+  (vague praise and compliment closes), `generic_why` ("I've seen / noticed that when an agency ..."), `filler` ("came across",
+  "stumbled upon", "hope you're well"), `case_phrase` ("Here's a similar project of ours", the stock phrase of every P3b approach),
+  `questions` (more than one question in a message), lengths (L2 90, L3 50, approach 120 words). "Came across" left the lead-in
+  pools; a lead-in is now optional (the approved shape opens on the fact itself) and code no longer inserts "Noticed that"
+  (`ensure_leadin(insert=False)`). The LinkedIn 300-character limit applies to the built intro and pointer only (chaincheck).
+  Lowercase "here is" is no longer contracted ("a one-line reply here's enough" in the copy's run).
+- **No false disclaimers (METRO_PLAN 24).** `INTRO_CLOSES`: "Just glad to be in touch." replaces "No agenda beyond that, just glad
+  to be in touch."; `FALSE_DISCLAIMERS` ("no agenda", "nothing to sell", "not selling anything", "no pitch", "no strings attached",
+  ...) is a lint rule (`disclaimer`) AND in chaincheck's BANNED, so P3's chains are caught too.
+- **Failed website scans (METRO_PLAN 23, `rescan.py`, `routes_p4b.py`).** A company with a domain whose stored scan is a failure is
+  "site did not answer", not enriched: the Enriched filter's "enriched" leaves it out and a new "site did not answer" value finds it
+  (`rescan.failed_sql`: the stored JSON starts `{"ok": false`); the row carries a tag; the Fit cell says "not scored: the site did
+  not answer" or, for any lead whose fit could not be measured at all (coverage 0), "not scored: no website data" (`fit_note`),
+  never 0 or blank. The Enrich card says "N sites did not answer - Retry" with "Retry website scan (N)": a background run (progress
+  kind `rescan`, Stop) reads each site again with a browser-like user agent and a 30 s timeout (`webscan.BROWSER_USER_AGENT`,
+  `http_fetcher(user_agent=...)`); a site still blocked gets a browser reading queued, a NEW job kind `website` (a browser kind:
+  never LinkedIn, so it runs in both week modes). The metro-linkedin extension (0.2.0) opens `https://<domain>/` (built from the
+  domain locally, never LinkedIn), waits for text and sends the HTML back; the backend analyses it with the same scanner
+  (`rescan.store_browser_reading`, home page only, `source: browser`) and scores the company. Reading arbitrary company sites needs
+  the OPTIONAL host permission `https://*/*`, which Oleh grants once from the extension's popup ("Allow reading company websites");
+  without it the extension never asks for a website job (the Phase 2 pin "no <all_urls> in host_permissions" stays true). The run
+  ends by scoring the companies, as an enrich run does. A failure never replaces a good reading.
+- **Design note, not built: the 50/50 test (METRO_PLAN 22, Oleh decides later).** Half the connected leads LinkedIn-first, half in
+  P3b's mixed wave, compared on replies after a month. If it is wanted: a per-lead `shape` drawn at random when the chain is FIRST
+  written (stored in the plan, never re-drawn on a rewrite), `writing.wave_steps(linkedin=True, ...)` is still there for the mixed
+  half, and the results need DevScout's counting rule (no winner under 100 contacts each), so it only makes sense once the
+  connected pool is in the hundreds.
+- **Small.** `tests/test_country_codes.py`: Monaco (`MCO`) added to `api/country_codes.py` (a new country in the Upwork feed).
+  `lh_webhook_samples.local.json` does not exist yet (no real Linked Helper call has arrived), so the mapper is unchanged.

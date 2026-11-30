@@ -24,6 +24,7 @@ import { campaignToShow, readLeadsView, writeLeadsView } from '../lib/metroState
 import { chainPill, chainStatesLine, channelsText } from '../lib/chainView.js'
 import { companiesOf, scopeLabel } from '../lib/scopeLabels.js'
 import { SHORTLIST_TIP, chainsButton, emailChip, enrichButtons, hooksButton, retryDelay } from '../lib/p4a.js'
+import { retryLine } from '../lib/p4b.js'
 
 const store = typeof window !== 'undefined' ? window.localStorage : null
 
@@ -51,6 +52,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   const [usable, setUsable] = useState(0)          // usable (status new) leads among the rows the filters show
   const [remaining, setRemaining] = useState(0)    // of those, the ones whose company is not enriched yet
   const [noDomain, setNoDomain] = useState(0)      // of the usable rows shown, the ones whose company has no domain
+  const [scanFailed, setScanFailed] = useState(null)   // P4b: the campaign's sites that did not answer (Retry website scan)
   const [lastRun, setLastRun] = useState(null)     // when the last enrich run started (the "just enriched" mark)
   const [plans, setPlans] = useState(null)           // what "Enrich next N" would take: companies with a domain first
   const [confirmAll, setConfirmAll] = useState(false)
@@ -122,6 +124,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
       setData(d); setPipe(pl); setUsable(uu.total); setRemaining(rr.total); setNoDomain(nn.total); setLastRun(d.last_run); setPlans(pn)
       setChainSum(cs); setCases(ca.total); setSc(scp); setError('')
       api('/lh-pending').then((x) => setLhPending(x.total || 0)).catch(() => setLhPending(0))      // optional: a backend from before P4a
+      api(`/campaigns/${campaignId}/scan-failed`).then(setScanFailed).catch(() => setScanFailed(null))  // optional: a backend from before P4b
     } catch (e) { setError(e.message) }
   }, [campaignId, f, limit, filterParams, nextParams])
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [load])
@@ -180,6 +183,12 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   }
   const retryDomains = async (ids) => {
     const r = await api(`/campaigns/${campaignId}/retry-domain`, { method: 'POST', json: { lead_ids: ids } })
+    setTick((x) => x + 1); load(); window.dispatchEvent(new Event('metro-progress'))
+    return r.started ? undefined : { kind: 'warn', text: r.reason || 'Nothing was started' }
+  }
+  // P4b (METRO_PLAN 23): read the sites that did not answer again (browser-like, longer timeout; still blocked = the browser reading)
+  const retryScans = async () => {
+    const r = await api(`/campaigns/${campaignId}/retry-scan`, { method: 'POST', json: ticked.size ? { lead_ids: [...ticked] } : {} })
     setTick((x) => x + 1); load(); window.dispatchEvent(new Event('metro-progress'))
     return r.started ? undefined : { kind: 'warn', text: r.reason || 'Nothing was started' }
   }
@@ -295,12 +304,20 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
               {remaining === 0 ? 'Everything in this view is enriched' : `${remaining} not enriched yet in this view`}
               {plans?.pool && (plans.pool.with_domain > 0 || plans.pool.without_domain > 0) ? `: ${join([part(plans.pool.with_domain, 'company', 'companies', 'with a website'), part(plans.pool.without_domain, 'company', 'companies', 'not tried yet')])}` : ''}
             </div>
+            {scanFailed?.companies > 0 && (
+              <div style={{ fontSize: 11.5, marginTop: 6, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }} data-testid="scan-failed">
+                <span style={{ color: METRO.errorText }}>{retryLine(scanFailed)}</span>
+                <Btn small kind="secondary" onClick={retryScans} disabled={!!scanFailed.running} data-testid="retry-scan"
+                  title="Read these sites again: a browser-like user agent and a longer timeout first; a site still blocked gets the browser reading (the Metro extension opens its home page in your Chrome). The fit score is worked out after.">
+                  {`Retry website scan (${scanFailed.companies})`}</Btn>
+              </div>
+            )}
           </Stage>
           <Stage n="3" title="Write" line={chainSum ? `${chainSum.shortlisted} shortlisted · ${plural(chainSum.companies, 'company', 'companies')}` : `${pipe.write.ready} shortlisted`}
             sub={(chainSum && chainStatesLine(chainSum.states)) || 'One chain per company: its best contact; colleagues are held'}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <Btn small onClick={writeChains} disabled={!ticked.size && chainsBtn.disabled} data-testid="write-chains"
-                title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. A connected lead with no email gets its LinkedIn intro (built by code). Never rewrites an approved wave or emails you edited. Nothing is sent.">
+                title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. A lead connected on LinkedIn gets LinkedIn first (the built intro, then two messages), and the email wave only if there is no reply, on different facts. Never rewrites an approved wave or emails you edited. Nothing is sent.">
                 {chainsBtn.label}</Btn>
               <MoreMenu testid="write-more">
                 <Btn small kind="ghost" onClick={importCases} data-testid="import-cases" title="Read itforce.ua/en/cases and store every English case with its industry tags. The chain attaches one, chosen by code.">
@@ -342,7 +359,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
               <option value="">Email or not</option><option value="true">has email</option><option value="false">no email</option>
             </select>
             <select style={sel} value={f.enriched} onChange={setFilter('enriched')} aria-label="Enriched" data-testid="filter-enriched">
-              <option value="">Enriched or not</option><option value="recent">just enriched (last run)</option><option value="yes">enriched</option><option value="no">not enriched yet</option>
+              <option value="">Enriched or not</option><option value="recent">just enriched (last run)</option><option value="yes">enriched</option><option value="no">not enriched yet</option><option value="failed">site did not answer</option>
             </select>
             <select style={sel} value={f.sort} onChange={setFilter('sort')} aria-label="Sort" data-testid="sort">
               <option value="persona">best persona first</option><option value="just_enriched">just enriched first</option><option value="name">name</option><option value="company">company</option><option value="newest">newest</option>
@@ -389,6 +406,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                           {l.account_role === 'held' && <span className="mt-tag" title="Same company as the primary contact: held until that chain ends">held</span>}
                           {l.status !== 'new' && <span style={{ marginLeft: 6 }}><Pill color={STATUS_COLOR[l.status] || METRO.teal}>{l.status.replace('_', ' ')}</Pill></span>}
                           {l.just_enriched && <span className="mt-tag mt-tag--green">just enriched</span>}
+                          {l.site_failed && <span className="mt-tag" data-testid="site-failed" title="The website scan failed: the site did not answer. Retry website scan (Enrich card) reads it again.">site did not answer</span>}
                         </div>
                         <div style={{ fontSize: 11.5, color: 'rgba(0,12,14,0.65)' }}>{l.title}</div>
                         <div style={{ fontSize: 11.5 }}>{l.company_name}{l.domain ? <span style={{ color: 'rgba(0,12,14,0.5)' }}> · {l.domain}</span> : null}
@@ -402,7 +420,8 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                           {l.suppressed_reason || `previously contacted, kept: ${l.prior_contact_reason}`}</div>}
                       </div></div></td>
                       <td title={`persona ${l.persona_score ?? '-'} ${l.persona_verdict || ''}${l.deep_score != null ? ` · deep ${l.deep_score}` : ''}`}>
-                        <b>{l.fit_score ?? '-'}</b>
+                        {l.fit_score != null ? <b>{l.fit_score}</b> : l.fit_note
+                          ? <div style={{ fontSize: 10.5, color: METRO.errorText, maxWidth: 110 }} data-testid="fit-note">{l.fit_note}</div> : <b>-</b>}
                         <div style={{ fontSize: 10.5, color: l.persona_verdict === 'keep' ? '#1a9d5c' : l.persona_verdict === 'junk' ? '#b36b00' : 'rgba(0,12,14,0.55)' }}>
                           persona {l.persona_score ?? '-'}</div>
                       </td>

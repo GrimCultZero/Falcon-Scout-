@@ -14,10 +14,12 @@ import { api } from '../api.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill, input } from './ui.jsx'
 import { Empty } from './Marks.jsx'
-import { chainPill, channelsText, sizeNote, touchHead, trackText } from '../lib/chainView.js'
+import { chainPill, channelsText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
 import { canMarkVerified, emailChip, neighbours, panelKey } from '../lib/p4a.js'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
+// P4b: where each fact of the wave goes (one fact per message, nothing reused across the LinkedIn and the email wave)
+const FACT_WHERE = { li_hook: 'LinkedIn L2', li_close: 'LinkedIn L3', hook: 'hook email', approach: 'approach email', close: 'email close' }
 const h4 = { margin: '16px 0 6px', fontSize: 12, fontWeight: 800, color: METRO.teal, letterSpacing: '0.05em', textTransform: 'uppercase' }
 
 const SECTIONS = [['summary', 'Summary'], ['hooks', 'Hooks'], ['chain', 'Chain']]
@@ -185,7 +187,7 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
             {chain?.notes?.facts?.length > 0 && (
               <div style={{ fontSize: 12, margin: '2px 0 6px' }} data-testid="chain-facts">
                 <b>The facts this wave uses</b> <span style={muted}>(only these; the other hooks stay for the next wave)</span>
-                <ol style={{ margin: '3px 0 0', paddingLeft: 18 }}>{chain.notes.facts.map((f) => <li key={f.id}>{f.fact} <span style={muted}>({String(f.kind || 'fact').replace(/_/g, ' ')})</span></li>)}</ol>
+                <ol style={{ margin: '3px 0 0', paddingLeft: 18 }}>{chain.notes.facts.map((f) => <li key={f.id}>{f.fact} <span style={muted}>({String(f.kind || 'fact').replace(/_/g, ' ')}{f.job ? ` · ${FACT_WHERE[f.job] || f.job}` : ''})</span></li>)}</ol>
               </div>
             )}
             {chain?.touches?.length > 0 && lead.account_role !== 'held' && <CasePicker leadId={leadId} chain={chain} onChanged={changed} />}
@@ -195,7 +197,15 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
             {(chain?.notes?.issues || []).length > 0 && <div className="mt-warn-line">{chain.notes.issues.join('; ')}</div>}
             {lead.account_role === 'held' && <div style={muted}>Held: the company's primary contact gets the chain. This person is not written to until that chain ends.</div>}
             {chain?.touches?.length === 0 && lead.account_role !== 'held' && <div style={muted}>No chain yet. "Write chains" on the Write card writes it (or use Rewrite below).</div>}
-            {chain?.touches?.map((t) => <Touch key={t.id} t={t} onSaved={changed} locked={!!t.approved_at} />)}
+            {chain?.notes?.shape_note && <div className="mt-warn-line" data-testid="chain-shape-note">{chain.notes.shape_note}</div>}
+            {waveGroups(chain?.touches || []).map((g, gi) => (
+              <div key={`${g.wave || 'w'}-${gi}`} data-testid={g.wave ? `wave-${g.wave}` : undefined}>
+                {g.heading && <div style={{ ...h4, fontSize: 12.5, marginTop: gi ? 14 : 6, display: 'flex', gap: 8, alignItems: 'baseline' }} data-testid="wave-heading">
+                  <span>{g.heading}</span>{g.range && <span style={{ ...muted, textTransform: 'none', letterSpacing: 0 }}>{g.range}{chain?.notes?.dates_from ? ' (if L1 goes today)' : ''}</span>}
+                </div>}
+                {g.touches.map((t) => <Touch key={t.id} t={t} onSaved={changed} locked={!!t.approved_at} />)}
+              </div>
+            ))}
             {lead.account_role !== 'held' && lead.status === 'new' && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(0,86,105,0.15)' }}>
                 {chain?.touches?.length > 0 && !chain.status.state.startsWith('approved') && chain.status.state !== 'approved' && (failing
@@ -256,7 +266,7 @@ function Touch({ t, onSaved, locked }) {
   const [subject, setSubject] = useState(t.subject || '')
   useEffect(() => { setBody(t.text); setSubject(t.subject || '') }, [t.id, t.text, t.subject])
   const dirty = body !== t.text || (t.channel === 'email' && subject !== (t.subject || ''))
-  const size = sizeNote(t.channel, body)
+  const size = sizeNote(t.channel, body, t.job)
   const save = async () => {
     const r = await api(`/touches/${t.id}`, { method: 'PUT', json: { body, subject: t.channel === 'email' ? subject : undefined } })
     onSaved?.(r.chain)

@@ -333,10 +333,10 @@ check(not chk["ok"] and any(f["rule"] == "hook_reused" for f in chk["flags"]), "
 # ═════════════ F. channel order and shape ═════════════
 # P3b (27 Nov) replaced "touches = distinct hooks" with DevScout's wave; the full pins are in test_metro_phase3b.py (P). Kept here:
 L = lambda **kw: mdb.MetroLead(status="new", **kw)  # noqa: E731
-p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 6)
-check([x["channel"] for x in p["steps"]][0] == "linkedin" and p["track"] == "linkedin_first" and len(p["steps"]) == 6,
-      "connected: the LinkedIn intro first, then the emails, the pointer (P3b wave)")
-check(p["steps"][1]["day"] == 0 and p["steps"][2]["day"] > p["steps"][1]["day"], "the emails follow on their own days")
+p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 5)
+check([x["channel"] for x in p["steps"]] == ["linkedin"] * 3 + ["email"] * 3 and p["track"] == "linkedin_first",
+      "connected (P4b): LinkedIn FIRST (intro, L2, L3), then the email wave; no pointer")
+check([x["wd"] for x in p["steps"]][:4] == [0, 4, 9, 12], "working days 0 / 4 / 9, the email wave from L3 + 3 working days")
 p = ch.plan(L(invite_status="invited", email="a@b.example", email_status="domain_ok"), 4)
 check(all(x["channel"] == "email" for x in p["steps"]) and p["waiting"] is None, "not connected with a sendable address: email only")
 p = ch.plan(L(invite_status="invited"), 4)
@@ -378,10 +378,19 @@ def chain_model(bad=False):
     def m(prompt, **kw):
         import re
         first = re.search(r"THE PERSON: (\w+)", prompt).group(1)
-        leadins = re.findall(r'opened with "([^"]+?) \.\.\."', prompt) + ["Noticed", "Saw that"]
-        jobs = re.findall(r"^  (hook|approach|value|close) \(", prompt, re.M)
+        leadins = re.findall(r'with "([^"]+?) \.\.\."', prompt) + ["Noticed", "Saw that"]
+        jobs = re.findall(r'^  (?:L\d \(job "(li_hook|li_close)"|(hook|approach|value|close) \()', prompt, re.M)
+        jobs = [a or b for a, b in jobs]
         out = []
         for j in jobs:
+            if j == "li_hook":
+                out.append({"job": "li_hook", "subject": None, "body": (
+                    f"Hi {first},\n\nYour services cover SEO, web design and social for dental clinics, but not paid search. Patients "
+                    f"search \"dentist near me\" when they're ready to book, so the clinic in the ads gets the call. We can be your "
+                    f"behind-the-scenes Google Ads and SEO team, under your name.\n\nWhen a clinic asks you about Google Ads, how do you handle it?")})
+            if j == "li_close":
+                out.append({"job": "li_close", "subject": None, "body": (
+                    f"Hi {first},\n\nI'll leave it here. If paid search ever comes up for one of your clinics, a one-line reply here is enough.")})
             if j == "hook":
                 body = (f"Hi {first},\n\n{leadins[0]} your client list, mostly dental practices.\n\nIn my experience, agencies that sell SEO to "
                         f"clinics get asked about Google Ads sooner or later. We can be your behind-the-scenes Google Ads and SEO team, under "
@@ -391,7 +400,7 @@ def chain_model(bad=False):
                 out.append({"job": "hook", "subject": "Google Ads for your dental clients", "body": body})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\n{leadins[1]} your services: local and technical SEO, web design, social. Here's a similar project of ours.\n\n"
+                    f"Hi {first},\n\n{leadins[1]} your services: local and technical SEO, web design, social. The project below is a dental one.\n\n"
                     f"The work goes out under your name and we never contact your client. We're in a European time zone, so the work is "
                     f"done overnight. Send us one client you're struggling to deliver for and we'll scope it, or start with a free pilot "
                     f"audit.\n\nWould one clinic be a good place to start?\n\nArtem")})
@@ -410,19 +419,19 @@ def chain_model(bad=False):
 
 with S() as s:
     lead_a = s.get(mdb.MetroLead, ann)
-    lead_a.invite_status = "connected"            # P3b: a connected primary gets the LinkedIn intro + the pointer
+    lead_a.invite_status = "connected"            # P4b: a connected primary gets LinkedIn first (intro, L2, L3), then the email wave
     s.commit()
     r = ch.write_chain(s, lead_a, s.get(mdb.MetroCampaign, AG), ask=chain_model())
     view = ch.chain_view(s, lead_a)
-check(r["written"] and r["track"] == "linkedin_first" and r["touches"] == 6, f"ann (connected, a sendable email, 5 hooks): intro + 4 emails + pointer ({r})")
+check(r["written"] and r["track"] == "linkedin_first" and r["touches"] == 6, f"ann (connected, a sendable email, 5 hooks): intro, L2, L3 + 3 emails ({r})")
 check(view["status"]["state"] in ("written", "issues"), f"the chain cell says written or issues ({view['status']})")
 case_t = [t for t in view["touches"] if t["case"]]
-check(len(case_t) == 1 and case_t[0]["body"].endswith("https://itforce.ua/en/cases/dentistry-ppc/") and "itforce.ua" not in case_t[0]["text"],
-      "the case link is attached BY CODE to one touch (under the text); the model's text carries none")
-check(case_t[0]["job"] == "approach", "the case goes under the approach email (P3b)")
+check(len(case_t) == 2 and all("https://itforce.ua/en/cases/" in t["body"] and "itforce.ua" not in t["text"] for t in case_t),
+      "the case link is attached BY CODE (under the text); the model's text carries none")
+check([t["job"] for t in case_t] == ["li_hook", "approach"], "P4b: the case goes under L2 (a direct fit) and the approach email")
 with S() as s:
     used = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).count()
-check(used == 3, f"the ledger: the wave holds its 3 facts, the other hooks stay for the next wave ({used})")
+check(used == 4, f"the ledger: L2, L3, the hook and the approach email hold 4 facts, the other hooks stay for the next wave ({used})")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in view["touches"] if t["checks"]], view["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in view["touches"]) and view["notes"]["ok"], "a clean stand-in wave passes every check")
 with S() as s:
@@ -473,10 +482,13 @@ with S() as s:
     text, info = ex.linkedhelper_csv(s, AG)
     rows = list(csv.DictReader(io.StringIO(text.lstrip("﻿"))))
 check(info["leads"] == 1 and rows[0]["metro_lead_id"] == str(ann), f"Linked Helper CSV: the approved lead with LinkedIn messages ({info})")
-check(all(k in rows[0] for k in ("profile_url", "first_name", "metro_message_1", "metro_message_2", "metro_message_3", "metro_day_1")),
-      "one custom variable per LinkedIn message (metro_message_1..3) and its day")
+check(all(k in rows[0] for k in ("profile_url", "first_name", "metro_message_1", "metro_message_2", "metro_message_3", "metro_day_1", "metro_date_1")),
+      "one custom variable per LinkedIn message (metro_message_1..3), its working day and its date")
 check("network" in rows[0]["metro_message_1"] and "thanks for connecting" not in rows[0]["metro_message_1"].lower()
-      and "buried" in rows[0]["metro_message_2"], "the messages are the approved ones: the built intro, then the pointer")
+      and "near me" in rows[0]["metro_message_2"] and "one-line reply" in rows[0]["metro_message_3"],
+      "P4b: L1 (the built intro), L2, L3 in order")
+check([rows[0]["metro_day_1"], rows[0]["metro_day_2"], rows[0]["metro_day_3"]] == ["0", "4", "9"] and rows[0]["metro_date_1"] < rows[0]["metro_date_2"] < rows[0]["metro_date_3"],
+      "the working days 0 / 4 / 9 and their dates")
 
 with S() as s:                                    # P4a: Ann got an address in G; take it away again so she is the approved lead without one
     _a = s.get(mdb.MetroLead, ann)

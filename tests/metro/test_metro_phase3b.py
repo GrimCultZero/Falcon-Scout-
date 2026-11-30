@@ -161,7 +161,7 @@ with S() as s:
         s.add(l)
         s.flush()
         return l.id
-    ann = lead("Ann Example", "Founder at Bright Pixel", co, invite_status="connected", email="ann@brightpixel.example", email_status="domain_ok", email_type="business")
+    ann = lead("Ann Example", "Founder at Bright Pixel", co, invite_status="none", email="ann@brightpixel.example", email_status="domain_ok", email_type="business")
     cara = lead("Cara Lone", "CEO at Lone Agency", co2, invite_status="none", email="cara@lone.example", email_status="domain_ok", email_type="business")
     dan = lead("Dan Third", "Managing Partner", co3, invite_status="invited", email="dan@third.example", email_status="domain_ok", email_type="business")
 
@@ -190,13 +190,15 @@ with S() as s:
 
 # ═════════════ P. the plan ═════════════
 L = lambda **kw: mdb.MetroLead(status="new", **kw)  # noqa: E731
-p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 4)
-check([x["job"] for x in p["steps"]] == ["intro", "hook", "approach", "value4", "pointer", "close"], f"connected, 4+ facts: intro + 4 emails + pointer ({[x['job'] for x in p['steps']]})")
+p = {"steps": w.wave_steps(linkedin=True, four=True)}       # P3b's mixed shape (P4b: no longer planned for connected leads)
+check([x["job"] for x in p["steps"]] == ["intro", "hook", "approach", "value4", "pointer", "close"], f"P3b mixed shape, 4 emails: intro + 4 emails + pointer ({[x['job'] for x in p['steps']]})")
 ptr = next(x for x in p["steps"] if x["job"] == "pointer")
 val = next(x for x in p["steps"] if x["job"] == "value4")
 check(ptr["after_step"] == val["step"] and ptr["working_days_after"] == 2 and ptr["day"] > val["day"], "the pointer: 2 working days after the value email, never the same day")
+p = {"steps": w.wave_steps(linkedin=True, four=False)}
+check([x["job"] for x in p["steps"]] == ["intro", "hook", "approach", "value", "pointer"], "P3b mixed shape, 3 emails: intro + 3 emails + pointer")
 p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 3)
-check([x["job"] for x in p["steps"]] == ["intro", "hook", "approach", "value", "pointer"], "connected, 2-3 facts: intro + 3 emails + pointer")
+check([x["job"] for x in p["steps"]] == ["intro", "li_hook", "li_close", "hook", "approach", "value"], "P4b: connected = LinkedIn first, then the email wave")
 p = ch.plan(L(invite_status="none", email="a@b.example", email_status="domain_ok"), 3)
 check(all(x["channel"] == "email" for x in p["steps"]) and len(p["steps"]) == 3, "not connected: the same wave by email, no LinkedIn touch")
 p = ch.plan(L(invite_status="invited", email="a@b.example", email_status="domain_ok"), 4)
@@ -234,7 +236,7 @@ def wave_model(bad=False, calls=None):
         if calls is not None:
             calls.append(prompt)
         first = re.search(r"THE PERSON: (\w+)", prompt).group(1)
-        leadins = re.findall(r'opened with "([^"]+?) \.\.\."', prompt)
+        leadins = re.findall(r'with "([^"]+?) \.\.\."', prompt) + ["Noticed", "Saw that"]
         jobs = re.findall(r"^  (hook|approach|value|close) \(", prompt, re.M)
         out = [{"job": "intro", "body": "Hi, thanks for connecting! Quick question?"}]          # the model's intro is never used
         for j in jobs:
@@ -248,7 +250,7 @@ def wave_model(bad=False, calls=None):
                 out.append({"job": "hook", "subject": "google ads For Bright Pixel Clients" if not bad else "Google Ads", "body": body})
             elif j == "approach":
                 body = (f"Hi {first},\n\n{leadins[1] if len(leadins) > 1 else 'Noticed'} your client list, mostly dental practices. We've done "
-                        f"Google Ads for dental clinics, so here's a similar project of ours.\n\nThe work goes out under your name and we never contact your "
+                        f"Google Ads for dental clinics; the project below is one of them.\n\nThe work goes out under your name and we never contact your "
                         f"client. We're in a European time zone, so the work is done overnight. If it helps, send us one client you're struggling "
                         f"to deliver for and we'll scope it, or we can start with a free pilot audit.\n\nWould one dental client be a good place to start?\n\nArtem")
                 out.append({"job": "approach", "subject": None, "body": body})
@@ -272,12 +274,12 @@ with S() as s:
     la = s.get(mdb.MetroLead, ann)
     r = ch.write_chain(s, la, s.get(mdb.MetroCampaign, AG), ask=wave_model(calls=calls))
     v = ch.chain_view(s, la)
-check(r["written"] and r["emails"] == 4 and len(calls) == 1, f"ann (connected, 4 facts): ONE model call, a 4-email wave ({r})")
+check(r["written"] and r["emails"] == 4 and len(calls) == 1, f"ann (not connected, 4 facts): ONE model call, a 4-email wave ({r})")
 jobs = [t["job"] for t in v["touches"]]
-check(jobs == ["intro", "hook", "approach", "value4", "pointer", "close"], f"the wave in send order ({jobs})")
-intro = v["touches"][0]["body"]
-check("thanks for connecting" not in intro.lower() and "?" not in intro and "the founder of Bright Pixel" in intro, "the intro is BUILT by code (the model's 'thanks for connecting' is dropped)")
-pointer = next(t for t in v["touches"] if t["job"] == "pointer")["body"]
+check(jobs == ["hook", "approach", "value4", "close"], f"the wave in send order ({jobs})")
+intro = w.build_intro(first="Ann", title="Founder at Bright Pixel", company="Bright Pixel", families=["SEO"], seed=3)["text"]
+check("thanks for connecting" not in intro.lower() and "?" not in intro and "the founder of Bright Pixel" in intro, "the intro is BUILT by code (never 'thanks for connecting')")
+pointer = w.build_pointer(first="Ann", subject="A Google Ads tip for dental clients", company="Bright Pixel")["text"]
 check("a Google Ads tip for dental clients" in pointer and "buried" in pointer, "the pointer is built by code, its topic from the value email's subject")
 hook_t = next(t for t in v["touches"] if t["job"] == "hook")
 check(hook_t["subject"] == "Google Ads for Bright Pixel clients", f"the subject: sentence case, proper nouns kept ({hook_t['subject']})")
@@ -297,7 +299,7 @@ check(len(held) == 3 and {h.kind for h in held} == {"service_gap", "clients_nich
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in v["touches"] if t["checks"]], v["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in v["touches"]) and v["notes"]["ok"] and v["status"]["state"] == "written", "the good wave passes every check")
 prompt = calls[0]
-check("F1 (service_gap)" in prompt and "F2 (clients_niche)" in prompt and "F3 (partner_badge)" in prompt and "agency_age" not in prompt.split("THE WAVE")[0].split("FACTS")[1],
+check("F1 (service_gap)" in prompt and "F2 (clients_niche)" in prompt and "F3 (partner_badge)" in prompt and "agency_age" not in prompt.split("THE MESSAGES")[0].split("FACTS")[1],
       "the prompt gives the model the 3 facts only (not every hook)")
 check("from ukraine" not in prompt.lower().replace('"from ukraine"', "") and "white-label" in prompt.lower(), "IT Force is never 'from Ukraine' in the prompt")
 

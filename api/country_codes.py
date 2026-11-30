@@ -23,7 +23,7 @@ ALPHA3_TO_NAME = {
     "IND": "India", "IDN": "Indonesia", "IRN": "Iran", "IRQ": "Iraq", "IRL": "Ireland", "ISR": "Israel", "ITA": "Italy",
     "JAM": "Jamaica", "JPN": "Japan", "JOR": "Jordan", "KAZ": "Kazakhstan", "KEN": "Kenya", "KWT": "Kuwait",
     "LVA": "Latvia", "LBN": "Lebanon", "LTU": "Lithuania", "LUX": "Luxembourg", "MYS": "Malaysia", "MLT": "Malta",
-    "MUS": "Mauritius", "MEX": "Mexico", "MDA": "Moldova", "MAR": "Morocco", "MMR": "Myanmar", "NPL": "Nepal", "NLD": "Netherlands",
+    "MUS": "Mauritius", "MEX": "Mexico", "MDA": "Moldova", "MCO": "Monaco", "MAR": "Morocco", "MMR": "Myanmar", "NPL": "Nepal", "NLD": "Netherlands",
     "NZL": "New Zealand", "NIC": "Nicaragua", "NGA": "Nigeria", "MKD": "North Macedonia", "NOR": "Norway", "OMN": "Oman",
     "PAK": "Pakistan", "PAN": "Panama", "PRY": "Paraguay", "PER": "Peru", "PHL": "Philippines", "POL": "Poland",
     "PRT": "Portugal", "PRI": "Puerto Rico", "QAT": "Qatar", "ROU": "Romania", "RUS": "Russia", "SAU": "Saudi Arabia",

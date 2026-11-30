@@ -34,6 +34,9 @@ MAX_PAGES = 7
 SCAN_VERSION = 2            # 2 = Phase 3 (services, industries, case studies, careers, partners ...). An older scan is re-read.
 MAX_BYTES = 1_500_000
 USER_AGENT = "Mozilla/5.0 (compatible; IT-Force-Metro/1.0; +https://itforce.ua)"
+# P4b (METRO_PLAN 23): "Retry website scan" reads a site that did not answer like an ordinary browser would (some sites refuse a
+# bot's user agent); the first scan keeps the honest one above.
+BROWSER_USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 Fetched = tuple[int, str, str]          # (status, final url, text)
 Fetcher = Callable[[str], Fetched]
@@ -55,7 +58,7 @@ def is_public_host(host: str) -> bool:
     return True
 
 
-def http_fetcher(timeout: float = 12.0, allow_private: bool = False) -> Fetcher:
+def http_fetcher(timeout: float = 12.0, allow_private: bool = False, user_agent: str | None = None) -> Fetcher:
     import httpx
 
     def fetch(url: str) -> Fetched:
@@ -63,8 +66,8 @@ def http_fetcher(timeout: float = 12.0, allow_private: bool = False) -> Fetcher:
         if not allow_private and not is_public_host(host):
             return 0, url, ""
         try:
-            with httpx.Client(follow_redirects=True, timeout=timeout, headers={"User-Agent": USER_AGENT,
-                              "Accept": "text/html,application/xhtml+xml"}) as c:
+            with httpx.Client(follow_redirects=True, timeout=timeout, headers={"User-Agent": user_agent or USER_AGENT,
+                              "Accept": "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9"}) as c:
                 r = c.get(url)
                 ctype = r.headers.get("content-type", "")
                 if "html" not in ctype and "xml" not in ctype and ctype:
