@@ -11449,3 +11449,31 @@ tests/test_country_codes.py reads the LIVE jobs table and finds a 3-letter count
 Not done: Hunter Domain Search (#21.5); Linked Helper's real webhook body is unknown (no sample yet), so the mapper is built from the
 CSV export's columns and common JSON shapes; nothing was run in Oleh's Linked Helper or Chrome; the live app was not restarted.
 u.db (a database copy, found in the repo root, 0 bytes on 30 Nov) and every *.db / *.sqlite are now git-ignored; never committed.
+
+## 2026-11-30 - Metro P4b: LinkedIn first for connected leads, the FIREBELLY writing rules, no false disclaimers, failed scans retried (branch metro/phase-4b)
+Why: Oleh's 28 Nov decision (METRO_PLAN 22): a connected lead hears from us on LinkedIn first, email only if no reply; his FIREBELLY
+review set the writing rules; METRO_PLAN 23 (failed scans counted as enriched) and 24 (the "No agenda beyond that" line). He rewrites
+the chains on the live app on Tue 1 Dec and presents on Wed 2 Dec. Details: DESIGN.md section 25, "How P4b built it".
+What changed: connected = L1 built intro (working day 0), L2 observation + offer for chat (day 4, <90 words), L3 short close (day 9,
+<50 words), then the email wave from L3 + 3 working days, only if no reply, on DIFFERENT facts (`chains.allocate`; lint_wave compares
+the two waves). No email = the LinkedIn wave alone. An old mixed draft is rewritten by the next Write chains click; an approved /
+edited / sending one keeps its shape and the panel says why. Chain tab: "LinkedIn first" and "Email, only if no reply on LinkedIn"
+with working days and dates; the Linked Helper CSV has metro_date_1..3. New lint rules: praise, generic_why, filler, disclaimer,
+case_phrase, questions, lengths; the FIREBELLY example is the prompt's reference shape and passes the lints; NICHE_WHY gives a niche
+reason. INTRO_CLOSES: "Just glad to be in touch." Failed scans: not enriched, a "site did not answer" filter / tag / fit note, "N
+sites did not answer - Retry" + "Retry website scan (N)" (browser-like user agent, 30 s timeout; still blocked = a new browser job
+kind `website`, read by metro-linkedin 0.2.0 once Oleh allows company sites in its popup; an OPTIONAL permission).
+Found on the scratch copy: NOT 5 but 93 companies of the USA CAN campaign carried a failed 25 Nov scan. Retry on the copy (real
+fetches, 529 s): 60 read now, 33 still blocked and queued for the browser. Of the 5 named leads: Digitopia fit 65 and Integrated Media
+Group fit 60 (now shortlisted), Localogy 30, Magnero and Percepture still blocked (browser queue).
+Real model calls on the copy (CLI bridge up): Write chains for the campaign (10 primaries with a channel): 8 connected leads got
+LinkedIn first; EVERY L2 and L3 passes every check. Remaining flags are on emails (a "short call" in a tip, a tagline read back, the
+word "prices") and the model's own angle warnings. What the real run taught (fixed): the email hook repeated L2's niche sentence
+(prompt now says the hook email gives the reason from another side); "a one-line reply here is enough" became "here's enough"
+(lowercase "here is" is no longer contracted); every L3 ended with the same stock line (the job text no longer hands it over).
+Not fixed (questions for Oleh): weak case links for SaaS / real-estate agencies (an online-games SEO case, a Ukrainian developer),
+an invented time-zone remark in one L3 ("you're ahead of our day" for New York).
+Copy: C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261130-202433\upwork_jobs_copy.db (tools/scratch_check.py --copy-live, then --db).
+Live DB, read only: 2 stored touches carry a false disclaimer (TriosCo and Magnitude Digital, step 1, plain drafts: Write chains
+rewrites them). Tests: new tests/metro/test_metro_p4b.py and p4b-ui.test.js; P3b pins of the connected shape moved to the pure
+`wave_steps`; country codes: Monaco (MCO) added. node tests/run_all.mjs --python: 77 JS, 52 Python, 0 failing.

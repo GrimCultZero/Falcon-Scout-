@@ -87,3 +87,6 @@ router.include_router(_p3)
 
 from .routes_p4a import p4a as _p4a   # noqa: E402  P4a routes (Hunter, Linked Helper's webhook, people waiting under Import)
 router.include_router(_p4a)
+
+from .routes_p4b import p4b as _p4b   # noqa: E402  P4b routes (failed website scans, Retry website scan)
+router.include_router(_p4b)

@@ -34,7 +34,7 @@ from .db import (MetroScrapeJob, MetroSender, MetroSetting, MetroVisitLog, get_s
 KYIV = ZoneInfo("Europe/Kyiv")
 HARD_MAX_VISITS = 80               # a typo in Settings can never raise a daily cap past this
 LINKEDIN_KINDS = ("linkedin_profile", "linkedin_company")
-BROWSER_KINDS = ("ads_transparency", "gbp", "ahrefs")
+BROWSER_KINDS = ("ads_transparency", "gbp", "ahrefs", "website")      # P4b: `website` = a site the backend could not read
 ALL_KINDS = LINKEDIN_KINDS + BROWSER_KINDS
 WEEK_MODES = ("metro", "linked_helper")
 LEASE_MINUTES = 10

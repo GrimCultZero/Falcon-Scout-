@@ -3,6 +3,8 @@
   * Linked Helper CSV: one row per lead with LinkedIn touches; the profile and name columns Linked Helper imports by, and one
     CUSTOM VARIABLE per LinkedIn message (`metro_message_1` ... `metro_message_3`), so a Linked Helper "message" action can use
     {metro_message_1} etc. The day of each message is a column too (`metro_day_1` ...).
+  * P4b: a connected lead's LinkedIn wave comes FIRST (L1 intro, L2, L3): `metro_day_N` is its working day after L1 and
+    `metro_date_N` the date if L1 goes on the export day (Kyiv; a weekend start moves to Monday). Older chains have no date.
   * Email CSV: one row per email touch (lead, address, step, day, subject, body), in send order.
 
 Only APPROVED chains (Approve, or Send anyway) of usable, unstopped primary contacts are exported; a suppressed or held lead
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 
 from sqlalchemy.orm import Session
 
@@ -47,8 +50,10 @@ def linkedhelper_csv(s: Session, campaign_id: int, lead_ids: list[int] | None = 
     for l in s.query(MetroLead).filter(MetroLead.campaign_id == campaign_id, MetroLead.invite_status == "connected").all():
         chains.ensure_intro(s, l)                # P3b: accepted since the wave was written: the intro joins it (needs Approve)
     s.commit()
+    start = chains.kyiv_today()
     for l in _approved_leads(s, campaign_id, lead_ids):
         ts = _touches(s, l, "linkedin")[:LH_MAX_MESSAGES]
+        dates = chains.touch_dates(json.loads(l.chain_json or "{}") if l.chain_json else {}, ts, start)
         if not ts:
             skipped_no_li += 1
             continue
@@ -60,8 +65,9 @@ def linkedhelper_csv(s: Session, campaign_id: int, lead_ids: list[int] | None = 
         for i in range(LH_MAX_MESSAGES):
             row[f"metro_message_{i + 1}"] = ts[i].body if i < len(ts) else ""
             row[f"metro_day_{i + 1}"] = ts[i].day if i < len(ts) else ""
+            row[f"metro_date_{i + 1}"] = (dates.get(ts[i].step) or {}).get("date") or "" if i < len(ts) else ""
         rows.append(row)
-    cols = LH_COLUMNS + [c for i in range(LH_MAX_MESSAGES) for c in (f"metro_message_{i + 1}", f"metro_day_{i + 1}")]
+    cols = LH_COLUMNS + [c for i in range(LH_MAX_MESSAGES) for c in (f"metro_message_{i + 1}", f"metro_day_{i + 1}", f"metro_date_{i + 1}")]
     return _csv(cols, rows), {"leads": len(rows), "no_linkedin_touch": skipped_no_li, "no_profile": skipped_no_profile}
 
 

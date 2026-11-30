@@ -18,6 +18,10 @@
   <div class="row"><label><input type="checkbox" id="on"> Take jobs from Metro</label>
     <div class="muted">Off by default. The Metro backend decides what runs and when; in a Linked Helper week nothing runs.</div></div>
   <div class="row"><button id="now">Check for a job now</button></div>
+  <div class="row" id="sites"><label>Company websites</label>
+    <div class="muted" id="sites-state"></div>
+    <button id="sites-allow" style="margin-top:4px">Allow reading company websites</button>
+    <div class="muted">Only for sites Metro's own scan could not read ("site did not answer"): the home page is opened in a background tab and read. Never LinkedIn. Chrome asks you once.</div></div>
   <div class="row muted" id="last"></div>
 </main>
 <script src="popup.js"></script>

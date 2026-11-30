@@ -28,11 +28,14 @@ SCHEMAS = {
                                            "employees_on_linkedin": int, "followers": int, "about": str,
                                            "specialties": list, "headquarters": str, "founded": str, "company_type": str,
                                            "recent_posts": list}),
+    # P4b: the home page of a site the backend could not read (rescan.store_browser_reading analyses it like a backend fetch)
+    "website": ("website_scan", {"html": str, "final_url": str, "title": str}),
     "linkedin_profile": (None, {"headline": str, "about": str, "location": str, "current_role": str, "current_company": str,
                                 "current_company_url": str,
                                 "tenure": str, "experience": list, "recent_activity": list, "skills": list, "connections": str}),
 }
 MAX_STR = 3000
+MAX_HTML = 1_500_000           # a `website` job's home page (webscan.MAX_BYTES)
 MAX_LIST = 30
 
 
@@ -98,6 +101,18 @@ def complete_job(s: Session, job_id: int, sender_id: int, *, result: dict | None
             _store(company, col, {"ok": False, "error": (error or "no result")[:200]}, now)
         s.commit()
         return {"status": "failed"}
+    if job.kind == "website":
+        if company is None:
+            raise gate.GateError("the job has no company", 409)
+        from . import rescan
+        scan = rescan.store_browser_reading(s, company, str(result.get("html") or "")[:MAX_HTML], str(result.get("final_url") or "")[:500] or None, now)
+        job.status, job.finished_at, job.error = ("done" if scan.get("ok") else "failed"), now, (None if scan.get("ok") else str(scan.get("error"))[:200])
+        job.result_json = json.dumps({"ok": bool(scan.get("ok")), "pages": len(scan.get("pages_read") or []) if isinstance(scan.get("pages_read"), list) else None,
+                                      "fetched_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")})
+        s.commit()
+        notes = ["the site was read in the browser" if scan.get("ok") else "the browser could not read the site either"]
+        _score_after_reading(s, job, company, None, notes)
+        return {"status": job.status, "notes": notes}
     data = clean_result(job.kind, result)
     snap = {"ok": True, **data, "fetched_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "target": job.target}
     notes = []

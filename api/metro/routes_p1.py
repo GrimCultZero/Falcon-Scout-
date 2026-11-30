@@ -9,7 +9,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import case, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
 from . import aiclient
@@ -23,6 +23,7 @@ from . import leads as leadsmod
 from .emailfinder import email_kind, emailable
 from . import persona as pe
 from . import removal
+from . import rescan
 from .db import MetroCampaign, MetroCompany, MetroImport, MetroLead, MetroSetting, get_engine, get_setting, utcnow
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -305,7 +306,8 @@ def lead_dict(l: MetroLead, comp: MetroCompany | None = None, last_run: datetime
     if comp is not None:
         extra = {"company_id": comp.id, "domain": comp.domain, "domain_source": comp.domain_source, "logo": comp.logo_data,
                  "domain_why": en.domain_why(comp), "enrich_tried_at": comp.enrich_tried_at.isoformat() if comp.enrich_tried_at else None,
-                 "just_enriched": bool(last_run and comp.enrich_tried_at and comp.enrich_tried_at >= last_run)}
+                 "just_enriched": bool(last_run and comp.enrich_tried_at and comp.enrich_tried_at >= last_run),
+                 "site_failed": rescan.scan_failed(comp), "fit_note": rescan.fit_note(l, comp)}     # P4b (METRO_PLAN 23)
     return {**extra, "id": l.id, "campaign_id": l.campaign_id, "full_name": l.full_name, "title": l.title,
             "company_name": l.company_name, "location": l.location, "profile_url": l.profile_url,
             "email": l.email, "email_source": l.email_source, "email_verified": bool(l.email_verified),
@@ -348,11 +350,15 @@ def _lead_filter(s: Session, *, campaign_id, status, verdict, invite, has_email,
         like = f"%{q.strip().lower()}%"
         qq = qq.filter(or_(func.lower(MetroLead.full_name).like(like), func.lower(MetroLead.title).like(like),
                            func.lower(MetroLead.company_name).like(like), func.lower(MetroLead.location).like(like)))
-    if enriched in ("no", "yes", "recent") or domain in ("yes", "no") or join_company:
-        qq = qq.join(MetroCompany, MetroCompany.id == MetroLead.company_id, isouter=not (enriched in ("no", "yes", "recent") or domain in ("yes", "no")))
+    if enriched in ("no", "yes", "recent", "failed") or domain in ("yes", "no") or join_company:
+        qq = qq.join(MetroCompany, MetroCompany.id == MetroLead.company_id,
+                     isouter=not (enriched in ("no", "yes", "recent", "failed") or domain in ("yes", "no")))
     if enriched in ("no", "yes"):                                                  # a lead without a company cannot be enriched
         done = or_(MetroCompany.enrich_tried_at.isnot(None), MetroCompany.website_scan_at.isnot(None))
-        qq = qq.filter(done if enriched == "yes" else ~done)
+        # P4b (METRO_PLAN 23): a site that did not answer is NOT enriched; it is its own state ("failed", Retry website scan)
+        qq = qq.filter(and_(done, ~rescan.failed_sql()) if enriched == "yes" else ~done)
+    if enriched == "failed":
+        qq = qq.filter(rescan.failed_sql())
     if enriched == "recent":                                                       # F2: the companies the last enrich run touched
         since = _last_run_start(s)
         qq = qq.filter(MetroCompany.enrich_tried_at >= since) if since else qq.filter(False)

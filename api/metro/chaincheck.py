@@ -4,7 +4,8 @@ Per touch (the text as it will be sent, minus the case link code attached):
   * no price or currency, no URL or domain written by the model, no unfilled placeholder ({first_name}, [Company], XXX ...);
   * no em or en dash, no exclamation mark, no lowercase "i" as a word, no phrase on the banned list (DevScout's writing rules
     plus the Phase 3 list), nothing on the campaign's do-not-claim list, English only;
-  * LinkedIn: under 300 characters; email: a subject, a body under 120 words;
+  * LinkedIn: the intro and pointer under 300 characters (P4b: L2 / L3 are counted in words by writing.lint_message); email: a
+    subject, a body under 120 words;
   * the greeting names the lead's own first name (when it names anyone);
   * every hook it cites exists in the lead's ledger, is not used by another touch, is not a hook kind refused for the segment
     (agency campaigns: no audit of their own site); every number in the text is in a hook it cites or in IT Force's own facts.
@@ -17,11 +18,14 @@ from __future__ import annotations
 import re
 
 from .hooks import PRICE_RX, URL_RX, agency_hook_refusal
+from .writing import FALSE_DISCLAIMERS
 
 # A number standing on its own: "since 2015", "25 ads", "4.8". Not the digit inside a word ("B2B", "H1", "GA4").
 NUM_RX = re.compile(r"(?<![A-Za-z\d])\d[\d,.]*(?![A-Za-z\d])")
 
 LINKEDIN_MAX_CHARS = 300
+# P4b: the 300-character limit is for the built intro and pointer; L2 and L3 are chat messages counted in words (writing.WORDS_MAX)
+LINKEDIN_WORD_JOBS = ("li_hook", "li_close")
 NUMBERS_FREE_JOBS = ("value", "value4", "intro", "pointer")
 # in a tip, "takes about an hour" is a duration: a rate needs a currency ("$40 an hour" is caught by the symbol)
 PRICE_IN_TIP = re.compile(r"[$€£]|\b(usd|eur|gbp|cad|dollars?|euros?|pounds?|per hour|/hr|pricing|prices?|priced|fees?|rate of|retainers?)\b", re.I)
@@ -45,6 +49,8 @@ BANNED = [
     "please find attached", "don't hesitate", "do not hesitate", "feel free to", "excited to", "thrilled",
     # P3b (Oleh, 27 Nov): IT Force is not described by where it is from; an EMPTY invitation is never thanked
     "from ukraine", "based in ukraine", "ukrainian team", "thanks for connecting", "thank you for connecting",
+    # P4b (METRO_PLAN 24): false disclaimers, in every message the model or code writes (P3's chains too)
+    *FALSE_DISCLAIMERS,
 ]
 # Guesses about THEM written as if known (the Hard rule: an assumed fact is never written as a fact).
 GUESSES = ["i'd guess", "i guess", "likely", "i assume", "i imagine", "i bet", "probably", "must be struggling", "you must", "i suspect",
@@ -107,7 +113,7 @@ def check_touch(touch: dict, *, lead_first: str | None, hooks: dict[int, dict], 
     if g and lead_first and g.group(1).lower() != lead_first.strip().lower():
         flags.append(_flag("name", f'greets "{g.group(1)}" but the lead is {lead_first}'))
     if touch.get("channel") == "linkedin":
-        if len(body) > LINKEDIN_MAX_CHARS:
+        if touch.get("job") not in LINKEDIN_WORD_JOBS and len(body) > LINKEDIN_MAX_CHARS:
             flags.append(_flag("length", f"{len(body)} characters, a LinkedIn message stays under {LINKEDIN_MAX_CHARS}"))
         if subject:
             flags.append(_flag("subject", "a LinkedIn message has no subject"))

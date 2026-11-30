@@ -5,7 +5,8 @@
 (function (root) {
   const HARD_MAX_VISITS = 80
   const DEFAULT_VISITS = 60
-  const JOB_KINDS = ['linkedin_profile', 'linkedin_company', 'ads_transparency', 'gbp', 'ahrefs']
+  // P4b: 'website' = the home page of a company site the backend could not read (never LinkedIn; allowed in both week modes)
+  const JOB_KINDS = ['linkedin_profile', 'linkedin_company', 'ads_transparency', 'gbp', 'ahrefs', 'website']
   const LINKEDIN_KINDS = ['linkedin_profile', 'linkedin_company']
   const POLL_SECONDS = 60          // alarms below 30 s are not reliable; the backend paces within this
   const JOB_TIMEOUT_MS = 90000
@@ -30,6 +31,11 @@
     if (kind === 'gbp') {
       if (t.length > 160) return null
       return `https://www.google.com/maps/search/${encodeURIComponent(t)}`
+    }
+    if (kind === 'website') {
+      const d = t.toLowerCase().replace(/^www\./, '')
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(d) || /(^|\.)linkedin\.com$/.test(d)) return null
+      return `https://${d}/`
     }
     if (kind === 'ahrefs') {
       if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(t)) return null
