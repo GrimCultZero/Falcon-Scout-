@@ -623,3 +623,129 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   5. Optional: Enrichment card > More > "Read company logos (N without one)".
 - Suggested next task: Oleh's read of the waves on the live app (a small fix task for wording), then Phase 4 (email sending and replies,
   with `stop_company` on a reply and `add_working_days` for the pointer's date); the Metro intro screen of the brand refresh can ride along.
+
+---
+
+### 2026-11-30 19:30 Kyiv - P4a, emails in without manual moves (Hunter + Linked Helper webhook) + Minor fixes 11-14, 16, 19 - DONE (code, tests, a scratch run on a COPY; nothing run in Oleh's Linked Helper or Chrome; the live app was not restarted)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the task asked for xhigh, the effort setting itself is not visible to me. Two sessions: 28 Nov (stopped without a handoff, nothing committed) and 30 Nov (this entry).
+- Branch / commits: metro/phase-4a (from main), merged into main.
+  - 5bc1845 feat(metro): P4a - Hunter work emails, Linked Helper webhook, Minor fixes 11-14, 16, 19
+  - 1525418 Merge metro/phase-4a into main
+  - (this entry: docs(metro): P4a handoff entry)
+  - Push: done (`git push origin metro/phase-4a main`); this entry is pushed after it.
+- How the two sessions split: the 28 Nov session wrote the backend (hunter.py, lhwebhook.py, routes_p4a.py, fix 14 in chains.py /
+  accounts.py, the data for fixes 11 and 19, the Hunter import shape, schema 8) and tests/metro/test_metro_p4a.py (576 lines, NOT empty as
+  the restart note said; it passes). The 30 Nov session reviewed all of it and kept it (one change below), then built the whole frontend,
+  the Settings route for Hunter's credits, the scratch-launcher safety, the tests for the UI and the docs.
+- Done, Part A (Hunter, METRO_PLAN 18 / 21):
+  1. `api/metro/hunter.py`: find_email(first, last, domain) -> {email, score, status}; 30 s timeout; 429 = wait (Retry-After, else 3/8/20 s),
+     four times = stop; 401 = key refused; 5xx / network = one retry. The key (`HUNTER_API_KEY` in .env) goes ONLY in the `X-API-KEY` header:
+     never in the URL, an answer, a progress line, a log or the DB (test-pinned). Credits left from `/v2/account` (cached a minute).
+     No key = the button says "no API key" and stays off; nothing breaks.
+  2. Policy (#21) in `hunter.plan`: shortlisted only; only companies with no WORK email (none, or only gmail / outlook / icloud ...);
+     ONE person per company: highest fit, the decision-maker (owner / founder / CEO / president / managing partner) first at equal fit;
+     a miss (free) asks the next person; stop at the first work email; best-fit companies first; a person Hunter missed is not asked again
+     for 30 days.
+  3. Button "Find work emails (Hunter): 14 companies · 19 people · up to 14 credits" with "43 credits left this month" under it
+     (Enrichment and shortlist box). Never automatic. Background run with Stop in the header strip; result line like "Found 14 of 17,
+     3 catch-all (check before sending), 3 companies not found, 14 credits used, 29 credits left this month".
+  4. Storing: source `hunter`; valid -> verified; accept_all -> NEW status `catch_all` (amber, tooltip "the company's server accepts any
+     address, so this one could not be confirmed", not sendable until "I verified it"; the free domain check never turns it into
+     domain_ok); invalid -> invalid; else unverified (then the free domain check). A work email beats a personal one (the personal one is
+     kept as a second address, shown in the lead panel); a verified work address is never replaced; the suppression list wins.
+  5. Oleh's test file: the ONE Import button recognises a Hunter results CSV ("Hunter email" column), matched by first + last name AND the
+     company's website (or name) within the campaign; also Enrichment > More > "Import Hunter results (CSV)". On the copy: 19 rows read,
+     19 matched, 17 work emails stored (14 verified, 3 catch-all), 4 personal addresses replaced (kept as second), 2 not found.
+  6. Chains: a lead that gains a sendable email shows "ready to write" (or "ready to write the emails (the LinkedIn intro is kept)") and
+     the next Write chains click writes it; nothing is written by itself.
+- Done, Part B (Linked Helper webhook, METRO_PLAN 20):
+  1. `POST http://127.0.0.1:8000/metro/lh-webhook/<secret>` (NOTE: `/metro/...`, not `/api/metro/...`: that is the router's prefix in
+     this app). The secret `METRO_LH_WEBHOOK_SECRET` is made on first use and appended to `.env` by the app. A wrong secret = 404.
+     127.0.0.1 rather than localhost (the backend listens on IPv4; newer Electron apps try ::1 first).
+     The first 25 raw bodies go to `lh_webhook_samples.local.json` (git-ignored, `*.local.json` added before any commit).
+     Mapping = the CSV import's own code (the person is flattened into CSV-like keys: member_id, profile URL, email, email_type,
+     connected_at, member_distance, names, organization_*; nested JSON, lists and forms are read too).
+  2. Effects: email with its type and source `linkedhelper`; DISTANCE_1 / connected_at -> `connected`; idempotent (pinned). An unknown
+     person is a pending row: the Import card shows "N people from Linked Helper not in any campaign" -> a dialog to Add (through the CSV
+     import itself) or Dismiss. Never added by itself.
+  3. Settings > "Linked Helper connection": the URL (masked until Show; it carries the secret), Copy, Test (posts a fake person to Metro's
+     own URL; only the call is counted), last call, calls today, all calls, samples kept. Plus a "Hunter (work emails)" line with the
+     credits left.
+  4. Whether Linked Helper accepts `http://127.0.0.1:8000`: NOT checked (it needs Oleh's Linked Helper). No tunnel was added.
+     Oleh's clicks are under "What Oleh must do".
+- Done, Part C (Minor fixes):
+  - 11: no campaign open = campaign CARDS on the Leads tab (line colour, segment and region, leads, "24 shortlisted · 7 with an email ·
+    17 chains", last activity, status, "+ New campaign"); "← All campaigns" replaces the dropdown. The 28 Nov restore bug, found: the
+    launcher opens the page while the backend still starts; `/campaigns` failed once and was never asked again, so the remembered campaign
+    had no option and the dropdown read "Choose a campaign...". Now it is asked again (1.5 s up to 12 s) and the campaign stays open.
+  - 12: every hooks count (Leads table and shortlist) opens the lead panel at Hooks; a shortlist row opens it; "Shortlist" and "Fit" carry
+    the tooltip "Shortlisted = enriched leads whose fit score is 50 or more; only they get hooks and chains."
+  - 13: ONE lead panel, fixed on the right (the page behind stays put), Summary · Hooks · Chain tabs, Prev / Next arrows and the up /
+    down keys (never while typing in a message), "2 of 24", Esc / Close. The old inline "Hooks and the stored evidence" block is gone
+    ("All stored evidence" is in the panel's Hooks tab).
+  - 14: chains only for a lead with a channel (verified or domain_ok email, or connected; a catch-all counts once marked verified).
+    Others: "waiting for an email" / "waiting for acceptance" / "its email is catch-all ..." in the Chain column, never written. Connected
+    with no email: the LinkedIn intro only (built by code, no model call). "Write chains (16 with a channel · 1 waiting)", off at 0. A batch
+    click never rewrites emails Oleh edited. The company's primary contact is now a lead WITH a channel before a better persona without one.
+  - 16: "Enrich the 7 left" as ONE button (and "Enrich next 20" + "Enrich the 37 left" between the two batch sizes).
+  - 19: "Write hooks (13 shortlisted without hooks · 9 companies)"; "All shortlisted have hooks" and greyed out at 0; the click writes only
+    the leads without hooks (ticked rows still rewrite).
+  - Also: when a run of the campaign ends (Hunter, chains, hooks, enrich), the Leads page reads itself again.
+- Changed in the 28 Nov code on review: a dismissed Linked Helper person stayed dismissed only until Linked Helper sent them again (each
+  campaign step may resend the same person, so the list would refill). Now they come back only if the call brings a new email or a later
+  invite state.
+- Not done / deferred, and why:
+  - Hunter Domain Search (#21.5, for companies with no known decision-maker): not in the task's numbered list.
+  - The real Linked Helper body: no sample exists yet, so the mapper is built from the CSV export's columns and common JSON shapes. The
+    first real calls are kept in `lh_webhook_samples.local.json`; if a field is missed, the next task maps it from there.
+  - Nothing run in Oleh's Linked Helper or Chrome; the live app was not restarted (its backend still runs the P3b code).
+  - Fixes 15, 17, 22-24 (queued after P4a; writing.py was not touched, per #24).
+- Acceptance checks (METRO_TASK.md "Done means"):
+  - Tests for hunter.py (mocked HTTP; the key never in output), the policy picker, the webhook mapper (the CSV export's columns, flat JSON,
+    nested JSON, form, list), the Hunter CSV import, each fix: PASSED (tests/metro/test_metro_p4a.py, tests/metro/p4a-ui.test.js).
+  - scratch_check on a DB COPY (`tools/scratch_check.py --copy-live --offline`, copy
+    `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261130-190957\upwork_jobs_copy.db`; Hunter was an offline stand-in, no credit
+    spent): the Hunter import matched the 17 (19 rows matched, 17 stored, 2 not found): PASSED. The shortlist box shows work emails
+    (chips "work · verified", amber "work · catch-all" with "I verified it"; "20 with a work email"): PASSED. The lead panel opens from a
+    shortlist row ("2 of 24") and from a hooks count (opens at Hooks); Down moves to the next lead; Esc closes: PASSED. Settings > Test
+    reached the scratch backend; the secret was written to the copy's `scratch.env`, never the repo's `.env`: PASSED.
+- Tests: node tests/run_all.mjs --python: 76 JS suites, 0 failing; 51 Python suites, 1 failing: tests/test_country_codes.py, its read-only check on the LIVE jobs table (a new 3-letter country in the Upwork feed; Falcon Scout side, not touched here). New: tests/metro/p4a-ui.test.js; tests/metro/test_metro_p4a.py (written 28 Nov) passes.
+- Files changed: api/metro/{hunter, lhwebhook, routes_p4a}.py (new); api/metro/{accounts, chains, db, emailfinder, importer, router,
+  routes_p1, routes_p2, routes_p3}.py; frontend/src/metro/lib/p4a.js and components/{CampaignCards, EmailSources, LhPendingDialog}.jsx (new);
+  frontend/src/metro/{components/EnrichPanel, LeadPanel, LeadsTab, SettingsTab}.jsx, lib/chainView.js, metro.css; tools/scratch_check.py;
+  tools/hunter_test.py + .bat (Oleh's one-off of 28 Nov, reads the key from .env); tests/metro/{test_metro_p4a.py, p4a-ui.test.js} (new);
+  tests/metro/{activity-strip, fix1-ui, fix5-ui, p3b-ui, phase3-ui, progress-dock, week-switch}.test.js and
+  test_metro_{foundation, phase3, phase3b}.py (pins of superseded behaviour updated); .gitignore; DESIGN.md, WORKLOG.md, METRO_PLAN.md
+  (done marks), METRO_TASK.md. Schema 8: new table metro_lh_pending (made at start; nothing else changes).
+- Decisions made on my own (need Oleh's OK):
+  1. (28 Nov session) The company's primary contact: a lead WITH a channel before a better persona without one; a primary whose chain is
+     approved, sending or edited keeps its place; a demoted primary's plain draft is removed so its facts are free again.
+  2. (28 Nov) Hunter's own "invalid" is stored as invalid (never sendable); a Hunter-verified address replaces an unconfirmed work one.
+  3. (28 Nov) A work email from Hunter replaces even a VERIFIED personal one (the 25 Nov row "a business address always wins"). Side effect:
+     if Hunter's address is catch-all, that lead loses its sendable channel until Oleh checks it.
+  4. (30 Nov) A dismissed Linked Helper person comes back only with something new (above).
+  5. (30 Nov) The webhook URL is masked in Settings until Show (Wednesday's presentation may be screen-shared).
+  6. (30 Nov) The Hunter button works on the campaign's whole shortlist (#21), not on the rows the filters show; its label says what it
+     will do. Ticked rows are not used for it from the page (the backend accepts them).
+- Questions for Oleh:
+  1. Does Linked Helper accept `http://127.0.0.1:8000/...` in "Send person to webhook"? If it refuses, tell the planning chat (a tunnel
+     only with your OK).
+  2. The 3 catch-all addresses: check them another way (their site, a reply) and press "I verified it", or leave them out of the first batch?
+- What Oleh must do by hand before the next task:
+  1. Restart falconscout.bat (new backend code; schema 8 adds metro_lh_pending at start). Then Ctrl+F5 on the Metro page.
+  2. Leads > USA CAN campaign > Enrichment and shortlist > More > "Import Hunter results (CSV)" > pick `Claude outputs\Hunter test results.csv`
+     > Import. Expect "19 matched ... 17 work emails stored". (The same file twice is stopped.)
+  3. Then "Write chains (N with a channel · M waiting)" writes the leads that now have an email (model calls, your click).
+  4. Settings > Linked Helper connection > Copy. In Linked Helper 2, campaign "USA CAN ...": open its workflow, add the action "Send person to
+     webhook" AFTER "Pass only 1st-degree connections" (so acceptances arrive); in the email campaign add it AFTER "Find profile emails" /
+     Data Enrichment. Paste the URL; method POST, JSON; tick the data boxes: email(s), all profile fields (names, headline, company /
+     position, profile URL, member id), connection date / degree. Save. Then Settings > "Last call" shows when the first person arrived,
+     and `lh_webhook_samples.local.json` in the project folder holds the first bodies (lead data, never committed).
+  5. Optional: "Find work emails (Hunter)" for the companies still without a work email (shows the credits before you click).
+  6. Delete the scratch copy when done: `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261130-190957\`. `u.db` in the project
+     folder is now git-ignored; delete it if it is not needed.
+  7. Unrelated: tests/test_country_codes.py fails on the LIVE jobs table (a 3-letter country the map does not know): a small Falcon Scout fix.
+  8. `API_FEED_NOT_FETCHING.md` (untracked, in the project root) is a Falcon Scout runbook not written by this task; it was left uncommitted.
+- Suggested next task: the fix task queued after P4a (#22 LinkedIn-first for connected leads, the FIREBELLY writing rules, #23 retry
+  failed website scans, #24 no false disclaimers), then the showcase for Wednesday (METRO_PLAN 25). Map the first real Linked Helper
+  webhook bodies when they arrive.
