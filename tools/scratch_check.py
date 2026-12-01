@@ -187,6 +187,19 @@ def _pin_database_url(url: str) -> None:
         raise ScratchRefused("could not pin DATABASE_URL against .env; refusing to import the app")
 
 
+def _fake_mail() -> None:
+    """P5: point every mailbox at tests/metro/fake_mailserver.py (127.0.0.1, any user and password accepted), so Test connection,
+    a test send and the inbox sweep can be clicked through on the copy without a real mailbox. The journal sits next to the copy."""
+    sys.path.insert(0, str(ROOT / "tests" / "metro"))
+    import fake_mailserver
+    from metro.mail import transport
+    st, cfg = fake_mailserver.start(fake_mailserver.State(accept_any=True))
+    real = transport.Transport
+    transport.FACTORY = lambda c, pw: real({**c, **{k: cfg[k] for k in ("smtp_host", "smtp_port", "smtp_security", "imap_host", "imap_port",
+                                                                         "imap_security")}}, pw)
+    print(f"fake mail: SMTP 127.0.0.1:{cfg['smtp_port']}, IMAP 127.0.0.1:{cfg['imap_port']} (every mailbox goes here; nothing leaves this PC)")
+
+
 def _go_offline(db: Path) -> None:
     """Stand-ins for everything that would leave this machine: a company's own domain answers with a small agency page, any other
     host does not answer (so name patterns find nothing), PageSpeed answers 42, the AI lookup finds nothing. Pacing is set to 0 in
@@ -239,6 +252,8 @@ def run(argv=None) -> int:
     ap.add_argument("--no-frontend", action="store_true", help="backend only")
     ap.add_argument("--offline", action="store_true",
                     help="no real site is visited and no model is asked: website fetches, PageSpeed and the AI lookup are stand-ins, pacing is 0")
+    ap.add_argument("--fake-mail", action="store_true",
+                    help="P5: every mailbox talks to a LOCAL fake SMTP/IMAP server (127.0.0.1) whatever host is typed; nothing is mailed")
     args = ap.parse_args(argv)
 
     try:
@@ -281,6 +296,8 @@ def run(argv=None) -> int:
     main_mod.app.router.on_startup.clear()                         # no feed / prune / backup / ghost-sweep / bridge loops
     if args.offline:
         _go_offline(db)
+    if args.fake_mail:
+        _fake_mail()
 
     frontend = None
     if not args.no_frontend:

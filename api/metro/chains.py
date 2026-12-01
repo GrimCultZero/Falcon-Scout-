@@ -40,6 +40,7 @@ from typing import Callable
 
 from sqlalchemy.orm import Session
 
+from .mail import render as _mail_render   # P5: pure (no database, no network)
 from . import accounts, aiclient, cases, chaincheck, writing
 from . import evidence as evm
 from . import hooks as hk
@@ -1138,7 +1139,9 @@ def touch_dict(s: Session, t: MetroTouch, ledger: dict[int, dict], jobs: dict[in
             "edited": t.edited_at is not None, "case": case, "job": job.get("job"), "reply": bool(job.get("reply")),
             "after_step": job.get("after_step"), "working_days_after": job.get("working_days_after"), "on_accept": bool(job.get("on_accept")),
             "wave": job.get("wave"), "wd": job.get("wd"), "only_if_no_reply": bool(job.get("only_if_no_reply")), "kept": bool(job.get("kept")),
-            "variant": job.get("variant"), "case2_far": job.get("case2_far")}
+            "variant": job.get("variant"), "case2_far": job.get("case2_far"),
+            # P5 item 7: the email as it will look (the case a link on natural words inside the message; LinkedIn keeps its line)
+            "preview": (_mail_render.preview_segments(t.body or "", case, job=job.get("job")) if t.channel == "email" and case else None)}
 
 
 def chain_view(s: Session, lead: MetroLead) -> dict:

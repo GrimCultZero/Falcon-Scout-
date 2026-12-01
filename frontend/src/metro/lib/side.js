@@ -14,6 +14,7 @@ export const SIDES = ['falcon', 'metro']
 export const METRO_TABS = [
   { key: 'campaigns', label: 'Campaigns' },
   { key: 'leads',     label: 'Leads' },
+  { key: 'email',     label: 'Email Wizard' },     // P5 Part A
   { key: 'crm',       label: 'CRM' },
   { key: 'senders',   label: 'Senders' },
   { key: 'settings',  label: 'Settings' },

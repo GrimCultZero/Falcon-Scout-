@@ -11,6 +11,7 @@ import { Btn, Err, Logo, Pill } from './ui.jsx'
 import { Empty } from './Marks.jsx'
 import { CasePicker } from './LeadPanel.jsx'
 import { case2FarText, chainNotesText, channelsText, shortDate } from '../lib/chainView.js'
+import { EmailText } from './EmailWizard.jsx'
 import { emailChip } from '../lib/p4a.js'
 import { CHIPS, DEFAULT_CHIP, cardsOf, chipLabel, listFor, nextAfter, reviewKey } from '../lib/p4c.js'
 
@@ -230,9 +231,10 @@ function Card({ c, first, editing, onEdit, onCancel, onSaved }) {
           </>
         ) : (
           <div className={`mt-card-text${c.locked ? '' : ' is-editable'}`} onClick={c.locked ? undefined : onEdit} data-testid="review-card-text"
-            title={c.locked ? 'Approved: take the approval back to edit' : 'Click to edit'}>{t.text}</div>
+            title={c.locked ? 'Approved: take the approval back to edit' : 'Click to edit'}>{t.preview ? <EmailText segments={t.preview} /> : t.text}</div>
         )}
-        {t.case && <div className="mt-card-case">Case: <a href={t.case.url} target="_blank" rel="noreferrer">{t.case.title}</a></div>}
+        {t.case && (t.preview ? <div className="mt-card-case" data-testid="card-case-link">The case goes out as a link on these words (email: plain text + a minimal HTML copy)</div>
+          : <div className="mt-card-case">Case: <a href={t.case.url} target="_blank" rel="noreferrer">{t.case.title}</a></div>)}
         {t.case2_far && <div className="mt-card-case" data-testid="card-case2-far">{case2FarText(t)}</div>}
         {c.flagged && t.checks?.length > 0 && <ul className="mt-card-flags" data-testid="review-card-flags">{t.checks.map((f, i) => <li key={i}>{f.text}</li>)}</ul>}
         {t.send_anyway_at && <div style={{ ...muted, color: METRO.errorText, marginTop: 4 }}>Send anyway on {t.send_anyway_at.slice(0, 16).replace('T', ' ')}</div>}

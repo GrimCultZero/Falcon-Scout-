@@ -22,7 +22,7 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8')
 
   const app = read('MetroApp.jsx')
   assert(/<CampaignsTab/.test(app) && /<LeadsTab/.test(app) && /<SettingsTab/.test(app), 'Campaigns, Leads and Settings are mounted')
-  assert(/crm:/.test(app) && !/senders:\s*['"]/.test(app) && /<SendersTab/.test(app), 'CRM is still a placeholder; Senders is a real tab from Phase 2')
+  assert(/<CrmList/.test(app) && /<EmailWizard/.test(app) && /<SendersTab/.test(app), 'P5: CRM lists the replies, the Email Wizard is a tab; Senders is a real tab from Phase 2')
 
   const leads = read('components', 'LeadsTab.jsx')
   assert(/WHAT YOU SEE RUNS/.test(leads) && /ticked\.size > 0 \? \{ n: ticked\.size, what: 'ticked' \} : \{ n: data\.total, what: 'shown' \}/.test(leads),
@@ -32,7 +32,7 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8')
   assert(/<Btn small kind="ghost" onClick=\{enrich\}[^>]*data-testid="enrich-btn"/.test(leads), 'Enrich is live from Phase 2 and still carries its number')
   // P3: Write is live (Write chains) and Send exports files (P4c: steps 4 and 5 of the metro line); Metro itself still sends nothing (Phase 4-5).
   assert(/<Stage n="4" title="Write chains"/.test(leads) && /data-testid="write-chains"/.test(leads), 'Write is live from Phase 3 (Write chains)')
-  assert(/<Stage n="5" title="Send"/.test(leads) && /Metro itself sends nothing yet \(Phase 4-5\)/.test(leads), 'the Send card exports and says that Metro sends nothing yet')
+  assert(/<Stage n="5" title="Send"/.test(leads) && /CreateEmailCampaign/.test(leads) && /export-lh/.test(leads), 'P5: the Send card makes an email campaign and still exports the Linked Helper CSV')
   assert(!/\/send|method: 'POST'.*send/i.test(leads), 'the Leads tab never calls a send route')
 
   const imp = read('components', 'ImportDialog.jsx')

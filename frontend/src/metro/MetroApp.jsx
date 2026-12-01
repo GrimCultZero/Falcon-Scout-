@@ -8,6 +8,7 @@ import '@fontsource/manrope/800.css'
 import SideSwitch from './SideSwitch.jsx'
 import CampaignsTab from './components/CampaignsTab.jsx'
 import LeadsTab from './components/LeadsTab.jsx'
+import EmailWizard, { CrmList } from './components/EmailWizard.jsx'
 import SettingsTab from './components/SettingsTab.jsx'
 import SendersTab from './components/SendersTab.jsx'
 import WeekSwitch from './components/WeekSwitch.jsx'
@@ -24,9 +25,7 @@ const loadWeekRef = { current: () => {} }
 const store = typeof window !== 'undefined' ? window.localStorage : null
 
 // P3b #1: the header mark is the approved front-view wagon (brand/metro-mark.png); the Agency line is lime, no red anywhere (#7).
-const COMING = {
-  crm:     'A card for every lead who replied. Arrives in Phase 4.',
-}
+const COMING = {}
 const CAMPAIGN_KEY = 'falconscout.metro.campaign'
 
 export default function MetroApp({ side, onSideChange, activityStrip = null }) {
@@ -69,6 +68,8 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
   }, [])
   const campaignsChanged = () => setCampaignsRev((x) => x + 1)
   const createCampaign = () => { setWantNew(true); pick('campaigns') }
+  const [emailOpen, setEmailOpen] = useState(null)               // P5: a new email campaign opens in the Email Wizard
+  const openEmail = (id) => { setEmailOpen(id); pick('email') }
   const toggleLine = (k) => setLine((cur) => (cur === k ? null : k))
 
   return (
@@ -92,7 +93,7 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
             return (
               <button key={key} type="button" role="tab" aria-selected={on} data-metro-tab={key} onClick={() => pick(key)} className="mt-tab"
                 style={{ border: `1px solid ${on ? METRO.cyan : 'rgba(55,187,213,0.25)'}`, borderRadius: 8, padding: '6px 13px',
-                  cursor: 'pointer', fontFamily: METRO.font, fontSize: 13, fontWeight: 700,
+                  cursor: 'pointer', fontFamily: METRO.font, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
                   background: on ? 'rgba(55,187,213,0.18)' : 'transparent', color: on ? METRO.ice : 'rgba(234,246,249,0.7)' }}>
                 {label}
               </button>
@@ -123,7 +124,9 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
             {seen.has(key) && key === 'campaigns' && <CampaignsTab selected={campaignId} openCampaign={chooseCampaign} onOpenLeads={openLeads} line={line} onChanged={campaignsChanged}
               startNew={wantNew} onStartedNew={() => setWantNew(false)} />}
             {seen.has(key) && key === 'leads' && <LeadsTab campaignId={campaignId} onCampaign={chooseCampaign} line={line} active={tab === 'leads'} rev={campaignsRev}
-              onCreateCampaign={createCampaign} onOpenBrief={openBrief} />}
+              onCreateCampaign={createCampaign} onOpenBrief={openBrief} onOpenEmail={openEmail} />}
+            {seen.has(key) && key === 'email' && <EmailWizard openId={emailOpen} onOpened={() => setEmailOpen(null)} active={tab === 'email'} />}
+            {seen.has(key) && key === 'crm' && <CrmList />}
             {seen.has(key) && key === 'settings' && <SettingsTab />}
             {seen.has(key) && key === 'senders' && <SendersTab />}
             {COMING[key] && (

@@ -2298,3 +2298,47 @@ Why: Oleh stopped reviewing the 29 "ready" chains after three leads: the same AI
 - **Stations (METRO_PLAN 30)**: no outline, box-shadow or transform on a station on hover / click / focus; keyboard focus thickens the
   station ring (`.mt-station:focus-visible .mt-station-dot`).
 - Tests: tests/metro/test_metro_p4d.py, p4d-ui.test.js; P3b / P3 / P4b pins moved to the agency Email 3 and the new voice.
+
+### How P5 built it (2026-12-01): Part 0 (two small fixes) and Part A, the Email Wizard on IMAP/SMTP
+**Part 0.** (1) A hook that is not about the agency's clients or work is not a usable fact (Oleh, 1 Dec): directory / review-site
+profiles (Upwork, UpCity, Clutch, Dribbble ...), a street address, an office-only location ("based in X" with nothing about whom they
+serve), awards, follower counts. `hooks.not_about_work` drops them at the hook stage (kept in the lead's notes as `hooks_dropped` with
+the reason, listed in the lead panel); a hook stored before the rule is never recited (`chains.usable_facts`) and is struck through in
+the panel. (2) A second case is used only when CLOSE (`cases.close_case`): the case carries the MAIN tag of the agency's main client
+niche AND the same kind of client (local business vs brand / online) AND a service we pitch. The task's wording said "a shared service
+OR client type"; with OR the Irish pub passes for FIREBELLY (it shares SEO with the coffee-chain case), so both are required. Applies to
+the agency Email 3 and to the email wave's own case after a LinkedIn wave; a far case falls back to P4d's short follow-up (Email 3) or
+to L2's case (the approach); the card says which case was left out and why.
+**Part A: `api/metro/mail/`** (DevScout's gmail-sender / gmail-scheduler / mailSweep / replyTriage ported to Python):
+- Mailboxes = `metro_senders` kind "email" (several), settings in the new `config_json` column; the password ONLY in .env as
+  `METRO_MAILBOX_<id>_PASSWORD` (written by the Settings field, never returned, never in the DB). Daily cap = the mailbox's setting,
+  else the warm-up default 8 a day for 14 days, then 25 (hard max 50). Counted over the rolling 24 hours from `metro_send_log`.
+- The send log fails closed in TWO places: `metro_send_log` (unique key `email:<lead>:<cycle>:<step>`, written "pending" before the
+  SMTP call) and the send JOURNAL `<db file>.sendlog.jsonl` (append-only, a checksum per line, fsync before the call; git-ignored).
+  A send run refuses when the journal is torn / edited, missing while the DB holds attempts, or disagrees with the DB (the realistic
+  danger for SQLite is a database restored from an older copy: it would forget sent emails and send them again).
+- Not sent vs maybe sent: an SMTP refusal before or at DATA = failed (the next run may try again); a broken connection during DATA =
+  UNCONFIRMED, never retried; an attempt still "pending" at start (a crash) = UNCONFIRMED. The run stops at the first error.
+- Threading: own Message-ID per email (the mailbox's domain); a step with `reply` in the plan replies in its thread (`thread` A/B):
+  In-Reply-To = the last Message-ID of that thread, References = all of them, "Re: <thread subject>". A copy goes to Sent by IMAP
+  APPEND (the \Sent folder from LIST, else Sent / INBOX.Sent); a failed copy is noted, it does not stop the run.
+- The case as a HYPERLINK (METRO_PLAN 32): the stored email keeps P4d's shape (the model's text + the case line code appended); the
+  RENDERER (`mail/render.py`) turns the line into "Here's a similar case: <natural title>." inside the message (before the closing
+  question), the natural title an <a href> in a minimal HTML part (paragraphs only, no images, styling or tracking) and "(url)" in the
+  plain part; when the model's text already names the case, that phrase is the link. So every draft (old ones too) gets it, no model
+  call. LinkedIn keeps "<case title>: <url>". Review chains and Preview show the email as it will look.
+- Due dates: email-only waves from the first email's sent day + the plan's day offset (weekends move to Monday), never less than 2
+  days after the last email to the person; the email wave after LinkedIn ("only if no reply") waits until every LinkedIn message is
+  sent (by Metro's sender in Part B, or marked "done in Linked Helper" by `POST /metro/mail/leads/{id}/linkedin-done`), then L3's day
+  + the working-day offset. One email per company per Kyiv day.
+- Test mode (setting `email_test_mode`, default ON; anything but an explicit false = ON) is checked for every message right before it
+  goes; turning it off needs `confirm`. "Test send" sends one lead's emails, in order and threaded, to a TEST address (key
+  `emailtest:...`, the real chain untouched); test sends count toward the mailbox's cap (they are real emails).
+- Inbox sweep (`mail/sweep.py`): read-only IMAP (BODY.PEEK, from the last UID; UIDVALIDITY respected), every 15 minutes while the app
+  runs (a thread started by the router's startup hook) and on "Check the inbox". Matched by In-Reply-To / References, then the
+  address. Reply -> `accounts.stop_company` + a CRM card (new minimal `metro_crm_cards`, temperature suggested from DevScout's triage);
+  auto-reply -> recorded only; hard bounce (5.x.x) -> the ADDRESS hard-suppressed, the address marked invalid, never the company;
+  opt-out -> the person hard-suppressed (soft entries upgraded), the company stopped, no card. A reply to a test send stops nothing.
+- Schedules (`metro_mail_schedules`): a snapshot of fingerprints of what is due at the time; a changed chain = skipped; missed past
+  the 2-hour catch-up; partial when the cap runs out (looks again every 5 minutes until the end of the next Kyiv day).
+- New tables: metro_mail_campaigns, metro_mail_schedules, metro_crm_cards (create_all; one new column metro_senders.config_json).
