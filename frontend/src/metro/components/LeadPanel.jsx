@@ -24,7 +24,7 @@ const h4 = { margin: '16px 0 6px', fontSize: 12, fontWeight: 800, color: METRO.t
 
 const SECTIONS = [['summary', 'Summary'], ['hooks', 'Hooks'], ['chain', 'Chain']]
 
-export default function LeadPanel({ leadId, section = 'summary', list = null, onClose, onChanged, onOpenLead }) {
+export default function LeadPanel({ leadId, section = 'summary', list = null, onClose, onChanged, onOpenLead, onOpenReview }) {
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState(section)
@@ -183,6 +183,8 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
               <span>Chain</span>
               <Pill color={pill.color}>{pill.label}</Pill>
               {chain?.track && <span style={{ ...muted, textTransform: 'none', letterSpacing: 0, fontWeight: 600 }} data-testid="chain-track">{trackText(chain.track, chain.notes)}</span>}
+              {onOpenReview && chain?.touches?.length > 0 && <button type="button" className="mt-linkish" onClick={() => onOpenReview(leadId)} data-testid="open-in-review"
+                style={{ marginLeft: 'auto', textTransform: 'none', letterSpacing: 0, fontSize: 12 }} title="The chain as cards left to right, with Approve and next">Open in Review chains</button>}
             </div>
             {chain?.notes?.facts?.length > 0 && (
               <div style={{ fontSize: 12, margin: '2px 0 6px' }} data-testid="chain-facts">
@@ -296,7 +298,7 @@ function Touch({ t, onSaved, locked }) {
 // P3b (Oleh, 27 Nov): "Change case". The case under the approach email is matched by code on the agency's client NICHE and the
 // SERVICE we pitch; here Oleh can pick another one (the matching cases first, then all of them) or go back to the automatic match.
 // A hand pick is kept when the wave is rewritten.
-function CasePicker({ leadId, chain, onChanged }) {
+export function CasePicker({ leadId, chain, onChanged }) {
   const [opts, setOpts] = useState(null)
   const [open, setOpen] = useState(false)
   const cur = chain?.notes?.case

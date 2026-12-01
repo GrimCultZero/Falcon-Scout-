@@ -540,6 +540,28 @@ def init_db(eng: Engine) -> None:
             row.value_json = json.dumps(SCHEMA_VERSION)
         s.commit()
     f4_company_pages(eng)
+    p4c_recheck_chains(eng)
+
+
+def p4c_recheck_chains(eng: Engine) -> dict | None:
+    """P4c: when the chain checks changed (chains.CHECKS_VERSION), check every stored chain again ONCE (checks only: no model call,
+    no text change, approvals and Send anyway dates kept), so the chips are right after a restart. Nothing resumes at start
+    (runqueue), so no chain run races it. Never blocks the start: a failure leaves the version unset and is tried next time."""
+    try:
+        from . import chains                      # local import: chains imports this module
+        with Session(eng) as s:
+            if get_setting(s, "chain_checks_version", 0) == chains.CHECKS_VERSION:
+                return None
+            r = chains.recheck_all(s)
+            put_setting(s, "chain_checks_version", chains.CHECKS_VERSION)
+            put_setting(s, "chain_checks_last", {**r, "version": chains.CHECKS_VERSION, "at": utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")})
+            s.commit()
+            print(f"[metro] chain checks v{chains.CHECKS_VERSION}: {r['leads']} chains checked again, "
+                  f"flagged {r['flagged_before']} -> {r['flagged_after']}", flush=True)
+            return r
+    except Exception as e:                        # noqa: BLE001 - the app must start
+        print(f"[metro] chain re-check skipped: {type(e).__name__}: {e}", flush=True)
+        return None
 
 
 def read_settings(s: Session, *, secrets: bool = False) -> dict:

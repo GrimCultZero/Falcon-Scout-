@@ -83,12 +83,12 @@ export function waveGroups(touches = []) {
   return out
 }
 
-// The Write card's small line: "5 written, 2 with issues, 5 held (same company)"
+// The Write card's small line: "5 ready to review, 2 flagged, 5 held (same company)" (P4c: the words of the Review chains chips)
 export function chainStatesLine(states = {}) {
   const parts = []
   const add = (n, w) => { if (n > 0) parts.push(`${n} ${w}`) }
-  add(states.written, 'written')
-  add(states.issues, 'do not send as is')
+  add(states.written, 'ready to review')
+  add(states.issues, 'flagged')
   add(states.approved, 'approved')
   add(states.held, 'held (same company)')
   add(states.ready, 'ready to write')

@@ -2,80 +2,81 @@
 
 Written by the planning chat. Replaced for every new task (git history keeps the old ones).
 Model: Opus 5.5 · Effort: xhigh · New session: yes
-Task id: P4b (LinkedIn-first waves for connected leads, writing rules from Oleh's review, retry failed site scans, no false disclaimers) · Written: 2026-11-30 19:40 Kyiv
+Task id: P4c (Metro Leads reworked into steps + a "Review chains" screen; honest chain checks; chain status everywhere) · Written: 2026-11-30 22:45 Kyiv
+NEXT after this one: P5 (Email Wizard + LinkedIn Wizard), written and parked in `METRO_TASK_NEXT_P5.md` (commit that file with
+this task's docs). Do NOT start P5 in this session.
 
 ## How to work
-Read CLAUDE.md, METRO_PLAN.md items 22, 23, 24 and 25 in full (and the P3b "Chain shape" decision row), DESIGN.md's Phase 3
-section, and the newest METRO_HANDOFF.md entry (P4a). Branch metro/phase-4b from main. Start right away, no plan approval.
-Decisions and questions go into the handoff. Stop and ask only if something would break a Hard rule. Browser checks ONLY
-through tools/scratch_check.py with a COPY.
-Deadline: Oleh presents to his superiors on WEDNESDAY 2 Dec (generic outreach message vs Metro's). After this task he rewrites
-the chains on the live app on Tuesday 1 Dec and the planning chat builds the showcase from them. So this task must be finished,
-merged and pushed by Tuesday midday Kyiv; prefer a smaller, solid result over a broad, shaky one.
+Read CLAUDE.md, METRO_PLAN.md items 27 and 28 (and 22-26 for context), DESIGN.md's Metro sections, and the newest METRO_HANDOFF.md
+entry (P4b). Branch metro/phase-4c from main. Start right away, no plan approval. Decisions and questions go into the handoff.
+Stop and ask only if something would break a Hard rule. Browser checks ONLY through tools/scratch_check.py with a COPY.
+DEADLINE: Oleh reviews and approves the chains on the LIVE app on TUESDAY 1 Dec and presents on Wednesday 2 Dec. Merge and push by
+Tuesday 12:00 Kyiv at the latest. No model calls are needed for this task; nothing in it may rewrite, re-run or lose a stored chain,
+an edit, an approval or a Send anyway date. Prefer a smaller solid result over a broad shaky one; Part A and Part B come first.
 
-## Part A - connected leads: LinkedIn FIRST, email only if no reply (METRO_PLAN 22, Oleh's decision)
-Replaces P3b's mixed wave (intro + emails + pointer) for leads that are CONNECTED on LinkedIn. Not connected and invited leads keep
-today's behaviour (email wave; for invited, no LinkedIn wave while their email wave runs).
-1. LinkedIn wave, about 10 working days (use add_working_days):
-   - L1 day 0: the intro, built by code as now (greeting + one rotated network line + their role + one line on what we do tied
-     to their business + a rotated close). No question, no pitch.
-   - L2 about working day 4: the observation + offer, written for chat: the hook email's content (the observed fact stated
-     plainly, a niche-specific reason, "behind-the-scenes Google Ads and SEO team under your name", one soft question).
-     Under 90 words, no subject, no link unless the matched case is a direct fit (then the case link, as the approach email does).
-   - L3 about working day 9: a short close with one easy way back, under 50 words, anchored on a fact.
-2. The EMAIL wave for a connected lead is written in the same Write chains click but scheduled to start only after L3 plus
-   3 working days, and only if no reply. It is built on DIFFERENT facts from the LinkedIn wave (the ledger: nothing reused across
-   the two waves). A connected lead with no sendable email gets the LinkedIn wave alone (it does not wait for an email).
-3. A reply on either channel stops everything for that company (stop_company, as designed for Phase 4).
-4. The lead panel's Chain tab shows the two waves as "LinkedIn first" and "Email, only if no reply on LinkedIn", with dates.
-   The Linked Helper CSV export carries L1-L3 in order with their dates.
-5. Existing drafts of connected leads (mixed shape) are rewritten on the next Write chains click; never an approved, sending or
-   hand-edited chain (those keep their shape and say so in the panel).
-6. Note the 50/50 test (half LinkedIn-first, half mixed) is NOT built; leave a short design note in DESIGN.md only.
+## Why (Oleh, 30 Nov)
+"Not user friendly": everything is one long Leads page, he has to scroll to find things, the "Enrichment and shortlist" box is easy to
+miss, chains are only visible inside a panel opened from a row, there is no one-click way to see "the chains that are written" and go
+through them one by one, and a chain reads top to bottom although he would rather read it left to right. The planning chat showed him a
+sketch and he asked for this rework.
 
-## Part B - writing rules from Oleh's review (METRO_PLAN 22, the FIREBELLY lines; the P3b questions)
-Apply to every model-written message (LinkedIn and email), in the prompt AND as lint checks where a string check is honest:
-1. State the observed fact plainly ("your services cover social, creators, paid social and retail media, but not search"),
-   never vague praise ("strong on social and branding", "impressive work", "love what you're doing").
-2. The "why it matters" line is niche-specific (for food and beverage: shoppers google "where to buy", Shopping and branded
-   search turn a social campaign into a sale), never the generic "I've seen that when an agency ..." / "I've noticed that when
-   an agency ..." (lint: forbid those openers).
-3. No filler openers: "Came across", "I came across", "I stumbled upon", "Hope you're well" (lint).
-4. The P3b polish items Oleh agreed to: no repeated "Here's a similar project of ours" (vary or drop); the approach email under
-   120 words; no compliment closes ("Keep up the great work"); one question per message at most.
-Use the FIREBELLY example below as the reference shape for the hook message (Oleh approved this direction on 28 Nov):
-  "FIREBELLY's services cover social, creators, paid social and retail media, but not search. For food and beverage brands,
-  that's often where a social campaign turns into a sale: people see the product, then google "where to buy" it. We can be your
-  behind-the-scenes Google Ads and SEO team, under your name, so you can offer search to clients without hiring for it.
-  When a client asks about Google today, how do you handle it?"
+## Part A - the "Review chains" screen (the main thing)
+1. A screen for reviewing chains of the open campaign, reached from the stepper (Part C) and from the Write card.
+2. Filter chips with counts at the top, ONE click each, exactly one active: Ready to review · Flagged · Approved · Held (same company) ·
+   Waiting for a channel · Not written. Default: Ready to review. The counts come from the same code as the Write card's states line.
+3. Left: the lead list for the active chip, top to bottom (person, company, fit; a small dot for the channel: connected / email),
+   the selected one highlighted. Right: the selected lead's header (person, company, channel line, email chip, Change case,
+   Approve and next / Send anyway and next) and its chain as CARDS LEFT TO RIGHT in send order: L1, L2, L3, then the email wave
+   (Email 1..n), each card with channel icon, step, day ("day 4", plus the date "if L1 goes today"), subject for emails, the full text,
+   and its case link where one is attached. The row scrolls horizontally; cards are a readable width (about 320-380 px), not squeezed.
+   The email wave after a LinkedIn wave is marked "only if no reply on LinkedIn" (dashed border).
+4. Editing in place: click a card's text to edit, Save / Cancel, the same save path and rules as the lead panel (an edit clears the
+   approval as today; checks re-run on save). A flagged card shows its flag ON the card (amber border + the check's plain sentence).
+5. Approve and next: approves (or Send anyway when flagged, with the same confirm and stored date) and moves to the next lead in the
+   list; the approved lead leaves the Ready chip's list and the counts update. Keys: Down / Up = next / previous lead, A = approve and
+   next, E = edit the first card, Esc = cancel an edit. Never while typing in a field.
+6. The lead panel (fix 13) stays for Summary and Hooks; its Chain tab gets an "Open in Review chains" link.
 
-## Part C - no false disclaimers (METRO_PLAN 24)
-In api/metro/writing.py INTRO_CLOSES replace "No agenda beyond that, just glad to be in touch." with "Just glad to be in touch."
-Add BANNED / lint entries for "no agenda", "nothing to sell", "not selling anything", "no pitch", "no strings attached" in every
-message the model or code writes. List in the handoff the stored touches that still contain any of them (lead, step) so Oleh can
-fix them before sending; Write chains rewrites them if they are plain drafts.
+## Part B - honest chain checks (METRO_PLAN 27)
+Fix the false positives found on the live run of 30 Nov (16 flagged leads; most flags were wrong):
+(a) `price`: flag a price or rate only (a currency sign or amount, "$40", "per hour", "/month", "a month for"), never the word
+    "prices" ("buyers compare products and prices" must pass);
+(b) `number`: ignore numbers that are part of the company's own name or domain ("215 Marketing");
+(c) `delivery`: match the delivery claim ("work done overnight", "overnight for you", "while you sleep"), not every "overnight"
+    ("demand jumps overnight" must pass);
+(d) `tagline`: flag only a quoted or near-verbatim copy of their slogan / meta description; a plain list of their services in our own
+    words ("Your team already handles Shopify store design, Google Ads and PPC") must pass - it is the approved FIREBELLY rule;
+(e) `this_company`: find why it fired on a tip email that opens "One setting that helps home services accounts on Google Ads" and fix
+    the trigger (a follow-up that opens on a general tip for their client niche is fine);
+(f) `names_list`: places (cities, states, countries) do not count; the rule stays for client and brand names.
+Keep the real ones (`call_ask`, `length`, the others). After the fix, re-run ONLY the checks on every stored touch (no model call, no
+text change), so the live chips are right on Tuesday; a chain approved with Send anyway keeps its date. Tests: each example above
+passes, each real violation still fails.
 
-## Part D - failed website scans are not "enriched" (METRO_PLAN 23)
-Real case: Joe Freeman (digitopia.agency), Bob Generale (percepture.com), Gil Lantini (growwithimg.com), Ilhami G. (magnero.com),
-Bill Dinan (streetfightmag.com) are connected, have business emails, and have NO fit score because their 25 Nov scan said "the site
-did not answer"; a failed scan counts as enriched, so nothing re-tries it.
-1. A failed scan is not "enriched": the table shows "site did not answer" and the Enrich card says "N sites did not answer - Retry".
-2. "Retry website scan (N)" re-reads them: a browser-like user agent and a longer timeout first; if still blocked, queue the
-   browser reading (the existing scrape job kind) as the fallback. Then the fit score is worked out as after any enrich.
-3. A lead whose fit coverage is 0 shows "not scored: no website data", never fit 0 or silently missing.
+## Part C - steps instead of one long page (METRO_PLAN 28 and Oleh's layout note)
+1. A stepper under the campaign title: 1 Import · 2 Enrich · 3 Shortlist · 4 Chains · 5 Send, each with its count; a click opens that
+   step's screen. The current four stage cards keep their buttons but move into their step's screen; nothing is lost and every button
+   keeps its rules (one primary per card, scope = what is shown, counts on buttons).
+2. "Enrichment and shortlist" becomes the Shortlist step: the shortlist table with its buttons (Write hooks, Find work emails (Hunter),
+   Emails (Linked Helper), More) at the top, and a CHAIN column with the same pill as the Leads table (a click opens Review chains at
+   that lead).
+3. The Leads table gets a filter "Chain: any / ready to review / flagged / approved / held / waiting / not written".
+4. The step remembered per campaign (opens where Oleh left it). The header strip, notices and progress stay as they are.
 
-## Part E - small, only if A-D are done
-1. If `lh_webhook_samples.local.json` exists with real Linked Helper bodies, check the mapper against them and fix any missed
-   field (never commit the samples).
-2. tests/test_country_codes.py fails on the live jobs table (a new 3-letter country in the Upwork feed): add it to the map.
+## Part D - the stepper is a METRO LINE (METRO_PLAN 29, Oleh 30 Nov; after A-C)
+Style Part C's stepper as a metro line, like the brand-refresh draft (docs/brand-refresh/Metro.dc.html): the five steps are stations
+on a line in the campaign's line colour (agency = lime #B8F82C, niche = cyan #37bbd5); passed stations filled, the current one a large
+ring with the wagon icon (frontend/public/brand/metro-wagon.svg or the existing mark) above it, later ones hollow; each station's count
+under its name like a platform sign ("Shortlist · 79"); while a run is going, the segment between the stations it connects animates
+lightly (transform / opacity only). Metro opens a campaign on the step that needs Oleh next (Chains when chains wait for review,
+Shortlist when hooks or emails are missing...), not on Import; a run keeps going when he switches steps. No red anywhere.
 
 ## Done means
-- Tests: the LinkedIn-first schedule (working days, the email wave starts after L3 + 3 working days, nothing reused across the
-  waves), the lint rules (each banned phrase caught, the FIREBELLY example passes), the retry-scan path (mocked fetch), the
-  fit-coverage-0 display, the intro close change.
-- tools/scratch_check.py on a DB COPY: one connected lead (e.g. Mark Spera or Kyrin Hall) shows the LinkedIn-first wave with
-  dates and the later email wave in the panel; Write chains on the copy produces L2 messages that pass the new lints (model calls
-  on the copy are fine if the bridge answers; if not, say so).
-- Handoff entry in METRO_HANDOFF.md with what Oleh clicks first (restart, Retry website scan, Write chains), decisions made on
-  your own, questions. Commit on the branch, merge to main, push. `git add -u` plus new files BY NAME; never `git add -A`; never
-  commit `.env`, `*.local.json`, `u.db` or any DB.
+- Tests for the chip counts and lists, Approve and next (moves on, counts update, Send anyway keeps its date), keyboard keys (not
+  while typing), each check fix (b-f pass, real ones fail), the re-check of stored touches (text unchanged), the stepper's
+  navigation and memory.
+- tools/scratch_check.py on a DB COPY: screenshots of Review chains (Ready chip, a lead's cards left to right, a flagged card), the
+  Shortlist step with the Chain column, and the stepper; the flagged count on the copy drops from 16 to the real ones.
+- Handoff entry in METRO_HANDOFF.md: what Oleh clicks first on Tuesday (restart, Ctrl+F5, Chains step, Ready chip), decisions made
+  on your own, questions. Commit, merge to main, push. `git add -u` plus new files BY NAME; never `git add -A`; never commit `.env`,
+  `*.local.json`, `u.db` or any DB.

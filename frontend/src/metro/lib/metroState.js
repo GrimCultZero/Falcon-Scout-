@@ -4,7 +4,7 @@
 // tests/metro/phase3-ui.test.js runs it in Node.
 
 export const STATE_KEY = 'falconscout.metro.state'
-export const DEFAULT_FILTERS = { status: '', verdict: '', invite: '', has_email: '', q: '', enriched: '', sort: 'persona' }
+export const DEFAULT_FILTERS = { status: '', verdict: '', invite: '', has_email: '', q: '', enriched: '', chain: '', sort: 'persona' }
 const FILTER_KEYS = Object.keys(DEFAULT_FILTERS)
 
 function readAll(storage) {

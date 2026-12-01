@@ -119,9 +119,12 @@ check("agency_proof" in rules(OK_BODY.replace("web design.", "web design. We alr
 check("agency_proof" not in rules(OK_BODY.replace("web design.", "web design. We already work behind a few agencies.")), "vague agency proof is fine")
 check("names_list" in rules(OK_BODY.replace("web design.", "web design for Smile Dental, Bright Teeth and Happy Molar.")), "more than two names is caught")
 check("vanity" in rules(OK_BODY.replace("web design.", "web design, and you have 1,200 followers.")), "a vanity number about the person is caught")
-check("tagline" in rules(OK_BODY.replace("web design.", "web design. You do SEO and web design for dentists."), tagline_texts=["Bright Pixel - SEO and Web Design for Dentists"]) or
-      "tagline" in {f["rule"] for f in w.lint_message({"job": "hook", "channel": "email", "subject": "x y", "body": OK_BODY.replace("web design.", "web design. You do SEO and web design for dentists."), "leadin": None}, tagline_texts=["Bright Pixel - SEO and Web Design for Dentists"])},
-      "their tagline read back is caught")
+# P4c (METRO_PLAN 27d): only a QUOTED or near-verbatim copy is a tagline flag; a plain list of their services passes
+_tl = lambda body: {f["rule"] for f in w.lint_message({"job": "hook", "channel": "email", "subject": "x y", "body": body, "leadin": None},  # noqa: E731
+                                                     tagline_texts=["Bright Pixel - SEO and Web Design for Dentists"])}
+check("tagline" in _tl(OK_BODY.replace("web design.", 'web design. Your site says "SEO and Web Design for Dentists".'))
+      and "tagline" not in _tl(OK_BODY.replace("web design.", "web design. You do SEO and web design for dentists.")),
+      "their tagline quoted back is caught; a plain list of their services passes (P4c)")
 check("role_wording" in rules(OK_BODY.replace("web design.", "web design. We're a white-label, behind-the-scenes team.")), "white-label AND behind-the-scenes in one message is caught")
 check("generalisation" in rules(OK_BODY.replace("web design.", "web design. Cases like those usually come with ad budgets.")), "the 'cases like those usually come with ad budgets' generalisation is caught")
 check("subject_case" in rules(OK_BODY, subject="White Label Google Ads For Your Clients"), "a Title Case subject is caught")

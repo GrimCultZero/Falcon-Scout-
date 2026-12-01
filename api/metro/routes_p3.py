@@ -159,15 +159,54 @@ def campaign_chains(cid: int, body: WriteIn | None = None):
     return chains.start_chains_run(cid, ids)
 
 
+# P4c (Part A): the Review chains chips. The chain states (chains.chain_status) of the campaign's shortlisted leads, grouped the way
+# Oleh reads them. ONE helper (chain_cells) feeds both the Write card's states line and the chips, so the counts always agree.
+CHIPS = ("review", "flagged", "approved", "held", "waiting", "not_written")
+CHIP_OF = {"written": "review", "issues": "flagged", "approved": "approved", "held": "held", "waiting": "waiting",
+           "ready": "not_written", "none": "not_written"}          # "sending" / "stopped": in no chip (nothing sends yet)
+
+
+def chain_cells(s: Session, cid: int) -> tuple[list[MetroLead], dict[int, dict]]:
+    """The campaign's shortlisted leads (status new, fit at the shortlist line) and their table cells."""
+    threshold = float(get_setting(s, "shortlist_min_fit", 50))
+    leads = [l for l in s.query(MetroLead).filter(MetroLead.campaign_id == cid, MetroLead.status == "new").all()
+             if sc.shortlist_filter(l, threshold)]
+    return leads, p3_cells(s, leads)
+
+
+def chip_counts(cells: dict[int, dict]) -> dict[str, int]:
+    out = {k: 0 for k in CHIPS}
+    for c in cells.values():
+        k = CHIP_OF.get(c["chain"]["state"])
+        if k:
+            out[k] += 1
+    return out
+
+
+@p3.get("/campaigns/{cid}/chains/review")
+def campaign_chains_review(cid: int):
+    """The Review chains screen: the chip counts and, for every shortlisted lead, its row (best fit first). The client filters by
+    chip, so a chip click needs no new request and the counts and lists come from the same read."""
+    with Session(get_engine()) as s:
+        _campaign(s, cid)
+        leads, cells = chain_cells(s, cid)
+        rows = []
+        for l in sorted(leads, key=lambda x: (-(x.fit_score or 0), (x.company_name or "").lower(), (x.full_name or "").lower())):
+            c = cells[l.id]
+            ch = c["channels"]
+            rows.append({"id": l.id, "full_name": l.full_name, "title": l.title, "company_name": l.company_name, "fit_score": l.fit_score,
+                         "channel": "connected" if ch["linkedin"] == "connected" else ("email" if ch["email_sendable"] else None),
+                         "state": c["chain"]["state"], "label": c["chain"].get("label"), "chip": CHIP_OF.get(c["chain"]["state"]),
+                         "touches": c["chain"].get("touches", 0)})
+        return {"counts": chip_counts(cells), "leads": rows}
+
+
 @p3.get("/campaigns/{cid}/chains/summary")
 def campaign_chains_summary(cid: int):
     """For the Write card: how many shortlisted leads, how many companies (= chains to write), and where the chains stand."""
     with Session(get_engine()) as s:
         _campaign(s, cid)
-        threshold = float(get_setting(s, "shortlist_min_fit", 50))
-        leads = [l for l in s.query(MetroLead).filter(MetroLead.campaign_id == cid, MetroLead.status == "new").all()
-                 if sc.shortlist_filter(l, threshold)]
-        cells = p3_cells(s, leads)
+        leads, cells = chain_cells(s, cid)
         states: dict[str, int] = {}
         for c in cells.values():
             states[c["chain"]["state"]] = states.get(c["chain"]["state"], 0) + 1
@@ -196,7 +235,7 @@ def campaign_chains_summary(cid: int):
                     ready += 1
             else:
                 waiting += 1
-        return {"shortlisted": len(leads), "companies": companies, "states": states, "approved": approved, "drafts": drafts,
+        return {"shortlisted": len(leads), "companies": companies, "states": states, "chips": chip_counts(cells), "approved": approved, "drafts": drafts,
                 "with_channel": with_channel, "waiting": waiting, "ready": ready,
                 "hooks_written": sum(1 for c in cells.values() if c["hooks"] > 0),
                 "hook_companies": len({l.company_id or f"l{l.id}" for l in leads if cells[l.id]["hooks"] > 0}), "logos_missing": logos_missing}
@@ -278,6 +317,14 @@ def lead_chain_approve(lead_id: int, body: ApproveIn | None = None):
         except ValueError as e:
             raise HTTPException(409, str(e))
         return {**r, "chain": chains.chain_view(s, l)}
+
+
+@p3.post("/chains/recheck")
+def chains_recheck(campaign_id: int | None = Query(None)):
+    """P4c: run the checks again over every stored chain (checks only: no model call, no text change, approvals and Send anyway
+    dates kept). The start does this once by itself when the checks change (db.p4c_recheck_chains)."""
+    with Session(get_engine()) as s:
+        return chains.recheck_all(s, campaign_id)
 
 
 @p3.post("/leads/{lead_id}/chain/unapprove")

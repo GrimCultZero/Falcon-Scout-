@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from . import emailfinder as ef
 from .filenames import content_disposition, download_name
 from . import enrich as en
+from . import chains as chains_mod
 from . import gate
 from . import hooks as hk
 from . import progress
@@ -335,7 +336,8 @@ def campaign_shortlist(cid: int, min_fit: float | None = None, limit: int = Quer
         measured = s.query(MetroLead).filter(MetroLead.campaign_id == cid, MetroLead.status == "new", MetroLead.fit_score.isnot(None)).count()
         return {"campaign": {"id": c.id, "type": c.type, "name": c.name}, "min_fit": threshold, "total_usable": total_new,
                 "measured": measured, "shortlisted": len(leads),
-                "leads": [shortlist_dict(s, l, counts) for l in leads[:limit]]}
+                # P4c (Part C.2): the CHAIN column, the same pill as the Leads table
+                "leads": [{**shortlist_dict(s, l, counts), "chain": chains_mod.chain_status(s, l)} for l in leads[:limit]]}
 
 
 @p2.get("/leads/{lead_id}/evidence")

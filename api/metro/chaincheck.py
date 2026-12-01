@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from .hooks import PRICE_RX, URL_RX, agency_hook_refusal
+from .hooks import URL_RX, agency_hook_refusal
 from .writing import FALSE_DISCLAIMERS
 
 # A number standing on its own: "since 2015", "25 ads", "4.8". Not the digit inside a word ("B2B", "H1", "GA4").
@@ -27,8 +27,12 @@ LINKEDIN_MAX_CHARS = 300
 # P4b: the 300-character limit is for the built intro and pointer; L2 and L3 are chat messages counted in words (writing.WORDS_MAX)
 LINKEDIN_WORD_JOBS = ("li_hook", "li_close")
 NUMBERS_FREE_JOBS = ("value", "value4", "intro", "pointer")
-# in a tip, "takes about an hour" is a duration: a rate needs a currency ("$40 an hour" is caught by the symbol)
-PRICE_IN_TIP = re.compile(r"[$€£]|\b(usd|eur|gbp|cad|dollars?|euros?|pounds?|per hour|/hr|pricing|prices?|priced|fees?|rate of|retainers?)\b", re.I)
+# P4c (METRO_PLAN 27a): a PRICE or RATE only - a currency sign, an amount in a currency, "per hour", "/month", "a month for" -
+# never the word "prices" ("buyers compare products and prices" passes), "fees" ("exam fees") or "takes about an hour".
+PRICE_IN_TEXT = re.compile(r"[$€£¥₴]|\b(?:usd|eur|gbp|cad|aud|uah)\s?\d|\d[\d,.]*\s?k?\s?(?:usd|eur|gbp|cad|aud|uah|dollars?|euros?|pounds?|bucks)\b|"
+                           r"\bper hour\b|\bhourly rate|/\s?(?:hr|hour|h|month|mo|year|yr|week|wk)\b|\ba month for\b|\ban hour for\b|"
+                           r"\brate of\s+\$?\d|\bretainer of\b|\d[\d,.]*k?\s+(?:a|per)\s+(?:hour|month)\b", re.I)
+PRICE_IN_TIP = PRICE_IN_TEXT     # the name P3b used; one rule for every message now
 EMAIL_MAX_WORDS = 120
 SUBJECT_MAX_CHARS = 70
 
@@ -70,7 +74,7 @@ def _flag(rule: str, text: str) -> dict:
 
 
 def check_touch(touch: dict, *, lead_first: str | None, hooks: dict[int, dict], used_elsewhere: set[int], segment: str,
-                allowed_numbers: set[str], do_not_claim: list[str] | None = None) -> list[dict]:
+                allowed_numbers: set[str], do_not_claim: list[str] | None = None, own_names: list[str] | None = None) -> list[dict]:
     """Flags for one touch: {channel, subject, body (model text, no case link), hook_ids}. `hooks` = the lead's ledger
     {id: {fact, kind, paths}}; `used_elsewhere` = hook ids another touch (this chain or another lead) already uses."""
     flags: list[dict] = []
@@ -80,10 +84,9 @@ def check_touch(touch: dict, *, lead_first: str | None, hooks: dict[int, dict], 
     low = full.replace("’", "'").lower()
     if not body.strip():
         return [_flag("empty", "the message is empty")]
-    # the tip email talks PPC ("cost per lead", "trial-signup cost"): there only a currency, a rate or a fee is a price (P3b run)
-    price_rx = PRICE_IN_TIP if touch.get("job") in ("value", "value4") else PRICE_RX
-    if price_rx.search(full):
-        flags.append(_flag("price", f"mentions a price or rate ({price_rx.search(full).group(0)})"))
+    m = PRICE_IN_TEXT.search(full)
+    if m:
+        flags.append(_flag("price", f"mentions a price or rate ({m.group(0).strip()})"))
     if URL_RX.search(full):
         flags.append(_flag("url", f"a URL or domain written in the text ({URL_RX.search(full).group(0)}); the case link is added by code"))
     m = PLACEHOLDER.search(full)
@@ -146,7 +149,12 @@ def check_touch(touch: dict, *, lead_first: str | None, hooks: dict[int, dict], 
             have_nums.add(re.sub(r"[^\d]", "", n))
             have_nums.add(re.sub(r"[^\d]", "", re.split(r"\.(?=\d)", n)[0]))     # "since 2021.06" lets a message say "since 2021"
     free = touch.get("job") in NUMBERS_FREE_JOBS        # P3b: the tip gives advice ("3 to 5 ad groups"); intro / pointer are code's
-    for n in (set() if free else {re.sub(r"[^\d]", "", x) for x in NUM_RX.findall(full)}):
+    # P4c (27b): a number that is part of the company's own name or domain ("215 Marketing", "215marketing.com") is not a claim;
+    # only those occurrences are taken out, so "215 clients" in the same text is still checked
+    num_text = full
+    for own in sorted({str(x).strip() for x in own_names or [] if x and re.search(r"\d", str(x))}, key=len, reverse=True):
+        num_text = re.sub(re.escape(own), " ", num_text, flags=re.I)
+    for n in (set() if free else {re.sub(r"[^\d]", "", x) for x in NUM_RX.findall(num_text)}):
         if n and n not in have_nums:
             flags.append(_flag("number", f"the number {n} is in no hook this touch uses"))
     return flags
@@ -154,7 +162,7 @@ def check_touch(touch: dict, *, lead_first: str | None, hooks: dict[int, dict], 
 
 def check_chain(touches: list[dict], *, lead_first: str | None, hooks: dict[int, dict], other_leads_used: set[int], segment: str,
                 allowed_numbers: set[str], plan_channels: list[str] | None = None, do_not_claim: list[str] | None = None,
-                base_chain: bool = False, require_hook_steps: list[int] | None = None) -> dict:
+                base_chain: bool = False, require_hook_steps: list[int] | None = None, own_names: list[str] | None = None) -> dict:
     """{"ok", "touches": [{"step", "ok", "flags"}], "flags": [chain-level]}. `require_hook_steps` (P3b waves): the steps that must
     carry a ledger fact (the hook email); None = P3's rule (step 1 unless a base chain)."""
     out, chain_flags, seen = [], [], {}
@@ -170,7 +178,7 @@ def check_chain(touches: list[dict], *, lead_first: str | None, hooks: dict[int,
         mine = {int(h) for h in t.get("hook_ids") or []}
         # reuse inside this chain is one chain-level flag (above); a hook another LEAD's touch holds is flagged on the touch
         f = check_touch(t, lead_first=lead_first, hooks=hooks, used_elsewhere=set(other_leads_used),
-                        segment=segment, allowed_numbers=allowed_numbers, do_not_claim=do_not_claim)
+                        segment=segment, allowed_numbers=allowed_numbers, do_not_claim=do_not_claim, own_names=own_names)
         if require_hook_steps is not None:
             if t.get("step") in require_hook_steps and not mine:
                 f.append(_flag("no_hook", "the hook email carries no fact from the ledger"))

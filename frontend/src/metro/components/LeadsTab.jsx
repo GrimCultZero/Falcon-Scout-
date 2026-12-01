@@ -25,6 +25,9 @@ import { chainPill, chainStatesLine, channelsText } from '../lib/chainView.js'
 import { companiesOf, scopeLabel } from '../lib/scopeLabels.js'
 import { SHORTLIST_TIP, chainsButton, emailChip, enrichButtons, hooksButton, retryDelay } from '../lib/p4a.js'
 import { retryLine } from '../lib/p4b.js'
+import ReviewChains from './ReviewChains.jsx'
+import MetroLine from './MetroLine.jsx'
+import { CHAIN_FILTER, readStep, runningSegments, stepCounts, stepNeeded, stepToOpen, writeStep } from '../lib/p4c.js'
 
 const store = typeof window !== 'undefined' ? window.localStorage : null
 
@@ -58,6 +61,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   const [confirmAll, setConfirmAll] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [sc, setSc] = useState(null)               // P3b #5: what the buttons will really process among the rows shown
+  // P4c Part C: one step's screen at a time (remembered per campaign; a campaign with none remembered opens on the step that needs Oleh)
+  const [step, setStep] = useState(() => readStep(store, pickedId))
+  const [reviewAt, setReviewAt] = useState(null)   // { id, n }: Review chains opened at a lead (a Chain pill, the lead panel)
 
   // The campaign list is read again every time this tab is shown and after any campaign change (create, delete, edit).
   // P4a fix 11 (the restore bug of 28 Nov): a failed read is asked again (the launcher opens the page while the backend still starts),
@@ -83,7 +89,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
     shownFor.current = pickedId
     const v = readLeadsView(store, pickedId)
     setF(v.filters); setPanel(v.panel)
+    setStep(readStep(store, pickedId)); setReviewAt(null); setPipe(null); setChainSum(null)
   }, [pickedId])
+  useEffect(() => { if (pickedId && step) writeStep(store, pickedId, step) }, [pickedId, step])
   useEffect(() => { if (pickedId && shownFor.current === pickedId) writeLeadsView(store, pickedId, { filters: f, panel }) }, [pickedId, f, panel])
   // The header line filter: a picked campaign of the other line is not shown (it stays picked for when the filter is cleared).
   const all = campaigns || []
@@ -94,7 +102,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   // The filters as query parameters: the same for the table, the ids and the batch buttons.
   const filterParams = useCallback(() => {
     const p = new URLSearchParams({ campaign_id: campaignId })
-    for (const k of ['status', 'verdict', 'invite', 'has_email', 'q', 'enriched']) if (f[k] !== '') p.set(k, f[k])
+    for (const k of ['status', 'verdict', 'invite', 'has_email', 'q', 'enriched', 'chain']) if (f[k]) p.set(k, f[k])
     return p
   }, [campaignId, f])
 
@@ -128,7 +136,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
     } catch (e) { setError(e.message) }
   }, [campaignId, f, limit, filterParams, nextParams])
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [load])
-  useEffect(() => { setTicked(new Set()) }, [campaignId, f.status, f.verdict, f.invite, f.has_email, f.q, f.enriched])
+  useEffect(() => { setTicked(new Set()) }, [campaignId, f.status, f.verdict, f.invite, f.has_email, f.q, f.enriched, f.chain])
+  // P4c Part D: nothing remembered for this campaign = open on the step that needs Oleh next (Chains when chains wait for review ...)
+  useEffect(() => { if (!step && pipe && chainSum) setStep(stepToOpen(null, stepNeeded(pipe, chainSum, sc))) }, [step, pipe, chainSum, sc])
   // The progress dock shows the run; when it ends the table is read again so the new domains and marks appear.
   useEffect(() => {
     const h = () => { setTimeout(load, 1500) }
@@ -248,6 +258,10 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   const enrichBtns = enrichButtons(plans?.pool?.companies ?? remaining)
   // P4a fix 13: open the one lead panel at a section, remembering the list it came from (Prev / Next walk it)
   const openPanel = (id, section = 'summary', list = null) => { setPanelAt((x) => ({ section, list, n: x.n + 1 })); setPanel(id) }
+  // P4c: a Chain pill (Leads table, shortlist) and the lead panel's "Open in Review chains" open the Chains step at that lead
+  const openReview = (id) => { setPanel(null); setStep('chains'); setReviewAt((x) => ({ id, n: (x?.n || 0) + 1 })) }
+  const runs = useProgress().runs
+  const cur = step || 'import'
   const tableIds = shown.map((l) => l.id)
   const toggleAll = () => setTicked(ticked.size === shown.length ? new Set() : new Set(shown.map((l) => l.id)))
 
@@ -272,17 +286,22 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
       )}
       {campaignId && campaignsError && <div style={{ fontSize: 12, color: METRO.errorText }} data-testid="campaigns-retry">{campaignsError}</div>}
 
+      {campaignId && pipe && campaign && (
+        <MetroLine type={campaign.type} current={cur} counts={stepCounts(pipe, chainSum)} running={runningSegments(runs, campaignId)}
+          onPick={(k) => { setStep(k); setPanel(null) }} />
+      )}
+
       {campaignId && pipe && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }} data-testid="pipeline">
-          <Stage n="1" title="Import" line={`${pipe.import.leads} lead${pipe.import.leads === 1 ? '' : 's'} in this campaign`}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 640px)', gap: 12 }} data-testid="pipeline" data-step={cur}>
+          {cur === 'import' && <Stage n="1" title="Import" line={`${pipe.import.leads} lead${pipe.import.leads === 1 ? '' : 's'} in this campaign`}
             sub={join([part(pipe.import.new, 'ready', 'ready'), part(pipe.import.junk, 'junk', 'junk'), part(pipe.import.suppressed, 'suppressed', 'suppressed'),
               part(pipe.import.previously_contacted, 'previously contacted', 'previously contacted')]).replace(/, /g, ' · ')}>
             <Btn small onClick={() => setShowImport(true)} data-testid="open-import">Import CSV</Btn>
             {lhPending > 0 && <div style={{ marginTop: 6 }}><button type="button" className="mt-linkish" onClick={() => setShowPending(true)} data-testid="lh-pending-link"
               title="Linked Helper sent these people to Metro's webhook, but they match no lead of any campaign. Nothing is added by itself: add them here or dismiss them."
               style={{ fontSize: 11.5 }}>{lhPending} {lhPending === 1 ? 'person' : 'people'} from Linked Helper not in any campaign</button></div>}
-          </Stage>
-          <Stage n="2" title="Enrich" line={`${pipe.enrich.ready} ready`}
+          </Stage>}
+          {cur === 'enrich' && <Stage n="2" title="Enrich" line={`${pipe.enrich.ready} ready`}
             sub={campaign?.type === 'agency' ? 'Domain and website scan, then the browser readings' : 'Domain, website scan and PageSpeed, then the browser readings'}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {enrichBtns.map((b, i) => (
@@ -312,8 +331,8 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                   {`Retry website scan (${scanFailed.companies})`}</Btn>
               </div>
             )}
-          </Stage>
-          <Stage n="3" title="Write" line={chainSum ? `${chainSum.shortlisted} shortlisted · ${plural(chainSum.companies, 'company', 'companies')}` : `${pipe.write.ready} shortlisted`}
+          </Stage>}
+          {cur === 'chains' && <Stage n="4" title="Write chains" line={chainSum ? `${chainSum.shortlisted} shortlisted · ${plural(chainSum.companies, 'company', 'companies')}` : `${pipe.write.ready} shortlisted`}
             sub={(chainSum && chainStatesLine(chainSum.states)) || 'One chain per company: its best contact; colleagues are held'}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <Btn small onClick={writeChains} disabled={!ticked.size && chainsBtn.disabled} data-testid="write-chains"
@@ -325,23 +344,26 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
               </MoreMenu>
             </div>
             {cases === 0 && <div style={{ fontSize: 11, color: METRO.errorText, marginTop: 4 }} data-testid="no-cases">No case pages yet: import them first (More), or chains go out without a case link.</div>}
-          </Stage>
-          <Stage n="4" title="Send" line={`${pipe.send.ready} approved`} sub="Export for Linked Helper and email. Metro itself sends nothing yet (Phase 4-5).">
+          </Stage>}
+          {cur === 'send' && <Stage n="5" title="Send" line={`${pipe.send.ready} approved`} sub="Export for Linked Helper and email. Metro itself sends nothing yet (Phase 4-5).">
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <Btn small kind="secondary" onClick={() => download('linkedhelper')} disabled={!pipe.send.ready} data-testid="export-lh"
                 title="One row per approved lead with LinkedIn messages; one custom variable per message (metro_message_1 ...)">Linked Helper CSV</Btn>
               <Btn small kind="secondary" onClick={() => download('email')} disabled={!pipe.send.ready} data-testid="export-email"
                 title="One row per approved email, in send order, for leads with a sendable address">Email CSV</Btn>
             </div>
-          </Stage>
+          </Stage>}
         </div>
       )}
 
-      {campaignId && campaign && <EnrichPanel campaign={campaign} refreshKey={tick} onChanged={load} targetIds={targetIds}
+      {campaignId && campaign && cur === 'shortlist' && <EnrichPanel campaign={campaign} refreshKey={tick} onChanged={load} targetIds={targetIds}
         scope={scope} ticked={ticked.size > 0} hooksBtn={hooksBtn} deepLabel={deepLabel} logosMissing={chainSum?.logos_missing || 0} onReadLogos={readLogos}
-        onOpenLead={openPanel} />}
+        onOpenLead={openPanel} onOpenChain={openReview} />}
 
-      {campaignId && (
+      {campaignId && campaign && cur === 'chains' && <ReviewChains campaignId={campaignId} startLead={reviewAt} refreshKey={tick} paused={!!panel}
+        onChanged={load} onOpenPanel={(id) => openPanel(id, 'summary', null)} />}
+
+      {campaignId && ['import', 'enrich', 'send'].includes(cur) && (
         <div style={card}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
             <input style={{ ...sel, minWidth: 200 }} placeholder="Search name, title, company, place" value={f.q} onChange={setFilter('q')} />
@@ -360,6 +382,10 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
             </select>
             <select style={sel} value={f.enriched} onChange={setFilter('enriched')} aria-label="Enriched" data-testid="filter-enriched">
               <option value="">Enriched or not</option><option value="recent">just enriched (last run)</option><option value="yes">enriched</option><option value="no">not enriched yet</option><option value="failed">site did not answer</option>
+            </select>
+            <select style={sel} value={f.chain || ''} onChange={setFilter('chain')} aria-label="Chain" data-testid="filter-chain"
+              title="The chain's state, as on the Review chains chips (shortlisted leads)">
+              {CHAIN_FILTER.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
             </select>
             <select style={sel} value={f.sort} onChange={setFilter('sort')} aria-label="Sort" data-testid="sort">
               <option value="persona">best persona first</option><option value="just_enriched">just enriched first</option><option value="name">name</option><option value="company">company</option><option value="newest">newest</option>
@@ -433,7 +459,10 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                       </td>
                       <td data-testid="hooks-cell"><button type="button" className="mt-count" onClick={() => openPanel(l.id, 'hooks', tableIds)}
                         title="Open this lead's hooks and the evidence behind them" style={{ color: l.hooks ? METRO.teal : 'rgba(0,12,14,0.4)' }}>{l.hooks ?? 0}</button></td>
-                      <td data-testid="chain-cell"><Pill color={pill.color}>{pill.label}</Pill></td>
+                      <td data-testid="chain-cell">{l.chain && l.chain.state !== 'none'
+                        ? <button type="button" className="mt-pillbtn" onClick={(e) => { e.stopPropagation(); openReview(l.id) }} data-testid="chain-pill"
+                          title="Open this lead in Review chains"><Pill color={pill.color}>{pill.label}</Pill></button>
+                        : <Pill color={pill.color}>{pill.label}</Pill>}</td>
                     </tr>
                   )
                 })}
@@ -448,7 +477,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
       )}
 
       {panel && campaignId && <LeadPanel key={`p${panelAt.n}`} leadId={panel} section={panelAt.section} list={panelAt.list || tableIds}
-        onClose={() => setPanel(null)} onChanged={load} onOpenLead={(id) => setPanel(id)} />}
+        onClose={() => setPanel(null)} onChanged={() => { load(); setTick((x) => x + 1) }} onOpenLead={(id) => setPanel(id)} onOpenReview={openReview} />}
       {showPending && campaign && <LhPendingDialog campaign={campaign} onClose={() => setShowPending(false)} onDone={() => { load(); loadCampaigns() }} />}
 
       {showImport && campaign && <ImportDialog campaign={campaign} onClose={() => setShowImport(false)}

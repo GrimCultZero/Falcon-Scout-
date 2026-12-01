@@ -82,7 +82,7 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
 
   // ── chain cells ──
   assert(cv.chainPill({ state: 'waiting', label: 'waiting for an email' }).color === cv.CHAIN_COLORS.waiting && cv.CHAIN_COLORS.ready, 'waiting / ready have their colours')
-  assert(cv.chainStatesLine({ written: 2, ready: 3, waiting: 4 }) === '2 written, 3 ready to write, 4 waiting for a channel', 'the Write card line names ready and waiting')
+  assert(cv.chainStatesLine({ written: 2, ready: 3, waiting: 4 }) === '2 ready to review, 3 ready to write, 4 waiting for a channel', 'the Write card line names ready and waiting')
   assert(/catch-all/.test(cv.channelsText({ email: 'business', email_sendable: false, email_status: 'catch_all', linkedin: 'not' }).email), 'the Channels cell says catch-all')
 
   // ── the components use them ──

@@ -484,7 +484,8 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
                                  allowed_numbers=ITFORCE_NUMBERS | set(notes.get("allowed_numbers") or []),
                                  plan_channels=[x["channel"] for x in sorted(jobs.values(), key=lambda x: x["step"])] if jobs else None,
                                  do_not_claim=[str(x) for x in brief.get("do_not_claim") or []],
-                                 base_chain=bool((notes.get("plan") or {}).get("base")), require_hook_steps=hook_steps)
+                                 base_chain=bool((notes.get("plan") or {}).get("base")), require_hook_steps=hook_steps,
+                                 own_names=_own_names(s, lead))
     if is_wave(notes):
         niche_words = [notes.get("niche") or "", notes.get("service") or ""] + [w for n in [notes.get("niche") or ""] for w in cases.NICHE_TAGS.get(n, [])]
         lint = writing.lint_wave(tl, names=[first, lead.last_name or "", lead.company_name or "", sender], tagline_texts=notes.get("taglines") or [],
@@ -511,6 +512,49 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
     notes["ok"] = res["ok"]
     lead.chain_json = json.dumps(notes, ensure_ascii=False)
     return res
+
+
+def _own_names(s: Session, lead: MetroLead) -> list[str]:
+    """P4c (METRO_PLAN 27b): the company's own name and domain, whose numbers ("215 Marketing") are not claims."""
+    comp = s.get(MetroCompany, lead.company_id) if lead.company_id else None
+    out = [lead.company_name, comp.name if comp else None, comp.domain if comp else None]
+    if comp is not None and comp.domain:
+        out.append(comp.domain.split(".")[0])
+    return [x for x in out if x]
+
+
+# P4c: bump when the checks change, so every stored chain is checked again once at the next start (checks only: no model call, no
+# text change, approvals and Send anyway dates kept). 1 = METRO_PLAN 27 (the false positives of the 30 Nov run).
+CHECKS_VERSION = 1
+
+
+def recheck_all(s: Session, campaign_id: int | None = None) -> dict:
+    """Run the checks again over every written chain (one campaign, or all). Reads and stores the flags only: recheck() never
+    changes a text, an approval or a Send anyway date. -> {"leads", "flagged_before", "flagged_after", "failed"}"""
+    q = s.query(MetroLead).filter(MetroLead.chain_written_at.isnot(None))
+    if campaign_id is not None:
+        q = q.filter(MetroLead.campaign_id == campaign_id)
+    camps: dict[int, MetroCampaign | None] = {}
+    out = {"leads": 0, "flagged_before": 0, "flagged_after": 0, "failed": 0}
+    for lead in q.all():
+        ts = s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle,
+                                        MetroTouch.status != "cancelled").all()
+        if not ts:
+            continue
+        camp = camps.setdefault(lead.campaign_id, s.get(MetroCampaign, lead.campaign_id))
+        if camp is None:
+            continue
+        out["leads"] += 1
+        out["flagged_before"] += int(not all(t.checks_passed for t in ts))
+        try:
+            with s.begin_nested():
+                recheck(s, lead, camp)
+        except Exception:               # one broken chain never stops the others (its old flags stay)
+            out["failed"] += 1
+            continue
+        out["flagged_after"] += int(not all(t.checks_passed for t in ts))
+    s.commit()
+    return out
 
 
 CASE_MARK = "\n\n"

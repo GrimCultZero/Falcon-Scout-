@@ -242,3 +242,72 @@
   font-size: 12.5px; font-weight: 700; color: rgba(0, 12, 14, 0.6); border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .mt-panel-tab.is-on { color: #005669; border-bottom-color: #37bbd5; }
 .mt-panel-tab:hover { color: #005669; }
+
+/* ── P4c Part A: Review chains (chips, the lead list, the chain as cards left to right) ───────────── */
+.mt-review { display: grid; gap: 10px; }
+.mt-fchips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mt-fchip { font: inherit; font-size: 12.5px; font-weight: 700; border: 1.5px solid rgba(0, 86, 105, 0.25); background: #fff; color: #005669;
+  border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.mt-fchip b { margin-left: 4px; }
+.mt-fchip.is-on { background: #005669; border-color: #005669; color: #fff; }
+.mt-fchip--flag:not(.is-on) { border-color: var(--mt-orange); color: #8a3c08; }
+.mt-fchip--flag.is-on { background: var(--mt-orange); border-color: var(--mt-orange); }
+.mt-review-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 12px; align-items: start; }
+.mt-review-list { background: #fff; border: 1px solid rgba(0, 86, 105, 0.15); border-radius: 12px; max-height: 72vh; overflow: auto; padding: 4px; }
+.mt-review-row { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; font: inherit; font-size: 13px; border: none;
+  background: transparent; border-radius: 8px; padding: 7px 8px; cursor: pointer; color: #000c0e; }
+.mt-review-row:hover { background: rgba(0, 229, 255, 0.1); }
+.mt-review-row.is-sel { background: rgba(0, 86, 105, 0.1); box-shadow: inset 3px 0 0 #005669; }
+.mt-review-fit { font-weight: 800; color: #005669; font-size: 12px; }
+.mt-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #c9d3d6; }
+.mt-dot--connected { background: #0a66c2; }
+.mt-dot--email { background: #1a9d5c; }
+.mt-review-main { background: #fff; border: 1px solid rgba(0, 86, 105, 0.15); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.mt-review-head { display: flex; gap: 12px; align-items: flex-start; }
+.mt-review-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex: none; }
+.mt-confirm { margin: 8px 0; font-size: 12.5px; border: 1.5px solid var(--mt-orange); border-radius: 8px; padding: 6px 10px; background: rgba(242, 113, 28, 0.06); }
+.mt-cards { display: flex; gap: 12px; overflow-x: auto; padding: 10px 2px 12px; align-items: stretch; scroll-snap-type: x proximity; }
+.mt-card { flex: 0 0 340px; scroll-snap-align: start; border: 1.5px solid rgba(0, 86, 105, 0.2); border-radius: 12px; padding: 10px 12px;
+  background: #fff; display: flex; flex-direction: column; min-height: 220px; }
+.mt-card.is-flag { border-color: var(--mt-orange); background: rgba(242, 113, 28, 0.04); }
+.mt-card.is-ifnoreply { border-style: dashed; }
+.mt-card-head { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 6px; }
+.mt-ch { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; flex: none; }
+.mt-ch--linkedin { background: #0a66c2; color: #fff; }
+.mt-ch--email { background: rgba(0, 86, 105, 0.12); color: #005669; }
+.mt-card-subj { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+.mt-card-subject { font: inherit; font-weight: 700; font-size: 13px; border: 1px solid rgba(0, 86, 105, 0.3); border-radius: 6px; padding: 4px 6px; margin-bottom: 4px; }
+.mt-card-text { white-space: pre-wrap; font-size: 13px; line-height: 1.5; flex: 1; border-radius: 6px; padding: 2px; }
+.mt-card-text.is-editable { cursor: text; }
+.mt-card-text.is-editable:hover { background: rgba(0, 229, 255, 0.07); }
+.mt-card-edit { font: inherit; font-size: 13px; line-height: 1.5; min-height: 220px; flex: 1; border: 1px solid rgba(0, 86, 105, 0.35); border-radius: 6px; padding: 6px; resize: vertical; }
+.mt-card-case { font-size: 11.5px; margin-top: 6px; color: rgba(0, 12, 14, 0.65); }
+.mt-card-flags { margin: 8px 0 0; padding: 6px 8px 6px 22px; font-size: 11.5px; color: #8a3c08; background: rgba(242, 113, 28, 0.1); border-radius: 6px; }
+.mt-wave-sep { flex: 0 0 auto; display: flex; align-items: center; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 800;
+  color: #005669; border-left: 2px dashed rgba(0, 86, 105, 0.35); padding: 0 4px; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* ── P4c Parts C + D: the steps as a METRO LINE (stations on a line in the campaign's colour) ───────────── */
+.mt-line { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 30px 0 4px; }
+.mt-line-track { position: absolute; left: 10%; right: 10%; top: 52px; height: 6px; border-radius: 3px; background: rgba(0, 86, 105, 0.15); }
+.mt-line-seg { position: absolute; top: 52px; height: 6px; border-radius: 3px; overflow: hidden; }
+.mt-line-seg.is-run::after { content: ""; position: absolute; inset: 0; width: 30%; background: rgba(255, 255, 255, 0.75);
+  animation: mt-seg-run 1.4s linear infinite; }
+@keyframes mt-seg-run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.mt-station { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; border: none; background: none;
+  cursor: pointer; padding: 0 2px; color: #000c0e; }
+.mt-station-dot { width: 20px; height: 20px; border-radius: 50%; border: 4px solid var(--line, #B8F82C); background: #fff; box-sizing: border-box;
+  margin-top: 13px; transition: transform 0.15s ease; }
+.mt-station.is-passed .mt-station-dot { background: var(--line, #B8F82C); }
+.mt-station.is-current .mt-station-dot { width: 34px; height: 34px; margin-top: 6px; border-width: 6px; box-shadow: 0 0 0 4px rgba(0, 86, 105, 0.12); }
+.mt-station:hover .mt-station-dot { transform: scale(1.12); }
+.mt-station-wagon { position: absolute; top: -26px; line-height: 0; }
+.mt-station-name { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #005669; margin-top: 2px; }
+.mt-station.is-current .mt-station-name { color: #000c0e; }
+.mt-station-sign { font-size: 11.5px; font-weight: 700; background: #000c0e; color: #fff; border-radius: 5px; padding: 1px 7px; white-space: nowrap; }
+.mt-station.is-later .mt-station-sign { background: rgba(0, 12, 14, 0.45); }
+@media (prefers-reduced-motion: reduce) {
+  .mt-line-seg.is-run::after { animation: none; opacity: 0.5; width: 100%; }
+  .mt-station-dot { transition: none; }
+}
+.mt-pillbtn { border: none; background: none; padding: 0; cursor: pointer; font: inherit; }
+.mt-pillbtn:hover { filter: brightness(1.1); text-decoration: underline; }

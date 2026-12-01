@@ -207,8 +207,12 @@ CALL_ASKS = ["short call", "quick call", "15 minutes", "15-minute", "hop on a ca
              "calendly", "schedule a call", "a quick chat", "a call", "a meeting", "zoom"]
 # Delivery details: the approach email ONLY (DevScout's DELIVERY_TERMS, IT Force's delivery model).
 DELIVERY_TERMS = ["never contact", "never speak to", "won't contact", "will not contact", "don't contact", "no contact with your client",
-                  "time zone", "timezone", "overnight", "pilot audit", "scope it", "struggling to deliver", "send us one client",
+                  "time zone", "timezone", "pilot audit", "scope it", "struggling to deliver", "send us one client",
                   "send us a client", "send one client"]
+# P4c (METRO_PLAN 27c): the overnight DELIVERY claim, not every "overnight" ("demand jumps overnight" is about their clients)
+DELIVERY_CLAIM = re.compile(r"\b(?:done|delivered|ready|finished|turned around|handled|completed|back to you)\s+overnight\b|"
+                            r"\bovernight\s+(?:for you|turnaround|delivery)\b|\bwhile you(?:'re| are)?\s+(?:sleep|asleep)\b|"
+                            r"\b(?:ready|done|back)\s+by\s+(?:the\s+|your\s+)?morning\b", re.I)
 # Task 49 blockers (DevScout lintBlockers): meeting lengths, apologies, sales hints.
 MEETING_MINUTES = re.compile(r"\b\d{1,3}\s*(?:-\s*)?(?:minutes?|mins?)\b", re.I)
 APOLOGY_PHRASES = ["sorry about that", "we never made it", "we didn't make it", "never got back to you", "that's on us", "a miss on our side"]
@@ -231,6 +235,46 @@ _NAME = r"[A-Z][A-Za-z0-9&'-]+(?: (?:& )?[A-Z][A-Za-z0-9&'-]+)*"
 NAME_LIST = re.compile(rf"{_NAME}(?:\s*,\s*{_NAME})+(?:\s*,?\s+(?:and|or)\s+{_NAME})")
 OUR_NAMES = {"Google Ads", "SEO", "PPC", "Google", "IT Force", "Artem"}
 LIST_SKIP = {"I", "We", "You", "Your", "They", "Their", "It", "Hi", "So", "Just", "Out", "By", "The", "A", "An"}
+# P4c (METRO_PLAN 27f): places never count as "names" (the rule is for client and brand names), and neither do services or the
+# platforms they run (the approved FIREBELLY rule: a plain list of their services is fine; see tagline_copy below).
+PLACES = {x.lower() for x in (
+    "Alabama Alaska Arizona Arkansas California Colorado Connecticut Delaware Florida Georgia Hawaii Idaho Illinois Indiana Iowa Kansas "
+    "Kentucky Louisiana Maine Maryland Massachusetts Michigan Minnesota Mississippi Missouri Montana Nebraska Nevada Ohio Oklahoma Oregon "
+    "Pennsylvania Tennessee Texas Utah Vermont Virginia Washington Wisconsin Wyoming Ontario Quebec Alberta Manitoba Saskatchewan Yukon "
+    "Toronto Vancouver Montreal Calgary Ottawa Edmonton Winnipeg Halifax Boston Chicago Houston Dallas Austin Denver Phoenix Seattle Portland "
+    "Atlanta Miami Orlando Tampa Philadelphia Pittsburgh Baltimore Detroit Cleveland Columbus Cincinnati Nashville Memphis Charlotte Raleigh "
+    "Providence Hartford Newark Brooklyn Manhattan Queens Minneapolis Milwaukee Indianapolis Louisville Omaha Sacramento Oakland Riverside "
+    "Richmond Norfolk Buffalo Rochester Albany Tucson Albuquerque Honolulu Anchorage Boise Spokane Tulsa Wichita Jacksonville Savannah "
+    "Charleston Birmingham Knoxville Lexington Madison Scottsdale Irvine Pasadena Brighton Bristol Manchester Leeds Liverpool Glasgow "
+    "Edinburgh Dublin London Paris Berlin Munich Hamburg Madrid Barcelona Lisbon Rome Milan Amsterdam Rotterdam Brussels Vienna Zurich Geneva "
+    "Prague Warsaw Krakow Stockholm Oslo Copenhagen Helsinki Sydney Melbourne Brisbane Perth Adelaide Auckland Wellington Dubai Singapore "
+    "Mumbai Delhi Noida Bangalore Bengaluru Hyderabad Pune Chennai Kolkata Gurgaon Gurugram Karachi Lahore Manila Jakarta Tokyo "
+    "USA America Canada Mexico Brazil Argentina Chile Colombia Peru UK England Scotland Wales Ireland France Germany Spain Portugal Italy "
+    "Netherlands Belgium Austria Switzerland Poland Czechia Sweden Norway Denmark Finland Australia Zealand India Pakistan Philippines "
+    "Indonesia Japan China Korea Israel Ukraine Europe Asia Africa EMEA APAC LATAM").split()} | {
+    "new york", "new jersey", "new hampshire", "new mexico", "north carolina", "south carolina", "north dakota", "south dakota",
+    "west virginia", "rhode island", "los angeles", "san francisco", "san diego", "san jose", "san antonio", "las vegas", "salt lake city",
+    "st. louis", "st louis", "kansas city", "fort worth", "el paso", "oklahoma city", "new orleans", "long island", "bay area",
+    "washington dc", "british columbia", "nova scotia", "new brunswick", "united states", "united kingdom", "new zealand",
+    "south africa", "middle east", "north america", "latin america", "grand rapids", "orange county", "silicon valley"}
+SERVICE_NAMES = {x.lower() for x in (
+    "SEO PPC SEM CRO CRM RevOps GEO AEO SMM PR UX UI Google Ads AdWords Meta Facebook Instagram LinkedIn TikTok YouTube Pinterest Snapchat "
+    "Reddit Twitter X Bing Microsoft Amazon Shopify WordPress Webflow Wix Squarespace Magento WooCommerce BigCommerce HubSpot Salesforce "
+    "Klaviyo Mailchimp Marketing Sales Content Hub Hubs Service Operations Commerce CMS Design Branding Brand Web Website Websites "
+    "Development Social Media Email Video Creative Analytics Strategy Paid Search Organic Local Maps Shopping Display Performance Max "
+    "PMax Programmatic Influencer Influencers Affiliate Copywriting Photography Print Digital Advertising Ecommerce E-commerce Apps App "
+    "Mobile Automation Lead Generation Conversion Rate Optimization Link Building Technical Retail Media Creators Podcasts Events").split()}
+# a list right after one of these is a list of places ("offices in Providence, Boston and New York")
+PLACE_LEAD = re.compile(r"\b(?:in|across|offices in|based in|from|around|near|throughout|serving|covering)\s*$", re.I)
+
+
+def _not_a_name(name: str) -> bool:
+    """A place, or a service / platform ("Meta Ads", "Content Hub"): every word of it is one of those."""
+    low = name.lower().strip(" .")
+    if low in PLACES:
+        return True
+    ws = [w.strip(".,'") for w in re.split(r"[\s&/-]+", low) if w.strip(".,'")]
+    return bool(ws) and all(w in SERVICE_NAMES or w in PLACES or w in ("ads", "and", "the") for w in ws)
 OUR_WORDS = {"google", "ads", "seo", "ppc", "it", "force", "itforce", "behind-the-scenes", "white-label", "agencies", "agency", "team",
              "name", "artem", "under", "work", "clients", "client", "we're", "we've", "we'd"}
 # P4b (Oleh's FIREBELLY review, 28 Nov; METRO_PLAN 22, 24). Each is a lint rule of its own, so the panel says what is wrong.
@@ -696,6 +740,55 @@ def _final_question(body: str, sender: str = "Artem") -> str:
     return q[-1] if q and q[-1].endswith("?") else ""
 
 
+COMPANY_SUFFIX = re.compile(r"(?:\s*,?\s+(?:and\s+|&\s+)?(?:marketing|agency|digital|group|media|design|solutions|studio|studios|partners|"
+                            r"consulting|creative|interactive|llc|inc\.?|ltd\.?|co\.?|corp\.?|company|strategy|strategies|"
+                            r"advertising|labs?|collective|services))+\s*$", re.I)
+
+
+def short_company(name: str) -> str:
+    """"Full Circle Marketing and Design" -> "Full Circle"; a name that is only generic words stays whole."""
+    n = str(name or "").strip()
+    short = COMPANY_SUFFIX.sub("", n).strip(" ,&")
+    return short if len(short) >= 3 else n
+
+
+# P4c (METRO_PLAN 27d): a "tagline" flag is a QUOTED or near-verbatim copy of their slogan / meta description. A plain list of their
+# services in our own words ("Your team already handles Shopify store design, Google Ads and PPC") is the approved FIREBELLY rule.
+TAGLINE_RUN = 7               # tagline words in the same order (ignoring "and", "&" and punctuation)
+TAGLINE_CONTENT = 4           # of which at least this many are content words that are not service, place or stop words
+_QUOTED = re.compile(r"[\"“”]([^\"“”]{8,200})[\"“”]")
+
+
+def _tl_tokens(t: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9']+", str(t).lower().replace("’", "'")) if w not in ("and", "amp")]
+
+
+def tagline_copy(body: str, taglines: list[str]) -> str | None:
+    """The copied words, or None. Quoted text taken from a tagline counts at 3+ words; unquoted, a run of TAGLINE_RUN+ tagline words
+    in order with TAGLINE_CONTENT+ content words."""
+    tls = [_tl_tokens(x) for x in taglines or [] if x]
+    if not tls:
+        return None
+    for q in _QUOTED.findall(str(body)):
+        qw = _tl_tokens(q)
+        if len(qw) >= 3 and any(f" {' '.join(qw)} " in f" {' '.join(tw)} " for tw in tls):
+            return q.strip()
+    bw = _tl_tokens(body)
+    for tw in tls:
+        best: list[str] = []
+        for i in range(len(bw)):          # the longest common run (short texts: plain loops are fine)
+            for j in range(len(tw)):
+                k = 0
+                while i + k < len(bw) and j + k < len(tw) and bw[i + k] == tw[j + k]:
+                    k += 1
+                if k > len(best):
+                    best = bw[i:i + k]
+        content = [w for w in best if w not in STOP and w not in SERVICE_NAMES and w not in PLACES and len(w) > 2 and not w.isdigit()]
+        if len(best) >= TAGLINE_RUN and len(content) >= TAGLINE_CONTENT:
+            return " ".join(best)
+    return None
+
+
 def lint_message(t: dict, *, tagline_texts: list[str] | None = None, sender: str = "Artem") -> list[dict]:
     """Flags for one message of a wave: {job, channel, subject, body (model text, no case line)}."""
     flags = []
@@ -748,6 +841,9 @@ def lint_message(t: dict, *, tagline_texts: list[str] | None = None, sender: str
         for d in DELIVERY_TERMS:
             if d in low:
                 f("delivery", f'delivery detail "{d}" outside the approach email')
+        m = DELIVERY_CLAIM.search(full)
+        if m:
+            f("delivery", f'delivery detail "{m.group(0)}" outside the approach email')
     if VANITY.search(full):
         f("vanity", "a vanity number or followers / connections about the person")
     if WHITE_LABEL.search(full) and BEHIND.search(full):
@@ -757,19 +853,19 @@ def lint_message(t: dict, *, tagline_texts: list[str] | None = None, sender: str
         if m and PROOF_DETAIL.search(m.group(0)):
             f("agency_proof", "agency proof must stay vague (\"we already work behind a few agencies\"): no numbers, countries, durations or names")
             break
-    for m in NAME_LIST.finditer(body.replace("\n", " ")):
+    flat = body.replace("\n", " ")
+    for m in NAME_LIST.finditer(flat):
         names = [x.strip() for x in re.split(r",\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+", m.group(0)) if x.strip()]
         names = [x for x in names if x.split(" ")[0] not in LIST_SKIP and x not in OUR_NAMES]
+        if PLACE_LEAD.search(flat[max(0, m.start() - 24):m.start()]):     # P4c (27f): "offices in Providence, Boston and New York"
+            continue
+        names = [x for x in names if not _not_a_name(x)]
         if len(names) >= 3:
             f("names_list", f"lists more than two names ({', '.join(names[:4])}): name two at most")
             break
-    for tl in tagline_texts or []:
-        tw = re.findall(r"[a-z0-9']+", str(tl).lower())
-        bw = re.findall(r"[a-z0-9']+", low)
-        grams = {" ".join(tw[k:k + 5]) for k in range(len(tw) - 4)}
-        if grams and any(" ".join(bw[k:k + 5]) in grams for k in range(len(bw) - 4)):
-            f("tagline", "recites their tagline or positioning line back to them")
-            break
+    hit = tagline_copy(body, tagline_texts or [])
+    if hit:
+        f("tagline", f'copies their tagline or site description ("{hit}"): say it in your own words')
     words = _wc(body)
     if job == "intro":
         if "?" in body:
@@ -803,10 +899,13 @@ def lint_message(t: dict, *, tagline_texts: list[str] | None = None, sender: str
                 if len(caps) >= 2 and len(caps) > len(rest) / 2:
                     f("subject_case", "the subject is in Title Case; use sentence case (proper nouns capitalised)")
     # P4b: an observation may open on the plain fact (the FIREBELLY shape) or with a lead-in; no flag for a missing lead-in
-    if job in ("approach", "value", "value4", "close") and t.get("company"):
+    # P4c (27e): it fired on the TIP email, which opens on a general tip for their client niche by design (the tip job), so the tip
+    # is not held to it; and the company may be named by its short form ("Full Circle" for "Full Circle Marketing and Design").
+    if job in ("approach", "close") and t.get("company"):
         ps = split_email(body, sender)
         head = " ".join(ps[:2]).lower()
-        if ps and t["company"].lower() not in head and not re.search(r"\byour\b|\byou\b", head):
+        own = {t["company"].lower(), short_company(t["company"]).lower()} - {""}
+        if ps and not any(n in head for n in own) and not re.search(r"\byour\b|\byou\b", head):
             f("this_company", "a follow-up opens on THIS company (their name or \"your ...\" in the first lines)")
     return flags
 
