@@ -329,7 +329,7 @@ def _last_run_start(s: Session) -> datetime | None:
         return None
 
 
-def _lead_filter(s: Session, *, campaign_id, status, verdict, invite, has_email, q, enriched, domain=None, join_company=False):
+def _lead_filter(s: Session, *, campaign_id, status, verdict, invite, has_email, q, enriched, domain=None, join_company=False, chain=None):
     """(base query of the campaign, the same query with every filter applied): the one place the filters live,
     so "the rows the filters show" means the same thing for the table, the ids and the batch buttons."""
     base = s.query(MetroLead)
@@ -366,17 +366,23 @@ def _lead_filter(s: Session, *, campaign_id, status, verdict, invite, has_email,
         qq = qq.filter(MetroCompany.domain.isnot(None))
     if domain == "no":
         qq = qq.filter(MetroCompany.domain.is_(None))
+    if chain:                       # P4c (Part C.3): the Chain filter, by the Review chains chips (the state is worked out, not stored)
+        from .routes_p3 import CHIP_OF, p3_cells
+        rows = qq.all()
+        cells = p3_cells(s, rows)
+        ids = [l.id for l in rows if CHIP_OF.get(cells[l.id]["chain"]["state"]) == chain]
+        qq = qq.filter(MetroLead.id.in_(ids or [-1]))
     return base, qq
 
 
 @p1.get("/leads")
 def leads_list(campaign_id: int | None = None, status: str | None = None, verdict: str | None = None,
                invite: str | None = None, has_email: bool | None = None, q: str | None = None,
-               enriched: str | None = None, keep_first: bool = False, domain: str | None = None,
+               enriched: str | None = None, keep_first: bool = False, domain: str | None = None, chain: str | None = None,
                sort: str = "persona", limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0)):
     with Session(get_engine()) as s:
         base, qq = _lead_filter(s, campaign_id=campaign_id, status=status, verdict=verdict, invite=invite,
-                                has_email=has_email, q=q, enriched=enriched, domain=domain, join_company=(sort == "just_enriched"))
+                                has_email=has_email, q=q, enriched=enriched, domain=domain, join_company=(sort == "just_enriched"), chain=chain)
         counts = dict(base.with_entities(MetroLead.status, func.count()).group_by(MetroLead.status).all())
         total = qq.count()
         order = {"persona": MetroLead.persona_score.desc(), "name": MetroLead.full_name.asc(),
@@ -435,11 +441,11 @@ def campaigns_enrich_next(cid: int, ns: str = "20,50", take: int | None = Query(
 @p1.get("/leads/ids")
 def leads_ids(campaign_id: int | None = None, status: str | None = None, verdict: str | None = None,
               invite: str | None = None, has_email: bool | None = None, q: str | None = None,
-              enriched: str | None = None, domain: str | None = None, limit: int = Query(5000, ge=1, le=20000)):
+              enriched: str | None = None, domain: str | None = None, chain: str | None = None, limit: int = Query(5000, ge=1, le=20000)):
     """Every lead id the filters show (not just the loaded page): what a card button runs on when nothing is ticked."""
     with Session(get_engine()) as s:
         _, qq = _lead_filter(s, campaign_id=campaign_id, status=status, verdict=verdict, invite=invite,
-                             has_email=has_email, q=q, enriched=enriched, domain=domain)
+                             has_email=has_email, q=q, enriched=enriched, domain=domain, chain=chain)
         total = qq.count()
         ids = [r[0] for r in qq.with_entities(MetroLead.id).order_by(MetroLead.id).limit(limit).all()]
         return {"total": total, "ids": ids, "truncated": total > len(ids)}
@@ -448,14 +454,14 @@ def leads_ids(campaign_id: int | None = None, status: str | None = None, verdict
 @p1.get("/leads/scope")
 def leads_scope(campaign_id: int | None = None, status: str | None = None, verdict: str | None = None,
                 invite: str | None = None, has_email: bool | None = None, q: str | None = None,
-                enriched: str | None = None, domain: str | None = None):
+                enriched: str | None = None, domain: str | None = None, chain: str | None = None):
     """P3b #5: what a button will really process among the rows the filters show: the usable leads, the SHORTLISTED ones (what
     "Write hooks" and "Write chains" take when nothing is ticked) and how many companies those are."""
     from .db import get_setting
     from . import scoring as _sc
     with Session(get_engine()) as s:
         _, qq = _lead_filter(s, campaign_id=campaign_id, status=status, verdict=verdict, invite=invite,
-                             has_email=has_email, q=q, enriched=enriched, domain=domain)
+                             has_email=has_email, q=q, enriched=enriched, domain=domain, chain=chain)
         threshold = float(get_setting(s, "shortlist_min_fit", 50))
         rows = qq.with_entities(MetroLead.id, MetroLead.company_id, MetroLead.status, MetroLead.persona_verdict, MetroLead.fit_score).all()
         usable = [r for r in rows if r[2] == "new"]
