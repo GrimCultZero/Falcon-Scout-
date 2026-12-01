@@ -40,6 +40,7 @@ from typing import Callable
 
 from sqlalchemy.orm import Session
 
+from .mail import render as _mail_render   # P5: pure (no database, no network)
 from . import accounts, aiclient, cases, chaincheck, writing
 from . import evidence as evm
 from . import hooks as hk
@@ -193,7 +194,8 @@ def usable_facts(hooks_: list[MetroHook]) -> list[MetroHook]:
     """Hooks a message may recite, best first: no vanity numbers about the person, no bare role; company facts before person facts."""
     out = [h for h in hooks_ if (hk.resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]) or "") not in NO_FACT_KINDS
            and not writing.VANITY.search(h.fact or "") and not POSITIONING.search(h.fact or "")
-           and not writing.SITE_LAYOUT.search(h.fact or "")]     # P4d (Oleh's note a): how their site is organised is never a fact to recite
+           and not writing.SITE_LAYOUT.search(h.fact or "")      # P4d (Oleh's note a): how their site is organised is never a fact to recite
+           and not hk.stored_not_usable(h)]                      # P5 Part 0: directory profiles, addresses, offices, awards, followers
 
     def rank(h):
         k = hk.resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]) or ""
@@ -449,29 +451,42 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     if case is None:
         case = cases.best_match(s, angle["niches"], set(angle["services"]))
     case_for: dict[int, dict] = {}
+    approach_far = None
     if case:
         for st in p.get("case_steps") or [p["case_step"]]:
             if st is not None:
                 case_for[st] = case
         approach = next((x["step"] for x in p["steps"] if x["job"] == "approach"), None)
         if p.get("shape") == "linkedin_first" and approach in case_for and not lead.case_choice_id:
+            # P5 Part 0: the email wave's own case is a SECOND case too, so it must be close to their main client niche (Brian, a
+            # law-firm agency, got "Online service for masters search" here); with none close, the approach keeps L2's case (P4b's
+            # rule when there is no second case: the email wave comes only if LinkedIn got no reply)
+            near = angle["niche"]
             alt = [r for r in cases.match_cases(s, angle["niches"], set(angle["services"]))
                    if r["niche_match"] and r["service_match"] and r["id"] != case["id"]]
-            if alt:
-                case_for[approach] = alt[0]
+            close = [r for r in alt if cases.close_case(r, near, set(angle["services"]))[0]]
+            if close:
+                case_for[approach] = close[0]
+            elif alt:
+                approach_far = {"title": alt[0]["title"], "why": cases.close_case(alt[0], near, set(angle["services"]))[1]}
     # P4d (METRO_PLAN 32, note c): the AGENCY line has no tip email. Email 3 carries a SECOND, different matching case for the same
     # client niche (never a case already in this wave or in the LinkedIn wave before it); with none, the next unused fact (a short
     # soft follow-up on it); with no fact left either, a callback to the angle.
-    value_kind = None
+    value_kind, case2_far = None, None
     vstep = next((x["step"] for x in p["steps"] if x["job"] in ("value", "value4")), None)
     if seg == "agency" and vstep is not None:
         taken = {c["id"] for c in case_for.values() if c}
         # "for the SAME client niche": the niche of the case the approach carries (or the angle's niche); the copy's first plan
         # gave a law-firm agency a cosmetics store through its second niche
+        # P5 Part 0: and CLOSE to that niche (cases.close_case: its main tag, the same kind of client, a service we pitch); a far
+        # second case (an Irish pub for a food-brand agency) is worse than the short follow-up on the next unused fact
         appr_case = case_for.get(next((x["step"] for x in p["steps"] if x["job"] == "approach"), -1))
-        same = (appr_case or {}).get("niche_match") or angle["niche"]
-        alt = [r for r in cases.match_cases(s, angle["niches"], set(angle["services"]))
-               if r["niche_match"] and r["niche_match"] == same and r["service_match"] and r["id"] not in taken] if same else []
+        same = angle["niche"] or (appr_case or {}).get("niche_match")
+        ranked = [r for r in cases.match_cases(s, angle["niches"], set(angle["services"]))
+                  if r["niche_match"] and r["service_match"] and r["id"] not in taken] if same else []
+        alt = [r for r in ranked if cases.close_case(r, same, set(angle["services"]))[0]]
+        if ranked and not alt:
+            case2_far = {"title": ranked[0]["title"], "why": cases.close_case(ranked[0], same, set(angle["services"]))[1]}
         if alt:
             case_for[vstep] = alt[0]
             value_kind = "case2"
@@ -491,7 +506,7 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     leadin_for = _leadins(fact_for, seed)
     return {"segment": seg, "company_obj": company, "company": company_name, "first": first, "hooks": hooks_, "facts": facts,
             "fact_for": fact_for, "leadin_for": leadin_for, "leadins": list(leadin_for.values()), "plan": p, "angle": angle,
-            "case": case, "case_for": case_for, "seed": seed, "taglines": taglines, "kept_jobs": set(kept_jobs), "value_kind": value_kind,
+            "case": case, "case_for": case_for, "seed": seed, "taglines": taglines, "kept_jobs": set(kept_jobs), "value_kind": value_kind, "case2_far": case2_far, "approach_far": approach_far,
             "sender": str(get_setting(s, "sender_name", "Artem") or "Artem")}
 
 
@@ -854,6 +869,10 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
         st["leadin"] = x.get("leadin")
         if st["job"] in ("value", "value4") and ctx.get("value_kind"):
             st["variant"] = ctx["value_kind"]          # P4d: the agency Email 3 (second case / follow-up / callback)
+            if ctx.get("case2_far"):
+                st["case2_far"] = ctx["case2_far"]     # P5 Part 0: the second case left out as too far, and why (the panel says it)
+        if st["job"] == "approach" and ctx.get("approach_far"):
+            st["case2_far"] = ctx["approach_far"]
         fact = ctx["fact_for"].get(st["job"] if st["job"] not in ("value4",) else "value")
         hook_ids = [fact.id] if fact is not None else []
         attach = ctx["case_for"].get(st["step"])
@@ -1120,7 +1139,9 @@ def touch_dict(s: Session, t: MetroTouch, ledger: dict[int, dict], jobs: dict[in
             "edited": t.edited_at is not None, "case": case, "job": job.get("job"), "reply": bool(job.get("reply")),
             "after_step": job.get("after_step"), "working_days_after": job.get("working_days_after"), "on_accept": bool(job.get("on_accept")),
             "wave": job.get("wave"), "wd": job.get("wd"), "only_if_no_reply": bool(job.get("only_if_no_reply")), "kept": bool(job.get("kept")),
-            "variant": job.get("variant")}
+            "variant": job.get("variant"), "case2_far": job.get("case2_far"),
+            # P5 item 7: the email as it will look (the case a link on natural words inside the message; LinkedIn keeps its line)
+            "preview": (_mail_render.preview_segments(t.body or "", case, job=job.get("job")) if t.channel == "email" and case else None)}
 
 
 def chain_view(s: Session, lead: MetroLead) -> dict:

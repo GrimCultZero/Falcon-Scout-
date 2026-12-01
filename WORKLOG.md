@@ -11558,3 +11558,30 @@ C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-153543\upwork_jobs_cop
 Write chains click fails the same way until the subscription is fixed. What was done instead: the 4 leads' plans and prompts were
 built on the copy without the model; reading them found and fixed three writer problems (a site-layout fact recited, a second case
 from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Tests: node tests/run_all.mjs --python, all green.
+
+## 2026-12-01 - Metro P5 Part 0 + Part A: hooks about clients/work only, close second cases, the Email Wizard (branch metro/phase-5)
+- Part 0 (commit 70440fd): directory profiles, addresses, office-only locations, awards and follower counts are dropped at the hook
+  stage (with the reason, shown in the lead panel); a second case must be close to the agency's main client niche (main tag + same
+  kind of client + a service we pitch). FIREBELLY's Irish pub and Brian's masters-search case are left out; Brad's kept.
+- Part A: api/metro/mail/ (render, triage, journal, transport, mailboxes, sender, schedule, sweep), routes_p5.py, the Email Wizard tab,
+  Settings > Mailboxes, the Leads Send step's "Create email campaign (N approved)", a minimal CRM list. See DESIGN.md 25 "How P5".
+- Tests: tests/metro/test_metro_p5_email.py against a LOCAL fake SMTP/IMAP server (tests/metro/fake_mailserver.py): threading,
+  test mode, cap, gap, damaged journal, idempotency, stop at first error, unconfirmed, the sweep, schedules, no password in a response.
+- Browser check on a COPY (tools/scratch_check.py --copy-live --offline --fake-mail; new flag: every mailbox goes to the local fake
+  server): copy C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-190433\upwork_jobs_copy.db. 3 chains approved ON THE COPY
+  (Send anyway), "Create email campaign (3 approved)" opened the workspace with the pre-flight; Preview showed the case as an
+  underlined link; a test send of Brad's 4 emails went to the fake server (journal 4 attempts, ok) and ended with a notice; Settings
+  Test connection said SMTP ok / IMAP ok. Nothing reached a real mailbox; the live DB was not touched.
+
+## 2026-12-01 - Metro P5 Part B: the LinkedIn Wizard (branch metro/phase-5)
+- DevScout's LinkedIn engine copied into metro-linkedin/ with a bridge to the backend (li-bridge.js); extension "Metro LinkedIn" 0.3.0
+  (+ debugger permission). Backend liwizard.py / routes_p5b.py: campaigns of connected leads, launches (one step, one confirm, first
+  = one lead), caps per account, hours, per-account week mode, reply check, results. UI: LinkedIn Wizard tab, Senders week + caps,
+  Leads "Create LinkedIn campaign (N connected)".
+- Tests: tests/metro/test_metro_p5_linkedin.py (backend), li-limits.test.js (DevScout's verify-limits.mjs + verify-tally.mjs ported
+  and run on Metro's copies: 118 + 24 checks; Metro's hours), p5-li-ui.test.js.
+- Browser check on the same COPY (scratch_check --db ... --offline --fake-mail): 2 connected chains approved ON THE COPY, "Create
+  LinkedIn campaign (2 connected)", a dry run of L1 queued from the page; the extension's side was stood in by curl (/li/next,
+  /li/report) since no LinkedIn is reachable from a scratch run; the rows showed WOULD_SEND / HOLD_THREAD. Found there: every
+  connected lead's profile URL is a Sales Navigator link -> public_profile_url from Linked Helper's public_id (tested, not re-run in
+  the browser). NOT exercised: the engine on real LinkedIn pages (needs Oleh's logged-in Chrome).

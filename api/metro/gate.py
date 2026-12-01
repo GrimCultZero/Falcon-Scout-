@@ -80,6 +80,21 @@ class GateError(Exception):
         self.status, self.extra = status, extra
 
 
+MAX_MESSENGERS = 3            # P5 Part B (decision 26): up to 3 messenger accounts, each with its own caps
+
+
+def account_week_mode(s: Session, sender: MetroSender | None) -> str:
+    """P5 Part B: an account is in a Linked Helper week or a Metro week. Its own setting (config_json "week_mode") wins over the
+    global switch; never both on one account in one week. In a Linked Helper week Metro issues no LinkedIn job and sends no
+    LinkedIn message from that account."""
+    import json as _json
+    try:
+        own = (_json.loads(sender.config_json) if sender is not None and sender.config_json else {}).get("week_mode")
+    except ValueError:
+        own = None
+    return own if own in ("metro", "linked_helper") else week_mode(s)
+
+
 def week_mode(s: Session) -> str:
     m = get_setting(s, "week_mode", "metro")
     return m if m in WEEK_MODES else "linked_helper"      # an unreadable value fails closed
@@ -173,10 +188,10 @@ def update_account(s: Session, sender_id: int, *, role: str | None = None, daily
         if role not in ("messenger", "scraper"):
             raise GateError("role must be messenger or scraper", 400)
         if role == "messenger":
-            other = s.query(MetroSender).filter(MetroSender.kind == "linkedin", MetroSender.role == "messenger",
-                                                MetroSender.id != r.id).first()
-            if other is not None:
-                raise GateError(f"{other.label} is already the messenger (only one account sends)", 409)
+            others = s.query(MetroSender).filter(MetroSender.kind == "linkedin", MetroSender.role == "messenger",
+                                                 MetroSender.id != r.id).all()
+            if len(others) >= MAX_MESSENGERS:
+                raise GateError(f"already {MAX_MESSENGERS} messengers ({', '.join(o.label for o in others)}); make one a scraper first", 409)
         r.role = role
     if set_cap:
         if daily_cap is not None and not (1 <= int(daily_cap) <= HARD_MAX_VISITS):
@@ -221,7 +236,7 @@ def next_job(s: Session, sender_id: int, kinds: list[str] | None = None, *, now:
     sender = s.get(MetroSender, sender_id)
     if sender is None or sender.kind != "linkedin" or not sender.active:
         return {"job": None, "reason": "unknown or inactive account"}
-    mode = week_mode(s)
+    mode = account_week_mode(s, sender)
     day = today(now)
     _roll_day(sender, day)
     _expire_leases(s, now)

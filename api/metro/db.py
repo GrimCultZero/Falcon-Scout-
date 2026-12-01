@@ -215,6 +215,92 @@ class MetroSender(MetroBase):
     sent_today = Column(Integer, nullable=False, default=0)
     visits_today = Column(Integer, nullable=False, default=0)
     active = Column(Boolean, nullable=False, default=True)
+    # P5: a mailbox's settings (host, ports, security, user, test addresses, daily cap, signature, warm-up start, sweep position) or
+    # a LinkedIn account's caps and tallies. Never a password: that lives in .env only (mail/mailboxes.py).
+    config_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class MetroMailCampaign(MetroBase):
+    """P5: an EMAIL campaign (the Email Wizard's card): the approved chains of a Metro campaign picked on the Leads page, sent from
+    one mailbox. Its rows are the email touches of these leads; nothing is copied, so an edit in Review chains is what goes out."""
+    __tablename__ = "metro_mail_campaigns"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    campaign_id = Column(Integer, ForeignKey("metro_campaigns.id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    sender_id = Column(Integer, ForeignKey("metro_senders.id"), nullable=True)
+    lead_ids_json = Column(Text, nullable=False, default="[]")
+    max_per_run = Column(Integer, nullable=False, default=10)
+    status = Column(String, nullable=False, default="active")    # active | archived
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class MetroMailSchedule(MetroBase):
+    """P5: "Schedule at <Kyiv time>" (DevScout's gmail-scheduler): the send done by the backend at that time, from a SNAPSHOT of what
+    was due; skipped when the chain changed; never runs while the app is not running (missed past the catch-up window)."""
+    __tablename__ = "metro_mail_schedules"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    mail_campaign_id = Column(Integer, ForeignKey("metro_mail_campaigns.id"), nullable=False, index=True)
+    run_at = Column(DateTime, nullable=False)                    # UTC
+    status = Column(String, nullable=False, default="pending", index=True)  # pending | running | partial | done | skipped | missed | cancelled | failed
+    max_per_run = Column(Integer, nullable=False, default=10)
+    keep_going = Column(Boolean, nullable=False, default=True)
+    snapshot_json = Column(Text, nullable=False, default="{}")  # {touch_id: fingerprint} of what was planned
+    reason = Column(Text, nullable=True)
+    sent = Column(Integer, nullable=False, default=0)
+    next_check_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow)
+    finished_at = Column(DateTime, nullable=True)
+
+
+class MetroLiCampaign(MetroBase):
+    """P5 Part B: a LinkedIn Wizard campaign: the approved chains of CONNECTED leads of a Metro campaign, sent from one messenger
+    account by Metro's extension (DevScout's engine). Kept after launch (the menu on the left keeps every campaign)."""
+    __tablename__ = "metro_li_campaigns"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    campaign_id = Column(Integer, ForeignKey("metro_campaigns.id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    sender_id = Column(Integer, ForeignKey("metro_senders.id"), nullable=True)
+    lead_ids_json = Column(Text, nullable=False, default="[]")
+    status = Column(String, nullable=False, default="active")    # active | archived
+    created_at = Column(DateTime, default=utcnow)
+
+
+class MetroLiBatch(MetroBase):
+    """P5 Part B: one LAUNCH (one step, one confirmation) or one reply check, handed to the extension of the campaign's account.
+    items_json: [{"id", "touch_id", "lead_id", "url", "name", "company", "text", "status", "detail"}]; the extension reports back."""
+    __tablename__ = "metro_li_batches"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    li_campaign_id = Column(Integer, ForeignKey("metro_li_campaigns.id"), nullable=False, index=True)
+    sender_id = Column(Integer, ForeignKey("metro_senders.id"), nullable=False, index=True)
+    mode = Column(String, nullable=False)                        # send | dry | replies
+    step = Column(Integer, nullable=True)                        # L1..L3 (send / dry)
+    status = Column(String, nullable=False, default="queued", index=True)   # queued | taken | done | stopped | cancelled
+    items_json = Column(Text, nullable=False, default="[]")
+    report_json = Column(Text, nullable=True)                    # the extension's last run snapshot (no message text)
+    created_at = Column(DateTime, default=utcnow)
+    taken_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+
+class MetroCrmCard(MetroBase):
+    """P5 (the minimum of METRO_PLAN's "CRM and reminders" the reply handling needs): one card per company that replied. A real reply
+    on either channel creates it or moves it to Replied and suggests a temperature; an auto-reply never does; an opt-out never gets
+    one (hard suppression instead). The CRM tab lists them. Prospect cards (top 15%), reminders and the 12-month archive come later."""
+    __tablename__ = "metro_crm_cards"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    lead_id = Column(Integer, ForeignKey("metro_leads.id"), nullable=False, unique=True)
+    company_id = Column(Integer, nullable=True, index=True)
+    stage = Column(String, nullable=False, default="replied")    # prospect | replied
+    temperature = Column(String, nullable=True)                  # cold | warm | hot (accepted with a click)
+    temperature_suggested = Column(String, nullable=True)
+    channel = Column(String, nullable=True)                      # the channel of the last reply
+    last_reply_at = Column(DateTime, nullable=True)
+    last_snippet = Column(Text, nullable=True)
+    triage_tag = Column(String, nullable=True)                   # DevScout's triage: interested | question | not_interested | wrong_person | unclear
+    archived = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -383,6 +469,11 @@ DEFAULT_SETTINGS = {
     "email_test_mode": True,
     "linkedin_test_mode": True,
     "email_daily_cap": 20,
+    # P5 (Email Wizard): per-run limit (DevScout default 10, at most 50), gaps 60-180 s, the inbox sweep every 15 minutes
+    "email_max_per_run": 10,
+    "email_gap_seconds": [60, 180],
+    "email_sweep_minutes": 15,
+    "email_schedule_catchup_hours": 2,
     # Phase 2
     "linked_helper_process_names": ["linked-helper.exe"],   # a Metro week is refused while one of these runs
     "cache_days": {"website": 30, "pagespeed": 14, "ads": 14, "gbp": 30, "ahrefs": 30, "linkedin_company": 30},

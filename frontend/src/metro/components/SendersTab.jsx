@@ -6,11 +6,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Pill, card, input } from './ui.jsx'
+import { AccountWeekAndCaps } from './LinkedInWizard.jsx'
 
 export default function SendersTab() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const load = useCallback(() => api('/accounts').then((j) => { setData(j); setError('') }).catch((e) => setError(e.message)), [])
+  const [li, setLi] = useState({})
+  const load = useCallback(() => { api('/li/accounts').then((j) => setLi(Object.fromEntries(j.accounts.map((a) => [a.id, a])))).catch(() => {}); return api('/accounts').then((j) => { setData(j); setError('') }).catch((e) => setError(e.message)) }, [])
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t) }, [load])
 
   const patch = async (id, body) => {
@@ -21,9 +23,9 @@ export default function SendersTab() {
       <div style={card} data-testid="accounts">
         <h3 style={{ margin: '0 0 4px', fontSize: 15, color: METRO.teal }}>LinkedIn accounts</h3>
         <p style={{ margin: '0 0 10px', fontSize: 12, color: 'rgba(0,12,14,0.6)' }}>
-          One Chrome profile per account, each with the Metro LinkedIn Scraper extension (folder <code>metro-linkedin</code>, load it at chrome://extensions).
+          One Chrome profile per account, each with the Metro LinkedIn extension (folder <code>metro-linkedin</code>, load it at chrome://extensions).
           Open linkedin.com/feed once in a profile and it appears here. Today: {data ? `${data.visits} visits of ${data.cap}` : '...'}.
-          Only one account is the messenger; the others only scrape. Visits are counted before they happen and can never pass the cap.
+          Up to 3 accounts are messengers (each with its own message caps); the others only scrape. Visits are counted before they happen and can never pass the cap.
         </p>
         <Err error={error} />
         {data && data.accounts.length === 0 && <div style={{ fontSize: 13 }}>No account has registered yet.</div>}
@@ -37,6 +39,7 @@ export default function SendersTab() {
                 aria-label="Daily cap" onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== a.daily_cap) patch(a.id, { daily_cap: v }) }} /></div></div>
             <div><Pill color={a.active ? '#1a9d5c' : 'rgba(0,12,14,0.5)'}>{a.active ? 'active' : 'off'}</Pill></div>
             <Btn kind="ghost" small onClick={() => patch(a.id, { active: !a.active })}>{a.active ? 'Switch off' : 'Switch on'}</Btn>
+            {li[a.id] && <div style={{ gridColumn: '1 / -1' }}><AccountWeekAndCaps a={li[a.id]} onChanged={load} /></div>}
           </div>
         ))}
       </div>

@@ -14,7 +14,7 @@ import { api } from '../api.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill, input } from './ui.jsx'
 import { Empty } from './Marks.jsx'
-import { chainNotesText, chainPill, channelsText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
+import { case2FarText, chainNotesText, chainPill, channelsText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
 import { canMarkVerified, emailChip, neighbours, panelKey } from '../lib/p4a.js'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
@@ -161,7 +161,8 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
                   <span className="mt-hook-kind">{(h.kind || 'fact').replace(/_/g, ' ')}</span>
                   <span className="mt-hook-scope">{h.scope === 'company' ? 'company' : 'person'}</span>
                   {h.used && <span className="mt-hook-scope">in the chain</span>}
-                  <div style={{ fontSize: 13, marginTop: 3 }}>{h.fact}</div>
+                  {h.not_usable && <span className="mt-hook-scope" data-testid="hook-not-usable" title={h.not_usable}>not used: {h.not_usable.replace(/^not about their clients or work: /, '')}</span>}
+                  <div style={{ fontSize: 13, marginTop: 3, ...(h.not_usable ? { opacity: 0.55, textDecoration: 'line-through' } : {}) }}>{h.fact}</div>
                 </summary>
                 <div style={{ ...muted, padding: '4px 0 2px 4px' }}>
                   {(h.evidence && h.evidence.length ? h.evidence : [{ path: h.source_field, value: '', at: h.seen_at }]).map((e, i) => (
@@ -170,6 +171,14 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
                 </div>
               </details>
             ))}
+            {(d.hooks_dropped || []).length > 0 && (
+              <details style={{ marginTop: 8 }} data-testid="panel-hooks-dropped">
+                <summary style={{ cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>Thrown away by the checks ({d.hooks_dropped.length}): never written from</summary>
+                {d.hooks_dropped.map((x, i) => (
+                  <div key={i} style={{ ...muted, padding: '3px 0 3px 4px' }}><span style={{ textDecoration: 'line-through' }}>{x.fact}</span> <i>({x.why})</i></div>
+                ))}
+              </details>
+            )}
             <details style={{ marginTop: 8 }} onToggle={(e) => { if (e.currentTarget.open) loadEvidence() }} data-testid="panel-evidence">
               <summary style={{ cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>All stored evidence{evidence ? ` (${evidence.evidence.length})` : ''}</summary>
               {!evidence ? <div style={muted}>Loading ...</div> : (
@@ -288,6 +297,7 @@ function Touch({ t, onSaved, locked }) {
       <textarea style={{ ...input, marginTop: 6, minHeight: t.channel === 'linkedin' ? 84 : 150, resize: 'vertical', lineHeight: 1.45 }} value={body} disabled={locked}
         aria-label={`Text of step ${t.step}`} onChange={(e) => setBody(e.target.value)} />
       {t.case && <div style={{ ...muted, marginTop: 3 }}>Case link added under the text by code: <a href={t.case.url} target="_blank" rel="noreferrer">{t.case.title}</a></div>}
+      {t.case2_far && <div style={{ ...muted, marginTop: 3 }} data-testid="case2-far">{case2FarText(t)}</div>}
       {t.hooks.length > 0 && <div style={{ ...muted, marginTop: 3 }}>Uses: {t.hooks.join(' | ')}</div>}
       {t.checks.length > 0 && <ul className="mt-flags">{t.checks.map((f, i) => <li key={i}>{f.text}</li>)}</ul>}
       {t.send_anyway_at && <div style={{ ...muted, color: METRO.errorText }}>Send anyway on {t.send_anyway_at.slice(0, 16).replace('T', ' ')}</div>}

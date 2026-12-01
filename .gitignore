@@ -96,3 +96,7 @@ lh_webhook_samples.local.json
 # Folders the Claude apps create in the project folder (generated outputs, cowork files).
 Claude outputs/
 Claude Cowork Folder/
+
+# ── Metro P5: the email send journal (outside the DB, fail-closed) and mail run state — client addresses inside ──
+*.sendlog.jsonl
+*.sendlog.jsonl.*

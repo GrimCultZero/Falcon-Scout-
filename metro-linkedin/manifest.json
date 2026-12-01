@@ -1,10 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "Metro LinkedIn Scraper",
-  "version": "0.2.0",
-  "description": "Metro's browser helper (IT Force). Takes jobs from the local Metro backend (127.0.0.1:8000): LinkedIn profile and company pages, Google Ads Transparency, Google Business Profile, Ahrefs, and the home page of a company site the backend could not read. The backend decides what, when and how many; nothing runs in a Linked Helper week.",
-  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
-  "permissions": ["tabs", "storage", "scripting", "alarms"],
+  "name": "Metro LinkedIn",
+  "version": "0.3.0",
+  "description": "Metro's browser helper (IT Force). Takes work from the local Metro backend (127.0.0.1:8000): LinkedIn profile and company pages, Google Ads Transparency, Google Business Profile, Ahrefs, company home pages, and (P5) the LinkedIn Wizard's messages to connected leads, through DevScout's tested sender. The backend decides what and when; nothing runs on an account in its Linked Helper week.",
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "permissions": [
+    "tabs",
+    "storage",
+    "scripting",
+    "alarms",
+    "debugger"
+  ],
   "host_permissions": [
     "*://www.linkedin.com/*",
     "https://adstransparency.google.com/*",
@@ -13,14 +23,27 @@
     "http://127.0.0.1:8000/*",
     "http://localhost:8000/*"
   ],
-  "optional_host_permissions": ["https://*/*", "http://*/*"],
-  "background": { "service_worker": "background.js" },
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://www.linkedin.com/feed/*"],
-      "js": ["parsers.js", "register.js"],
+      "matches": [
+        "https://www.linkedin.com/feed/*"
+      ],
+      "js": [
+        "parsers.js",
+        "register.js"
+      ],
       "run_at": "document_idle"
     }
   ],
-  "action": { "default_popup": "popup.html", "default_title": "Metro LinkedIn Scraper" }
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Metro LinkedIn"
+  }
 }

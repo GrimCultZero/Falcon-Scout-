@@ -76,12 +76,12 @@ assert(L.HARD_MAX_VISITS === 80 && L.DEFAULT_VISITS === 60, 'caps: default 60, h
 
 // ── manifest and code ──
 const man = JSON.parse(read('manifest.json'))
-assert(man.manifest_version === 3 && /^0\./.test(man.version) && man.name === 'Metro LinkedIn Scraper', 'manifest v3, its own name and version')
+assert(man.manifest_version === 3 && /^0\./.test(man.version) && man.name === 'Metro LinkedIn', 'manifest v3, its own name (P5: renamed Metro LinkedIn) and version')
 const cs = man.content_scripts || []
 assert(cs.length === 1 && JSON.stringify(cs[0].matches) === JSON.stringify(['https://www.linkedin.com/feed/*']) && cs[0].js.includes('register.js') && !cs[0].js.includes('scrape.js'),
   'the only standing content script is the read-only identity reader on linkedin.com/feed (a page the person opened)')
 assert(!man.host_permissions.some((h) => /upwork\.com|:5173|:5174|:5180|<all_urls>|https:\/\/\*\/\*/.test(h)), 'no Upwork, no dev-server ports, no <all_urls>')
-assert(man.host_permissions.includes('http://127.0.0.1:8000/*') && man.permissions.every((p) => ['tabs', 'storage', 'scripting', 'alarms'].includes(p)), 'talks to the local backend only; four plain permissions')
+assert(man.host_permissions.includes('http://127.0.0.1:8000/*') && man.permissions.every((p) => ['tabs', 'storage', 'scripting', 'alarms', 'debugger'].includes(p)), 'talks to the local backend only; plain permissions plus debugger (P5: the DevScout sender types the message through it)')
 const bg = read('background.js')
 assert(/api\('\/week'\)/.test(bg) && /week_mode !== 'metro'/.test(bg), 'the background asks the backend for the week before every job and stops in a Linked Helper week')
 assert(/jobs\/next\?sender_id=/.test(bg) && /L\(\)\.refuse\(job/.test(bg) && /L\(\)\.urlFor\(job\.kind, job\.target\)/.test(bg), 'every job comes from /jobs/next, passes refuse(), and its URL is built locally')
