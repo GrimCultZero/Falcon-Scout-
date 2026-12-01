@@ -30,6 +30,10 @@ export const JOB_LABEL = {
 export const VALUE_VARIANT_LABEL = {
   case2: 'Second case (new thread)', fact: 'Short follow-up on another fact (new thread)', callback: 'Short follow-up (new thread)',
 }
+// P5 Part 0: the second case was left out because it is far from their clients; the card says which and why
+export function case2FarText(t) {
+  return t?.case2_far ? `Second case left out: "${t.case2_far.title}" is far from their clients (${t.case2_far.why})` : ''
+}
 export function jobLabel(t) {
   if ((t?.job === 'value' || t?.job === 'value4') && VALUE_VARIANT_LABEL[t.variant]) return VALUE_VARIANT_LABEL[t.variant]
   return JOB_LABEL[t?.job]

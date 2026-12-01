@@ -53,13 +53,13 @@ KINDS = {
     "clients_niche":     ("Who their clients are: a niche or business model (local services, e-commerce, B2B, medical ...), industries served, client logos", ("agency", "niche")),
     "case_study":        ("A case study or a result they publish", ("agency", "niche")),
     "partner_badge":     ("Partner badges and platforms (Google Partner, HubSpot Platinum, Shopify, Meta ...)", ("agency", "niche")),
-    "geography":         ("Where they are and whom they serve (one city, nationwide, Canada / Quebec); the time-zone fit", ("agency", "niche")),
+    "geography":         ("Whom they serve and where (one city, nationwide, Canada / Quebec); never their office, studio or street address alone", ("agency", "niche")),
     "runs_ads":          ("They run Google ads themselves (Ads Transparency count)", ("agency", "niche")),
     "hiring":            ("They are hiring a PPC / SEO / paid-media person (careers page or LinkedIn hiring badge)", ("agency", "niche")),
     "team_size":         ("Team size, or the founder doing the delivery", ("agency", "niche")),
     "agency_age":        ("How long they have been in business (founded year)", ("agency", "niche")),
     "founder_background": ("The person's own background, from their LinkedIn summary, skills or headline", ("agency", "niche")),
-    "public_voice":      ("A podcast, awards, publications or a following they have built", ("agency", "niche")),
+    "public_voice":      ("A podcast or publications on their field (never awards, follower counts or directory profiles)", ("agency", "niche")),
     "reviews":           ("Their Google Business Profile rating and reviews", ("agency", "niche")),
     "role":              ("The person's role at the company", ("agency", "niche")),
     # the audit of THEIR OWN site: direct clients only (we sell agencies delivery capacity, not fixes to their site)
@@ -83,6 +83,48 @@ AGENCY_AUDIT_TEXT = re.compile(r"\b(page source|pixel|call tracking|tracking (?:
                                r"booking (?:tool|form|widget|call-to-action)|location pages?|service pages?|newest (?:blog )?post|blog post|"
                                r"stale|outdated|dated posts?|page ?speed|mobile score|loads? slow(?:ly)?|slow (?:site|website|pages?)|site speed|"
                                r"conversion tracking)\b", re.I)
+
+
+# P5 Part 0 (Oleh, 1 Dec): a hook that is not about their CLIENTS or their WORK is not a usable fact, like the site-layout ones:
+# a directory / review-site profile, a street address or an office location, an award, a follower count. Dropped at the hook stage
+# (kept in the lead's notes with the reason) and never recited from a hook already stored.
+DIRECTORY_SITES = re.compile(r"\b(?:upwork|upcity|clutch|dribbble|behance|g2|goodfirms|designrush|sortlist|the manifest|expertise\.com|"
+                             r"yelp|trustpilot|thumbtack|fiverr|agency ?spotter|agency ?vista|bark\.com|crowdreviews|top ?interactive agencies)\b", re.I)
+_STREET_TYPES = r"(?:Ave(?:nue)?|St(?:reet)?|Blvd|Boulevard|Rd|Road|Dr(?:ive)?|Ln|Lane|Pkwy|Parkway|Hwy|Highway|Sq(?:uare)?|Plaza)"
+STREET_ADDRESS = re.compile(r"\b(?i:on|at)\s+(?:[NSEW]\.?\s+|(?i:north|south|east|west)\s+)?[A-Z][\w'.-]*(?:\s+[A-Z][\w'.-]*){0,3}\s+"
+                            + _STREET_TYPES + r"\b(?!\s+[A-Z][a-z])|"
+                            r"\b\d{1,6}\s+(?:[NSEW]\.?\s+)?[A-Z][\w'.-]*(?:\s+[A-Z][\w'.-]*){0,3}\s+" + _STREET_TYPES + r"\b|"
+                            r"\b(?i:suite|ste\.?)\s+\d+\b|\b(?i:po box|zip code|postal code|street address)\b")
+OFFICE = re.compile(r"\b(?:based|headquartered|located|situated)\s+(?:in|out of|near)\b|\bhq\b|\bheadquarters?\b|\boffices?\s+(?:in|on|at)\b|"
+                    r"\b(?:primary|main|head|home)\s+office\b|\bstudio\s+(?:in|on|at)\b|\b(?:design|work|operate)s?\s+from\s+an?\b", re.I)
+CLIENT_WORDS = re.compile(r"\bclients?\b|\bcustomers?\b|\bserv(?:e|es|ed|ing)\b|\bwork(?:s|ed|ing)?\s+(?:with|for)\b|\bbrands\b|\bbusinesses\b|"
+                          r"\bcompanies\b|\bfirms\b|\bpractices\b|\bindustr(?:y|ies)\b|\bcase stud", re.I)
+AWARD = re.compile(r"\bawards?\b|\baward[- ]winn(?:ing|er)s?\b|\bwon (?:the |an? )?[\w ]{0,30}\bprize\b", re.I)
+FOLLOWERS = re.compile(r"\b\d[\d,.]*\s*(?:k\s+)?(?:followers?|connections?|subscribers?)\b|\b(?:followers?|subscribers?)\b|"
+                       r"\b(?:linkedin|social|twitter|instagram|youtube) following\b|\bfollowing of\b|\bbuilt an? (?:\w+ )?following\b", re.I)
+NOT_WORK_PREFIX = "not about their clients or work"
+
+
+def not_about_work(fact: str, kind: str | None = None) -> str | None:
+    """Why a hook is not about their clients or their work (P5 Part 0), or None. Pure. `kind` is the resolved hook kind: a place
+    alone ("They are based in Indianapolis") is dropped only as a geography / role fact; "a Google Partner agency based in
+    Houston" keeps its badge. A street address drops the hook whatever else it says."""
+    f = str(fact or "")
+    m = DIRECTORY_SITES.search(f)
+    if m:
+        return f"{NOT_WORK_PREFIX}: a directory or review-site profile ({m.group(0)})"
+    m = STREET_ADDRESS.search(f)
+    if m:
+        return f"{NOT_WORK_PREFIX}: a street address ({m.group(0).strip()})"
+    m = AWARD.search(f)
+    if m:
+        return f"{NOT_WORK_PREFIX}: an award or badge of honour ({m.group(0)})"
+    m = FOLLOWERS.search(f)
+    if m:
+        return f"{NOT_WORK_PREFIX}: a follower count ({m.group(0)})"
+    if (kind in (None, "", "geography", "role", "team_size")) and OFFICE.search(f) and not CLIENT_WORDS.search(f):
+        return f"{NOT_WORK_PREFIX}: an office location ({OFFICE.search(f).group(0)})"
+    return None
 
 
 def kind_from_paths(paths: list[str]) -> str | None:
@@ -173,7 +215,14 @@ def verify_hook(h: dict, evidence: dict[str, dict], forbidden: list[str] | None 
                 return False, "cites an audit field of their own site, not allowed for agency campaigns"
             if AGENCY_AUDIT_TEXT.search(fact):
                 return False, "reads as an audit of their own site, not allowed for agency campaigns"
+        why = not_about_work(fact, kind)
+        if why:
+            return False, why
         h["kind"] = kind
+    else:
+        why = not_about_work(fact, resolve_kind(h.get("kind"), [it["path"] for it in items]))
+        if why:
+            return False, why
     return True, ""
 
 
@@ -209,8 +258,8 @@ def case_tags_for(s: Session, campaign) -> list[str]:
 
 AGENCY_BRIEF = """These are AGENCIES we want as white-label partners: we would deliver Google Ads / PPC and SEO work for THEIR clients,
 under their brand. A good hook shows we looked at THEIR business: what they sell (and the gap we fill), who their clients are,
-the platforms and badges they carry, where they are, whether they run ads or hire PPC / SEO people, their size and age, the
-founder's own background. NEVER audit their own website (no "your site lacks a tag / pixel / booking tool / location pages",
+the platforms and partner badges they carry, the markets they serve, whether they run ads or hire PPC / SEO people, their size
+and age, the founder's own background. NEVER audit their own website (no "your site lacks a tag / pixel / booking tool / location pages",
 "your blog is old", "your site is slow"): we sell them delivery capacity, not fixes to their site; such hooks are thrown away."""
 NICHE_BRIEF = """These are DIRECT CLIENTS (businesses that could hire IT Force for their own Google Ads, SEO or website). Facts about their
 own site, ads, reviews and visibility are useful hooks."""
@@ -231,6 +280,8 @@ Rules, all enforced by code afterwards (a hook that breaks one is thrown away):
 - Use only numbers that appear in the cited evidence; do not compute, round or convert them.
 - One plain sentence about the company or the person, in the third person ("They ...", "Their ..."), not about us.
 - No URLs or domains, no prices, no guesses (no "probably", "seems", "likely").
+- Only facts about their CLIENTS or their WORK: no directory or review-site profiles (Upwork, Clutch, UpCity, Dribbble ...), no
+  street address or office / studio location, no awards, no follower counts.
 - Give every hook a "kind", one of: {kinds}
 - Prefer specific, checkable hooks that show what makes THIS company different from other agencies; skip generic ones.
 Also give:
@@ -247,12 +298,17 @@ def _lines(items: list[dict]) -> str:
     return "\n".join(f"{e['id']} | {e['path']} = {e['value']} | read {e['at']}" for e in items)
 
 
+def stored_not_usable(h: MetroHook) -> str | None:
+    """P5 Part 0: why a hook stored BEFORE the rule may not be recited (the chain writer skips it; the panel says why), or None."""
+    return not_about_work(h.fact, resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]))
+
+
 def _hook_dict(h: MetroHook) -> dict:
     try:
         ev = json.loads(h.evidence_json) if h.evidence_json else []
     except ValueError:
         ev = []
-    return {"id": h.id, "fact": h.fact, "source_field": h.source_field, "source_ref": h.source_ref,
+    return {"id": h.id, "fact": h.fact, "source_field": h.source_field, "source_ref": h.source_ref, "not_usable": stored_not_usable(h),
             "seen_at": h.seen_at.strftime("%Y-%m-%d") if h.seen_at else None, "kind": h.kind, "cycle": h.cycle,
             "scope": h.scope or "person", "lead_id": h.lead_id, "company_id": h.company_id, "evidence": ev,
             "used": h.used_touch_id is not None, "used_touch_id": h.used_touch_id}
@@ -367,8 +423,9 @@ def write_company_hooks(s: Session, company: MetroCompany | None, leads: list[Me
         raise aiclient.AIError("unexpected answer shape")
     comp_ev = {e["id"]: e for e in comp_items}
     rejected, seen = [], set()
+    dropped: dict[str, list[dict]] = {"company": []}     # P5 Part 0: what the checks threw away, kept per lead with the reason
 
-    def keep(raw, ev, cap):
+    def keep(raw, ev, cap, into="company"):
         out = []
         for h in (raw or [])[:cap * 2]:
             if not isinstance(h, dict):
@@ -379,6 +436,7 @@ def write_company_hooks(s: Session, company: MetroCompany | None, leads: list[Me
                 ok, why = False, "duplicate"
             if not ok:
                 rejected.append({"fact": str(h.get("fact"))[:160], "why": why})
+                dropped.setdefault(into, []).append({"fact": str(h.get("fact"))[:240], "why": why})
                 continue
             seen.add(key)
             out.append(h)
@@ -392,7 +450,7 @@ def write_company_hooks(s: Session, company: MetroCompany | None, leads: list[Me
     ppl = data.get("people") if isinstance(data.get("people"), dict) else {}
     for pid, lead, pe in people:
         ev = {**comp_ev, **{e["id"]: e for e in pe}}
-        kept_people[lead.id] = keep(ppl.get(pid), ev, MAX_PERSON_HOOKS)
+        kept_people[lead.id] = keep(ppl.get(pid), ev, MAX_PERSON_HOOKS, into=pid)
 
     # replace the unused hooks; hooks used by an approved / sent touch stay in the ledger
     lead_ids = [l.id for l in all_leads]
@@ -437,6 +495,12 @@ def write_company_hooks(s: Session, company: MetroCompany | None, leads: list[Me
     for lead in all_leads:                      # the angle and case tag are the company's: every colleague gets them
         notes = json.loads(lead.score_notes_json or "{}")
         notes["angle"], notes["case_tag"], notes["hooks_at"] = angle, ct, now
+        own = next((pid for pid, pl, _pe in people if pl.id == lead.id), None)
+        if lead in leads or own:                # colleagues not asked now keep their own person drops
+            notes["hooks_dropped"] = (dropped.get("company", []) + dropped.get(own, []))[:24]
+        else:
+            notes["hooks_dropped"] = dropped.get("company", [])[:24] + [d for d in (notes.get("hooks_dropped") or [])
+                                                                        if d not in dropped.get("company", [])][:12]
         lead.score_notes_json = json.dumps(notes, ensure_ascii=False)
     for lead in leads:
         lead.enriched_at = utcnow()

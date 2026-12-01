@@ -124,7 +124,7 @@ def lead_panel(lead_id: int):
                          "waiting": chains.waiting_reason(l) if l.status == "new" else None},
                 "why_scored": [m["label"] for m in (notes.get("fit") or {}).get("matched", [])],
                 "angle": notes.get("angle"), "case_tag": notes.get("case_tag"), "company": facts, "colleagues": colleagues,
-                "hooks": hk.hooks_for(s, l.id), "chain": chains.chain_view(s, l)}
+                "hooks": hk.hooks_for(s, l.id), "hooks_dropped": notes.get("hooks_dropped") or [], "chain": chains.chain_view(s, l)}
 
 
 def _mapped(l: MetroLead) -> dict:

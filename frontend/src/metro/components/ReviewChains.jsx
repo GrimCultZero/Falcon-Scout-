@@ -10,7 +10,7 @@ import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill } from './ui.jsx'
 import { Empty } from './Marks.jsx'
 import { CasePicker } from './LeadPanel.jsx'
-import { chainNotesText, channelsText, shortDate } from '../lib/chainView.js'
+import { case2FarText, chainNotesText, channelsText, shortDate } from '../lib/chainView.js'
 import { emailChip } from '../lib/p4a.js'
 import { CHIPS, DEFAULT_CHIP, cardsOf, chipLabel, listFor, nextAfter, reviewKey } from '../lib/p4c.js'
 
@@ -233,6 +233,7 @@ function Card({ c, first, editing, onEdit, onCancel, onSaved }) {
             title={c.locked ? 'Approved: take the approval back to edit' : 'Click to edit'}>{t.text}</div>
         )}
         {t.case && <div className="mt-card-case">Case: <a href={t.case.url} target="_blank" rel="noreferrer">{t.case.title}</a></div>}
+        {t.case2_far && <div className="mt-card-case" data-testid="card-case2-far">{case2FarText(t)}</div>}
         {c.flagged && t.checks?.length > 0 && <ul className="mt-card-flags" data-testid="review-card-flags">{t.checks.map((f, i) => <li key={i}>{f.text}</li>)}</ul>}
         {t.send_anyway_at && <div style={{ ...muted, color: METRO.errorText, marginTop: 4 }}>Send anyway on {t.send_anyway_at.slice(0, 16).replace('T', ' ')}</div>}
       </article>

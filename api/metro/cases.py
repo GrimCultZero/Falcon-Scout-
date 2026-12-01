@@ -256,3 +256,45 @@ def best_match(s: Session, niches: list[str], services: set[str] | None = None) 
     is worse than no case; Oleh picks one with "Change case")."""
     ranked = [r for r in match_cases(s, niches, services) if r["niche_match"] and r["service_match"]]
     return ranked[0] if ranked else None
+
+
+# ───────────────────────── P5 Part 0: a SECOND case must be CLOSE to the client niche ─────────────────────────
+# Oleh, 1 Dec: sharing a tag is not enough (FIREBELLY, an agency for food and beverage BRANDS, got "an Irish pub in Switzerland";
+# Brian, an agency for law firms, got "Online service for masters search"). CLOSE = all three:
+#   1. the case carries the MAIN tag of the agency's main client niche (NICHE_TAGS[niche][0], not any tag of any niche);
+#   2. the same kind of client: a local business (a venue, a practice, a repair service) for a local niche, a brand / online
+#      business for the others (a pub is a venue, not a food brand);
+#   3. one of the services we pitch (PPC / SEO).
+# The task's wording was "same niche tag AND a shared service or client type"; with OR the Irish pub passes (it shares SEO with the
+# coffee-chain case), so 2 and 3 are both required.
+_VENUE = re.compile(r"(?:pub|bar|restaurant|cafe|coffee shop|clinic|salon|repair|towing|club|quest rooms?|hotel|agency|center|centre)", re.I)
+_ONLINE_TAGS = {"online services", "online stores", "shopify", "horoshop"}
+
+
+def case_client_type(c: dict) -> str:
+    """'local' (a venue, a practice, a local service) or 'brand' (a brand, a store, an online service, B2B)."""
+    tags = {t.lower() for t in (c.get("industry_tags") or [])}
+    if tags & _ONLINE_TAGS and "local business" not in tags:
+        return "brand"
+    if "local business" in tags or _VENUE.search(str(c.get("title") or "")):
+        return "local"
+    return "brand"
+
+
+def niche_client_type(niche: str | None) -> str:
+    return "local" if niche in LOCAL_NICHES else "brand"
+
+
+def close_case(c: dict, niche: str | None, services: set[str] | None = None) -> tuple[bool, str]:
+    """(close, why not): may this case stand in an agency's Email 3 as a second case for their client niche? Pure."""
+    if not niche or niche not in NICHE_TAGS:
+        return False, "no client niche to match"
+    main = NICHE_TAGS[niche][0].lower()
+    if main not in {t.lower() for t in (c.get("industry_tags") or [])}:
+        return False, f"not tagged {NICHE_TAGS[niche][0]} (their main client niche: {niche})"
+    want = niche_client_type(niche)
+    if case_client_type(c) != want:
+        return False, ("a local business, their clients are brands" if want == "brand" else "not a local business like their clients")
+    if not (case_services(c) & set(services or {"ppc", "seo"})):
+        return False, "not Google Ads / PPC or SEO work"
+    return True, ""
