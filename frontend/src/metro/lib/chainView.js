@@ -26,6 +26,18 @@ export const JOB_LABEL = {
   close: 'Close (reply in the thread)',
   li_hook: 'L2 · observation and offer (LinkedIn)', li_close: 'L3 · short close (LinkedIn)',
 }
+// P4d: the AGENCY line has no tip email; its Email 3 carries a second case (or a short follow-up when no second case exists)
+export const VALUE_VARIANT_LABEL = {
+  case2: 'Second case (new thread)', fact: 'Short follow-up on another fact (new thread)', callback: 'Short follow-up (new thread)',
+}
+export function jobLabel(t) {
+  if ((t?.job === 'value' || t?.job === 'value4') && VALUE_VARIANT_LABEL[t.variant]) return VALUE_VARIANT_LABEL[t.variant]
+  return JOB_LABEL[t?.job]
+}
+// P4d (Part E2): the model's "a fact may contradict the angle" is a NOTE (amber), never a block; chain checks are flags (orange)
+export function chainNotesText(notes) {
+  return (notes?.chain_notes || []).map((f) => f.text).join('; ')
+}
 // P4b: a date as "Fri 4 Dec" (the ISO date the backend worked out in working days)
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -40,7 +52,7 @@ export function touchHead(t) {
   const when = t.on_accept ? 'on acceptance'
     : t.wd != null ? `working day ${t.wd}${t.date ? ` · ${shortDate(t.date)}` : ''}`                 // P4b: LinkedIn first, in working days
     : t.job === 'pointer' && t.after_step != null ? `${t.working_days_after || 2} working days after step ${t.after_step}` : `day ${t.day ?? 0}`
-  return [`Step ${t.step}`, t.channel === 'linkedin' ? 'LinkedIn' : 'Email', when, JOB_LABEL[t.job]].filter(Boolean).join(' · ')
+  return [`Step ${t.step}`, t.channel === 'linkedin' ? 'LinkedIn' : 'Email', when, jobLabel(t)].filter(Boolean).join(' · ')
 }
 // The panel's track line: what the wave is made of
 export function trackText(track, notes = {}) {

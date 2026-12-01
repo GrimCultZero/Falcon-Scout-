@@ -133,13 +133,14 @@ def em(body, job="hook", subject="Google Ads for FIREBELLY clients"):
 
 
 FB = w.FIREBELLY_EXAMPLE
-check(li("Hi Jen,\n\n" + FB) == set(), f"the FIREBELLY example passes as L2 ({li('Hi Jen,' + chr(10) * 2 + FB)})")
+FBP = "\n\n".join(w.breathe([FB]))           # P4d: one 70-word block is a "paragraph" flag now; code splits it
+check(li("Hi Jen,\n\n" + FBP) == set() and "paragraph" in li("Hi Jen,\n\n" + FB), f"the FIREBELLY example passes as L2 once it breathes ({li('Hi Jen,' + chr(10) * 2 + FBP)})")
 fb_mail = w.apply_rules([{"step": 1, "job": "hook", "channel": "email", "subject": "google ads for FIREBELLY clients", "body": FB}],
                         first="Jen", company="FIREBELLY", proper={"FIREBELLY"})[0]
 check(em(fb_mail["body"], subject=fb_mail["subject"]) == set() and fb_mail["subject"] == "Google Ads for FIREBELLY clients",
       f"...and as a hook email after the code's rules ({em(fb_mail['body'], subject=fb_mail['subject'])})")
-check("cover social, creators, paid social and retail media, but not search" in w.style_rules_text() and "FIREBELLY" in w.style_rules_text(),
-      "the prompt carries the plain-fact rule and the FIREBELLY reference shape")
+check("STATE THE OBSERVED FACT PLAINLY" in w.style_rules_text() and "NetConnect's clients are home services" in w.style_rules_text(),
+      "the prompt carries the plain-fact rule and (P4d) Oleh's approved Brad example as the reference shape")
 BASE = "Hi Jen,\n\nYour services cover social and paid social, but not search.\n\nWhen a client asks about Google, how do you handle it?"
 for phrase, rule in [("You're strong on social and branding.", "praise"), ("Impressive work on Paleonola.", "praise"),
                      ("I love what you're doing.", "praise"), ("Keep up the great work.", "praise"),
@@ -172,7 +173,7 @@ check(any(c["rule"] == "fact_reused" for c in lw["chain"]), "a fact of the Linke
 
 check(w.humanize("If it fits, a one-line reply here is enough.") == "If it fits, a one-line reply here is enough." and w.humanize("Here is a tip.") == "Here's a tip.",
       "'reply here is enough' stays (the copy's L3 said 'here's enough'); 'Here is a tip' still contracts")
-check("THE WHY" in ch.PROMPT, "the prompt carries the niche's WHY line")
+check("OUR VIEW" in ch.PROMPT and "THE WHY" not in ch.PROMPT, "P4d: the prompt carries OUR VIEW (what we see), not the niche's WHY lecture")
 
 # ═════════════ C. the intro close (METRO_PLAN 24) ═════════════
 check("Just glad to be in touch." in w.INTRO_CLOSES and not any("agenda" in x.lower() for x in w.INTRO_CLOSES), "INTRO_CLOSES: 'Just glad to be in touch.'")
@@ -247,9 +248,9 @@ def stand_in(calls=None):
                     f"your name and never contact your client. We're in a European time zone, so the work is done overnight. Send us one client "
                     f"you're struggling to deliver for and we'll scope it, or start with a free pilot audit.\n\nWould one brand be a good start?\n\nArtem")})
             elif j == "value":
-                out.append({"job": "value", "subject": "A search terms tip for food brands", "body": (
-                    f"Hi {first},\n\nOne tip for your food clients: add negatives like recipe and homemade to Shopping campaigns, since those "
-                    f"searchers want to cook, not buy.\n\nIf it's useful, I can share how we set that up.\n\nArtem")})
+                out.append({"job": "value", "subject": "Food brands and search", "body": (       # P4d: no tip on the agency line
+                    f"Hi {first},\n\nYour food clients get UGC and brand films from you already.\n\nIf one of them ever wants search "
+                    f"next to that, I'm here.\n\nArtem")})
         return json.dumps({"angle_check": {"verdict": "ok", "note": "none"}, "touches": out})
     return m
 
@@ -269,7 +270,7 @@ check(li_ids and em_ids and not (li_ids & em_ids), f"the ledger: the two waves c
 check(by["li_hook"]["hook_ids"] and by["li_close"]["hook_ids"] and by["hook"]["hook_ids"] and by["approach"]["hook_ids"], "L2, L3, the hook and the approach each hold a fact")
 with S() as s:
     held = s.query(mdb.MetroHook).filter(mdb.MetroHook.company_id == CO1, mdb.MetroHook.used_touch_id.isnot(None)).count()
-check(held == 4, f"4 facts are held, the 5th stays for the next cycle ({held})")
+check(held == 5, f"P4d: the agency Email 3 (no third matching case) takes the 5th fact; all 5 are held ({held})")
 check(by["li_hook"]["case"] and by["approach"]["case"] and by["li_hook"]["case"]["id"] != by["approach"]["case"]["id"]
       and by["li_hook"]["body"].rstrip().endswith(by["li_hook"]["case"]["url"]) and "itforce.ua" not in by["li_hook"]["text"],
       "a direct-fit case goes under L2 (the link only), a second matching case under the approach email")
@@ -284,9 +285,9 @@ check(v["notes"]["ok"] and v["status"]["state"] == "written" and "LinkedIn 3 + e
       f"the stand-in waves pass every check; the cell says what goes where ({v['status']['label']})")
 pr = calls[0]
 check("TWO WAVES" in pr and "DIFFERENT facts" in pr and "ONLY if they do not reply" in pr, "the prompt explains the two waves and the ledger")
-check("THE WHY above belongs to L2" in pr and "never L2's sentence again" in pr,
+check("OUR VIEW above belongs to L2" in pr and "never L2's sentence again" in pr,
       "the email hook must give the reason from another side (the copy's first run repeated L2's SaaS line in the hook email)")
-check(w.NICHE_WHY["food & beverage"] in pr and "where to buy" in pr, "the prompt gives the food and beverage WHY (shoppers google 'where to buy')")
+check(w.OUR_VIEW["food & beverage"] in pr and "where to buy" not in pr, "P4d: the prompt gives OUR VIEW for food and beverage, not the 'where to buy' lecture")
 check("Came across" not in pr.split("HUMAN WRITING STYLE")[0], "no 'Came across' lead-in is offered any more")
 
 # without an email: the LinkedIn wave alone; an email later adds the emails and keeps the LinkedIn messages

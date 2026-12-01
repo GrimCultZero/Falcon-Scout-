@@ -215,7 +215,8 @@ with S() as s:
     la = s.get(mdb.MetroLead, ann)
     ctx = ch.wave_context(s, la, s.get(mdb.MetroCampaign, AG))
 kinds = [h.kind for h in ctx["facts"]]
-check(kinds[:2] == ["service_gap", "clients_niche"] and len(ctx["facts"]) == 3, f"F1 = the service gap, F2 = the client niche, F3 another kind ({kinds})")
+check(kinds[:2] == ["service_gap", "clients_niche"] and len(ctx["facts"]) == 4 and ctx["value_kind"] == "fact" and ctx["fact_for"]["value"].kind == "agency_age",
+      f"F1 = the service gap, F2 = the client niche, F3 another kind; P4d: no second dental case, so the agency Email 3 takes the 4th fact ({kinds})")
 check(not any("followers" in h.fact for h in ctx["facts"]) and "role" not in kinds, "no vanity number and no bare role is ever a fact")
 check(ctx["plan"]["four"] and ctx["angle"]["service"] == "Google Ads" and ctx["angle"]["niche"] == "dental", f"4 usable facts = 4 emails; the angle pitches Google Ads to a dental SEO shop ({ctx['angle']})")
 check(len(set(x.split(" ")[0] for x in ctx["leadins"])) == len(ctx["leadins"]), f"one lead-in per fact, never the same word twice ({ctx['leadins']})")
@@ -253,17 +254,16 @@ def wave_model(bad=False, calls=None):
                 out.append({"job": "hook", "subject": "google ads For Bright Pixel Clients" if not bad else "Google Ads", "body": body})
             elif j == "approach":
                 body = (f"Hi {first},\n\n{leadins[1] if len(leadins) > 1 else 'Noticed'} your client list, mostly dental practices. We've done "
-                        f"Google Ads for dental clinics; the project below is one of them.\n\nThe work goes out under your name and we never contact your "
+                        f"Google Ads for dental clinics.\n\nThe work goes out under your name and we never contact your "
                         f"client. We're in a European time zone, so the work is done overnight. If it helps, send us one client you're struggling "
                         f"to deliver for and we'll scope it, or we can start with a free pilot audit.\n\nWould one dental client be a good place to start?\n\nArtem")
                 out.append({"job": "approach", "subject": None, "body": body})
-            elif j == "value":
-                body = (f"Hi {first},\n\nOne thing that works for dental practices in Google Ads: a separate campaign for emergency searches, with "
-                        f"call-only ads during opening hours. Your team can set it up in an afternoon.\n\nHow do you handle emergency searches for "
-                        f"your clients today?\n\nArtem")
+            elif j == "value":            # P4d: the agency Email 3 is a short follow-up on its own fact (no tip, no lesson)
+                body = (f"Hi {first},\n\nBright Pixel has been at this for a long while, and your dental clients clearly stay with you.\n\n"
+                        f"If one of them ever needs search next to the SEO, we can take it on.\n\nHow do you decide when a client is ready for ads?\n\nArtem")
                 if bad:
-                    body = body.replace("in an afternoon.", "in an afternoon, and we never contact your client.")
-                out.append({"job": "value", "subject": "a Google Ads tip for dental clients", "body": body})
+                    body = body.replace("we can take it on.", "we can take it on, and we never contact your client.")
+                out.append({"job": "value", "subject": "a Google Ads idea for dental clients", "body": body})
             elif j == "close":
                 body = (f"Hi {first},\n\nComing back to your HubSpot Platinum badge: if a client of yours ever needs paid search next to it, "
                         f"I'm around. Thanks for reading, and all the best to the team.\n\nArtem")
@@ -289,7 +289,8 @@ check(hook_t["subject"] == "Google Ads for Bright Pixel clients", f"the subject:
 check(hook_t["text"].endswith("\n\nArtem") and hook_t["text"].startswith("Hi Ann,"), "greeting and the 'Artem' sign-off")
 qs = [re.findall(r"[^.\n]*\?", t["text"])[-1].strip() for t in v["touches"] if t["channel"] == "email" and "?" in t["text"]]
 heads = [w.leadin_key(q) or q.split(" ")[0] for q in qs]
-check(qs[0].startswith("So I wanted to ask:") and len(set(heads)) == len(heads), f"questions softened (the first with the bridge), never the same lead-in twice ({heads})")
+check(not any(q.startswith("So I wanted to ask:") for q in qs) and sum(1 for q in qs if w.SOFTENER_ANY.search(q)) <= 1,
+      f"P4d: code adds no softener (no first-email bridge); at most one softener in the chain ({heads})")
 appr = next(t for t in v["touches"] if t["job"] == "approach")
 check(appr["case"] and appr["case"]["url"].endswith("/dental-ppc/") and appr["body"].endswith("https://itforce.ua/en/cases/dental-ppc/")
       and "itforce.ua" not in appr["text"] and appr["subject"] is None, "the case is attached by code under the approach email (a reply: no subject)")
@@ -297,13 +298,14 @@ others = [t for t in v["touches"] if t["job"] != "approach"]
 check(not any(d in t["text"].lower() for t in others for d in w.DELIVERY_TERMS), "delivery details live in the approach email only")
 with S() as s:
     held = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).all()
-check(len(held) == 3 and {h.kind for h in held} == {"service_gap", "clients_niche", "partner_badge"},
-      f"the ledger holds exactly the 3 facts the wave uses ({[h.kind for h in held]}); the 4th stays for the next wave")
+check(len(held) == 4 and {h.kind for h in held} == {"service_gap", "clients_niche", "partner_badge", "agency_age"},
+      f"the ledger holds exactly the facts the wave uses ({[h.kind for h in held]}; P4d: the agency Email 3 holds the 4th)")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in v["touches"] if t["checks"]], v["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in v["touches"]) and v["notes"]["ok"] and v["status"]["state"] == "written", "the good wave passes every check")
 prompt = calls[0]
-check("F1 (service_gap)" in prompt and "F2 (clients_niche)" in prompt and "F3 (partner_badge)" in prompt and "agency_age" not in prompt.split("THE MESSAGES")[0].split("FACTS")[1],
-      "the prompt gives the model the 3 facts only (not every hook)")
+check("F1 (service_gap)" in prompt and "F2 (clients_niche)" in prompt and "F3 (partner_badge)" in prompt and "F4 (agency_age)" in prompt
+      and "Email 3 (a short soft follow-up on it)" in prompt and "practical Google Ads or SEO tip" not in prompt,
+      "the prompt gives the model the facts the wave uses (P4d: the 4th for Email 3), and no tip job on the agency line")
 check("from ukraine" not in prompt.lower().replace('"from ukraine"', "") and "white-label" in prompt.lower(), "IT Force is never 'from Ukraine' in the prompt")
 
 with S() as s:                                   # the bad wave
@@ -325,7 +327,7 @@ check(refused, "a failing wave cannot be approved without Send anyway")
 with S() as s:
     held2 = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).count()
 print("   held after the rewrite:", held2)
-check(held2 == 3, "a rewrite frees the old draft's facts and holds the new ones (no pile-up)")
+check(held2 == 4, "a rewrite frees the old draft's facts and holds the new ones (no pile-up)")
 
 with S() as s:                                   # Cara: not connected, 2 facts -> 3 emails, no LinkedIn
     lc = s.get(mdb.MetroLead, cara)

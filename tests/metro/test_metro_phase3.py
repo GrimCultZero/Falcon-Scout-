@@ -400,15 +400,14 @@ def chain_model(bad=False):
                 out.append({"job": "hook", "subject": "Google Ads for your dental clients", "body": body})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\n{leadins[1]} your services: local and technical SEO, web design, social. The project below is a dental one.\n\n"
+                    f"Hi {first},\n\n{leadins[1]} your services: local and technical SEO, web design, social.\n\n"
                     f"The work goes out under your name and we never contact your client. We're in a European time zone, so the work is "
                     f"done overnight. Send us one client you're struggling to deliver for and we'll scope it, or start with a free pilot "
                     f"audit.\n\nWould one clinic be a good place to start?\n\nArtem")})
             elif j == "value":
-                out.append({"job": "value", "subject": "a Google Ads tip for dental clinics", "body": (
-                    f"Hi {first},\n\nOne thing that works for dental practices in Google Ads: a separate campaign for emergency searches with "
-                    f"call-only ads in opening hours. Your team can set it up in an afternoon.\n\nHow do you handle emergency searches for your "
-                    f"clients today?\n\nArtem")})
+                out.append({"job": "value", "subject": "Google Ads for dental clinics", "body": (       # P4d: no tip on the agency line
+                    f"Hi {first},\n\nYour dental clinics already get SEO and web work from you.\n\nIf one of them ever wants paid search "
+                    f"next to that, I'm here.\n\nArtem")})
             elif j == "close":
                 out.append({"job": "close", "subject": None, "body": (
                     f"Hi {first},\n\nComing back to your HubSpot Platinum badge: if a client ever needs paid search next to it, I'm around. "
@@ -431,7 +430,7 @@ check(len(case_t) == 2 and all("https://itforce.ua/en/cases/" in t["body"] and "
 check([t["job"] for t in case_t] == ["li_hook", "approach"], "P4b: the case goes under L2 (a direct fit) and the approach email")
 with S() as s:
     used = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).count()
-check(used == 4, f"the ledger: L2, L3, the hook and the approach email hold 4 facts, the other hooks stay for the next wave ({used})")
+check(used == 5, f"the ledger: L2, L3, the hook, the approach and (P4d) the agency Email 3 hold 5 facts; the rest stay for the next wave ({used})")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in view["touches"] if t["checks"]], view["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in view["touches"]) and view["notes"]["ok"], "a clean stand-in wave passes every check")
 with S() as s:

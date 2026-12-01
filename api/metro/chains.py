@@ -54,6 +54,8 @@ FOUR_EMAILS_AFTER_LI = 6      # P4b: usable facts for a 4-email wave after the L
 # and approach, then the anchors of the two closes. A slot with no fact left: L3 calls back to L2's fact, the approach opens on the
 # angle in new words, a 4-email wave is not planned.
 SLOT_ORDER = ["li_hook", "hook", "approach", "li_close", "close"]
+# P4d: the agency Email 3 with no second case left takes the next unused fact (a soft follow-up on it); it comes after every slot
+FACT_ORDER = SLOT_ORDER + ["value"]
 
 
 def is_wave(notes: dict) -> bool:
@@ -304,8 +306,10 @@ DO NOT CLAIM: {do_not_claim}
 
 THE PERSON: {first} ({full}), {title} at {company}.
 THE ANGLE (chosen by code; carry it through every message, never a second angle): {angle}
-THEIR CLIENTS, for the tip and for the WHY: {niche}
-THE WHY (the niche-specific reason it matters; say it in your own words, never "I've seen that when an agency ..."): {why}
+THEIR CLIENTS: {niche}
+OUR VIEW (what WE see in our own work with accounts like those; background, say it in your own words or leave it out; never explain
+their clients' customers or their trade to them, never "I've seen that when an agency ..."): {our_view}
+OUR WORK IN THAT NICHE: {our_work}
 FACTS (the ONLY facts about them you may state, each exactly once, in the message named; state it plainly, in your own words):
 {facts}
 {waves}THE MESSAGES (fixed by code; write exactly these, in this order; the LinkedIn intro is built by code, do not write it):
@@ -319,7 +323,8 @@ Answer with JSON only:
   "touches": [{example}]}}"""
 
 WHERE = {"li_hook": "LinkedIn message L2", "li_close": "LinkedIn close L3 (one short clause as its anchor)", "hook": "the hook email",
-         "approach": "the approach email", "close": "the email close (one short clause as its anchor)"}
+         "approach": "the approach email", "close": "the email close (one short clause as its anchor)",
+         "value": "Email 3 (a short soft follow-up on it)"}
 JOB_NAME = {"li_hook": "L2 (job \"li_hook\", LinkedIn, NO subject)", "li_close": "L3 (job \"li_close\", LinkedIn, NO subject)",
             "hook": "hook (email, NEW thread, write a subject)", "approach": "approach (email, reply in the same thread, NO subject)",
             "value": "value (email, NEW thread, write a subject)", "close": "close (email, reply in the same thread, NO subject)"}
@@ -333,7 +338,7 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
     kept = ctx.get("kept_jobs") or set()
     li_first = p.get("shape") == "linkedin_first"
     facts_txt = []
-    for i, j in enumerate([j for j in SLOT_ORDER if j in ctx["fact_for"]], 1):
+    for i, j in enumerate([j for j in FACT_ORDER if j in ctx["fact_for"]], 1):
         h = ctx["fact_for"][j]
         lead_in = ctx["leadin_for"].get(j)
         how = f'; open on the plain fact or with "{lead_in} ..."' if lead_in else ""
@@ -348,11 +353,15 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         if st["job"] in ("intro", "pointer") or st["job"] in kept:
             continue
         case = ctx["case_for"].get(st["step"])
-        job = writing.WAVE_JOBS[st["job"]].replace("{niche}", ctx["angle"]["niche"] or "the clients they serve")
-        job = job.replace("{case}", ("The case link is attached by code under this message: at most a few plain words of your own that tie "
-                                     "it to their clients, or nothing (never \"Here's a similar project of ours\")." if case else
-                                     "No case is attached: do not mention one."))
+        if seg == "agency" and st["job"] in ("value", "value4"):        # P4d: no tip email on the agency line (note c)
+            job = writing.agency_value_job(ctx["value_kind"], case["title"] if case else None)
+        else:
+            job = writing.WAVE_JOBS[st["job"]].replace("{niche}", ctx["angle"]["niche"] or "the clients they serve")
+        job = job.replace("{case}", ("The case line (\"<case title>: <link>\") is attached by code under this message: do not point at it "
+                                     "or announce it (no \"below\", no line ending with a colon); at most a few plain words of your own "
+                                     "on the kind of work, or nothing." if case else "No case is attached: do not mention one."))
         job = job.replace("{anchor}", "its fact" if "li_close" in ctx["fact_for"] else "L2's point (a callback, no new fact)")
+        job = job.replace("{delivery}", writing.delivery_hint(ctx["seed"])).replace("{offer_hint}", writing.offer_hint(ctx["seed"]))
         name = JOB_NAME["value" if st["job"] in ("value", "value4") else st["job"]]
         when = f" [working day {st['wd']}]" if st.get("wd") is not None else ""
         jobs.append(f"  {name}{when}: {job}")
@@ -372,9 +381,9 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
                 + (", then an email wave that is sent ONLY if they do not reply on LinkedIn" if p.get("email_part") else ""))
         waves = ("TWO WAVES: the LinkedIn wave goes first (L1, the intro, is built by code). The email wave starts 3 working days after "
                  "L3 and only if there is no reply. The email wave uses DIFFERENT facts from the LinkedIn messages (the ledger: nothing "
-                 "reused), never refers to them (no \"as I wrote on LinkedIn\"). THE WHY above belongs to L2: the hook email gives the "
-                 "reason from ANOTHER side and in other words (never L2's sentence again), and every email question asks about something "
-                 "other than L2's question (code compares the wording of the two waves).\n"
+                 "reused), never refers to them (no \"as I wrote on LinkedIn\"). OUR VIEW above belongs to L2: the hook email says "
+                 "something ELSE from our own work and in other words (never L2's sentence again), and every email question asks about "
+                 "something other than L2's question (code compares the wording of the two waves).\n"
                  if p.get("email_part") else "")
     else:
         what = "ONE wave of short emails"
@@ -399,9 +408,23 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
                                  if seg == "agency" else "a free mini-audit"),
         do_not_claim="; ".join(str(x) for x in brief.get("do_not_claim") or []) or "none",
         first=ctx["first"] or "there", full=lead.full_name or "", title=lead.title or "", company=ctx["company"],
-        angle=ctx["angle"]["text"], niche=ctx["angle"]["niche"] or "not known: give a tip that fits the clients an agency like theirs usually serves",
-        why=writing.niche_why(ctx["angle"]["niche"]), facts="\n".join(facts_txt) or "(none)", waves=waves, jobs="\n".join(jobs),
+        angle=ctx["angle"]["text"],
+        niche=ctx["angle"]["niche"] or ("not known" if seg == "agency" else "not known: give a tip that fits a business like theirs"),
+        our_view=writing.our_view(ctx["angle"]["niche"]) or "nothing specific for this niche: leave OUR VIEW out, keep the message shorter",
+        our_work=_our_work(ctx), facts="\n".join(facts_txt) or "(none)", waves=waves, jobs="\n".join(jobs),
         case_line=case_line, style=writing.style_rules_text(sender), example=", ".join(ex) + ", ...")
+
+
+def _our_work(ctx: dict) -> str:
+    """P4d (METRO_PLAN 33 rule 10): what we may truly say about our own work in their clients' niche. A matched case of ours is the
+    evidence; without one, no claim of niche experience."""
+    titles = [c["title"] for c in ctx["case_for"].values() if c]
+    niche = ctx["angle"]["niche"]
+    if titles and niche:
+        return (f"yes: our case \"{titles[0]}\" is in {niche}, so you may say plainly that we've run Google Ads or SEO for {niche} "
+                f"businesses (never how many, never \"a lot of\").")
+    return ("no case of ours matches their clients' niche: do NOT claim we've worked in it; speak about the work itself and the offer "
+            "(we already work behind a few agencies, vaguely, is fine).")
 
 
 def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_jobs: set[str] | frozenset = frozenset(),
@@ -434,6 +457,26 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
                    if r["niche_match"] and r["service_match"] and r["id"] != case["id"]]
             if alt:
                 case_for[approach] = alt[0]
+    # P4d (METRO_PLAN 32, note c): the AGENCY line has no tip email. Email 3 carries a SECOND, different matching case for the same
+    # client niche (never a case already in this wave or in the LinkedIn wave before it); with none, the next unused fact (a short
+    # soft follow-up on it); with no fact left either, a callback to the angle.
+    value_kind = None
+    vstep = next((x["step"] for x in p["steps"] if x["job"] in ("value", "value4")), None)
+    if seg == "agency" and vstep is not None:
+        taken = {c["id"] for c in case_for.values() if c}
+        alt = [r for r in cases.match_cases(s, angle["niches"], set(angle["services"]))
+               if r["niche_match"] and r["service_match"] and r["id"] not in taken] if angle["niches"] else []
+        if alt:
+            case_for[vstep] = alt[0]
+            value_kind = "case2"
+        else:
+            spare = [h for h in ordered if h.id not in {x.id for x in fact_for.values()}]
+            if spare:
+                fact_for["value"] = spare[0]
+                value_kind = "fact"
+            else:
+                value_kind = "callback"
+    facts = [fact_for[j] for j in FACT_ORDER if j in fact_for]
     seed = lead.id or 0
     company_name = (company.name if company else None) or lead.company_name or ""
     first = lead.first_name or (lead.full_name or "").split(" ")[0]
@@ -442,7 +485,7 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     leadin_for = _leadins(fact_for, seed)
     return {"segment": seg, "company_obj": company, "company": company_name, "first": first, "hooks": hooks_, "facts": facts,
             "fact_for": fact_for, "leadin_for": leadin_for, "leadins": list(leadin_for.values()), "plan": p, "angle": angle,
-            "case": case, "case_for": case_for, "seed": seed, "taglines": taglines, "kept_jobs": set(kept_jobs),
+            "case": case, "case_for": case_for, "seed": seed, "taglines": taglines, "kept_jobs": set(kept_jobs), "value_kind": value_kind,
             "sender": str(get_setting(s, "sender_name", "Artem") or "Artem")}
 
 
@@ -478,7 +521,8 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
     tl = [{"step": t.step, "channel": t.channel, "subject": t.subject, "body": _model_text(t), "hook_ids": json.loads(t.hook_ids_json or "[]"),
            "job": (jobs.get(t.step) or {}).get("job"), "reply": bool((jobs.get(t.step) or {}).get("reply")),
            "day": t.day, "after_step": (jobs.get(t.step) or {}).get("after_step"), "leadin": (jobs.get(t.step) or {}).get("leadin"),
-           "wave": (jobs.get(t.step) or {}).get("wave"), "company": lead.company_name} for t in touches]
+           "wave": (jobs.get(t.step) or {}).get("wave") or ("email" if t.channel == "email" else "linkedin"), "company": lead.company_name,
+           "segment": seg, "case_id": t.case_link_id} for t in touches]
     hook_steps = [x["step"] for x in tl if x["job"] in ("hook", "li_hook")] if is_wave(notes) else None
     res = chaincheck.check_chain(tl, lead_first=first, hooks=ledger_view(s, lead), other_leads_used=used_by_others(s, lead), segment=seg,
                                  allowed_numbers=ITFORCE_NUMBERS | set(notes.get("allowed_numbers") or []),
@@ -498,8 +542,6 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
                     seen.add(f["text"])
             x["ok"] = not x["flags"]
         res["flags"] = res["flags"] + lint["chain"]
-        if notes.get("angle_flag"):
-            res["flags"].append({"rule": "angle", "text": f"the model says a fact may contradict the angle: {notes['angle_flag']}"})
         for m in notes.get("missing_steps") or []:
             res["flags"].append({"rule": "missing", "text": f"the model left out step {m}"})
         res["ok"] = not res["flags"] and all(x["ok"] for x in res["touches"])
@@ -508,7 +550,12 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
         r = by_step.get(t.step) or {"ok": False, "flags": []}
         t.checks_json = json.dumps(r["flags"], ensure_ascii=False)
         t.checks_passed = bool(r["ok"])
+    # P4d (Part E2, Oleh's answer to P4c question 1): the model's "a fact may contradict the angle" is a NOTE on the Whole chain
+    # strip; it never makes a chain "Do not send as is" by itself (real chain checks still block)
+    res["notes"] = ([{"rule": "angle", "text": f"the model says a fact may contradict the angle: {notes['angle_flag']}"}]
+                    if notes.get("angle_flag") else [])
     notes["chain_flags"] = res["flags"]
+    notes["chain_notes"] = res["notes"]
     notes["ok"] = res["ok"]
     lead.chain_json = json.dumps(notes, ensure_ascii=False)
     return res
@@ -524,8 +571,9 @@ def _own_names(s: Session, lead: MetroLead) -> list[str]:
 
 
 # P4c: bump when the checks change, so every stored chain is checked again once at the next start (checks only: no model call, no
-# text change, approvals and Send anyway dates kept). 1 = METRO_PLAN 27 (the false positives of the 30 Nov run).
-CHECKS_VERSION = 1
+# text change, approvals and Send anyway dates kept). 1 = METRO_PLAN 27 (the false positives of the 30 Nov run). 2 = P4d: the voice
+# checks (METRO_PLAN 33), long paragraphs, the case pointer, and the model's angle note no longer blocking.
+CHECKS_VERSION = 2
 
 
 def recheck_all(s: Session, campaign_id: int | None = None) -> dict:
@@ -573,8 +621,9 @@ def _model_text(t: MetroTouch) -> str:
 def _with_case(body: str, channel: str, case: dict | None) -> str:
     if not case:
         return body
-    line = case["url"] if channel == "linkedin" else f"{case['title']}: {case['url']}"
-    return body.rstrip() + CASE_MARK + line
+    # P4d (METRO_PLAN 31): LinkedIn too gets the one line "<case title>: <url>" (it was the URL alone, under a lead-in line of the
+    # model's ending with a colon); P5 turns the email's line into a hyperlink on natural words
+    return body.rstrip() + CASE_MARK + f"{case['title']}: {case['url']}"
 
 
 def humanize(text: str) -> str:
@@ -797,6 +846,8 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
         if x is None:
             continue
         st["leadin"] = x.get("leadin")
+        if st["job"] in ("value", "value4") and ctx.get("value_kind"):
+            st["variant"] = ctx["value_kind"]          # P4d: the agency Email 3 (second case / follow-up / callback)
         fact = ctx["fact_for"].get(st["job"] if st["job"] not in ("value4",) else "value")
         hook_ids = [fact.id] if fact is not None else []
         attach = ctx["case_for"].get(st["step"])
@@ -811,7 +862,7 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
             if h is not None:
                 h.used_touch_id = row.id
     ac = data.get("angle_check") if isinstance(data.get("angle_check"), dict) else {}
-    angle_flag = str(ac.get("note") or "")[:200] if str(ac.get("verdict") or "").lower() == "flag" else None
+    angle_flag = str(ac.get("note") or "")[:500] if str(ac.get("verdict") or "").lower() == "flag" else None
     job_of_fact = {h.id: j for j, h in ctx["fact_for"].items()}
     lead.chain_track = p["track"]
     lead.chain_written_at = now
@@ -1062,7 +1113,8 @@ def touch_dict(s: Session, t: MetroTouch, ledger: dict[int, dict], jobs: dict[in
             "send_anyway_at": t.send_anyway_at.isoformat() if t.send_anyway_at else None,
             "edited": t.edited_at is not None, "case": case, "job": job.get("job"), "reply": bool(job.get("reply")),
             "after_step": job.get("after_step"), "working_days_after": job.get("working_days_after"), "on_accept": bool(job.get("on_accept")),
-            "wave": job.get("wave"), "wd": job.get("wd"), "only_if_no_reply": bool(job.get("only_if_no_reply")), "kept": bool(job.get("kept"))}
+            "wave": job.get("wave"), "wd": job.get("wd"), "only_if_no_reply": bool(job.get("only_if_no_reply")), "kept": bool(job.get("kept")),
+            "variant": job.get("variant")}
 
 
 def chain_view(s: Session, lead: MetroLead) -> dict:

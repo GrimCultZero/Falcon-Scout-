@@ -214,6 +214,8 @@
 .mt-flags { margin: 6px 0 0; padding-left: 18px; font-size: 11.5px; color: #a8460a; }
 .mt-donot { margin: 6px 0; padding: 7px 10px; border-radius: 8px; background: rgba(242, 113, 28, 0.12); color: #8a3c08; border: 1.5px solid var(--mt-orange); font-weight: 800; font-size: 12.5px; }
 .mt-warn-line { margin: 4px 0; font-size: 12px; color: #8a6d00; font-weight: 700; }
+/* P4d (Part E2): a NOTE on the whole chain (the model's angle remark): amber, never the orange "Do not send as is" */
+.mt-note { margin: 6px 0; padding: 7px 10px; border-radius: 8px; background: rgba(255, 196, 0, 0.14); color: #6b5200; border: 1.5px solid #e0a800; font-weight: 700; font-size: 12.5px; }
 
 /* ── P3b: the Metro mark (#1), company logos (#2), the "Do not send as is" banner, the line pill (#7) ── */
 .mt-mark { display: inline-flex; align-items: center; flex: none; height: 52px; }
@@ -300,6 +302,14 @@
 .mt-station.is-passed .mt-station-dot { background: var(--line, #B8F82C); }
 .mt-station.is-current .mt-station-dot { width: 34px; height: 34px; margin-top: 6px; border-width: 6px; box-shadow: 0 0 0 4px rgba(0, 86, 105, 0.12); }
 .mt-station:hover .mt-station-dot { transform: scale(1.12); }
+/* P4d (METRO_PLAN 30): no rectangle around a station on hover, click or focus (the general Metro button rules drew a cyan box);
+   keyboard focus stays visible in a subtle way: the station ring thickens */
+[data-testid="metro-app"] .mt-station, [data-testid="metro-app"] .mt-station:hover, [data-testid="metro-app"] .mt-station:focus,
+[data-testid="metro-app"] .mt-station:focus-visible, [data-testid="metro-app"] .mt-station:active,
+.mt-station, .mt-station:focus, .mt-station:focus-visible { outline: none !important; box-shadow: none !important; transform: none !important; }
+.mt-station { -webkit-tap-highlight-color: transparent; }
+.mt-station:focus-visible .mt-station-dot { border-width: 7px; box-shadow: 0 0 0 3px rgba(0, 86, 105, 0.28); }
+.mt-station.is-current:focus-visible .mt-station-dot { border-width: 9px; box-shadow: 0 0 0 5px rgba(0, 86, 105, 0.28); }
 .mt-station-wagon { position: absolute; top: -26px; line-height: 0; }
 .mt-station-name { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #005669; margin-top: 2px; }
 .mt-station.is-current .mt-station-name { color: #000c0e; }

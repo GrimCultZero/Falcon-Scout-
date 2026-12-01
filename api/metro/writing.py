@@ -36,34 +36,80 @@ ONE_ANGLE_RULE = ("One agency = ONE angle, carried through every message of the 
 
 WAVE_JOBS = {
     "intro": "LinkedIn intro on acceptance (built by code, not written by you).",
-    "hook": ("First email of the wave, a NEW thread (write a subject): the observed fact F1 stated plainly, in your own words, in one "
-             "sentence (open on it, as in the reference, or with the lead-in given; never their tagline read back to them); then the "
-             "reason it matters for THEIR clients' niche (the WHY line, in your own words); then what we do tied to it (we can be "
-             "their behind-the-scenes Google Ads and SEO team, under their name); then ONE soft question about THEM. 60-100 words."),
-    "approach": ("A reply in the same thread (NO subject): the second fact F2 stated plainly (or opened with the lead-in given), then "
-                 "the concrete approach. The ONLY message with delivery details: the work goes out under their name, we never contact "
-                 "their client, a European time zone so the work is done overnight, and the offer (\"send us one client you're "
-                 "struggling to deliver for and we'll scope it, or start with a free pilot audit\"). {case} One soft question. 70-100 "
-                 "words (UNDER 120, counted by code)."),
+    # P4d (METRO_PLAN 33, the voice pass): the fact, then what WE see in our own work (never their own business explained to them),
+    # then the offer in one sentence, then one PLAIN question; short paragraphs (code splits a block over 45 words anyway)
+    "hook": ("First email of the wave, a NEW thread (write a subject): the observed fact F1 about their clients or their work, stated "
+             "plainly in one sentence (open on it, as in the approved example, or with the lead-in given; never their tagline, never "
+             "how their website is organised); then what WE see in our own work with accounts like those (OUR VIEW below, one or two "
+             "sentences, a short one next to a longer one; never explain their clients' customers or their trade to them); then the "
+             "offer tied to it in one plain sentence (we can take that work on as their behind-the-scenes Google Ads and SEO team, "
+             "under their name); then ONE plain question about how THEY handle it. 50-90 words, 3-4 short paragraphs."),
+    "approach": ("A reply in the same thread (NO subject): the second fact F2 stated plainly and tied to the offer in your own words. "
+                 "Then the ONLY delivery paragraph of the wave: 1-2 sentences in your OWN words for this person ({delivery}); never the "
+                 "stock list \"under your name / never contact your client / European time zone / done by morning\" (every chain had it "
+                 "word for word). Then the offer ({offer_hint}). {case} One plain question, or none. 50-100 words (UNDER 120, counted "
+                 "by code), short paragraphs."),
     "value": ("A NEW thread (write a subject): one practical Google Ads or SEO tip for THEIR clients ({niche}) that they can use "
               "without us. No re-sell, no delivery details, no new fact about them. It closes this 3-email wave, so end with ONE "
               "soft way back (no question needed). 55-85 words."),
     "value4": ("A NEW thread (write a subject): one practical Google Ads or SEO tip for THEIR clients ({niche}) that they can use "
-               "without us. No re-sell, no delivery details, no new fact about them. End with one soft question about how they "
+               "without us. No re-sell, no delivery details, no new fact about them. End with one plain question about how they "
                "handle it. 55-85 words."),
     "pointer": "LinkedIn pointer to the email (built by code, not written by you).",
     "close": ("A reply in the value thread (NO subject): a short close, UNDER 60 words, anchored on F3 in one short clause, no "
               "re-sell, one soft way back, graceful, never a compliment."),
     # P4b, LinkedIn FIRST for a connected lead: the hook email's content written for chat, then a short close
-    "li_hook": ("LinkedIn message L2 (chat, NO subject, opens \"Hi <first name>,\", no sign-off): the observed fact stated plainly "
-                "(F), then the niche-specific reason it matters, then \"we can be your behind-the-scenes Google Ads and SEO team, under "
-                "your name\" tied to it, then ONE soft question about them. UNDER 90 words. {case}"),
+    "li_hook": ("LinkedIn message L2 (chat, NO subject, opens \"Hi <first name>,\", no sign-off): the observed fact about their "
+                "clients or their work stated plainly (F), then what WE see in our own work with accounts like those (OUR VIEW, one "
+                "or two sentences; never explain their trade to them), then the offer in one plain sentence (we can be their "
+                "behind-the-scenes Google Ads and SEO team, under their name), then ONE plain question about them. UNDER 90 words, "
+                "short paragraphs. {case}"),
     "li_close": ("LinkedIn message L3 (chat, NO subject, opens \"Hi <first name>,\", no sign-off): a short close, UNDER 50 words, "
                  "anchored on {anchor} in one short clause, one easy way back in your OWN words (not a stock line: the copy's run ended "
                  "every L3 with the same \"a one-line reply here is enough\"), no re-sell, no compliment, no question needed, and no "
                  "claim about their time zone or location that the facts do not state."),
 }
+# P4d (METRO_PLAN 32-33, Oleh's note c): the AGENCY line has no tip email. A PPC agency taught PPC basics is "tutoring the expert".
+# Email 3 carries a SECOND, different matching case for the same client niche; with none, a short soft follow-up on another fact.
+AGENCY_VALUE = {
+    "case2": ("A NEW thread (write a subject): Email 3 carries a SECOND case of ours for the same kind of client: \"{case2}\". One "
+              "plain line on what kind of work it was, using ONLY what that title says (never results, numbers, names or details it "
+              "does not state; in your own words, not the title copied), then a soft close in your own words. The case line is put "
+              "under the signature by code: never point at it (no \"below\", no line ending with a colon). No question needed. No "
+              "tip, no lesson, no delivery details, no new fact about them. 25-60 words."),
+    "fact": ("A NEW thread (write a subject): a short soft follow-up built on the fact named for it (F, stated plainly in a few "
+             "words), tied to the offer in one sentence, then a soft way back. No tip, no lesson (they are the experts), no delivery "
+             "details. No question needed. 30-60 words."),
+    "callback": ("A NEW thread (write a subject): a short soft follow-up that comes back to the angle in new words (no new fact, "
+                 "no tip, no lesson, no delivery details), then a soft way back. No question needed. 25-50 words."),
+}
 WORDS_MAX = {"intro": 50, "close": 60, "li_hook": 90, "li_close": 50, "approach": 120}
+PARA_MAX = 45                 # P4d (METRO_PLAN 31): no paragraph over about 45 words; code splits longer ones at sentence ends
+PARA_FLAG = 60                # a paragraph still longer than this (one very long sentence, or a hand edit) is flagged
+
+# P4d (note b): the delivery paragraph keeps its facts but is worded differently per chain: each lead gets two of these, rotated
+DELIVERY_FACTS = ["everything goes out under their agency's name", "we never talk to their client",
+                  "we work on a European time zone, so what they hand over at the end of their day is back by their morning",
+                  "we already work behind a few agencies (say only that, vaguely)"]
+DELIVERY_PAIRS = [(0, 1), (0, 2), (1, 2), (0, 3), (2, 3), (1, 3)]
+OFFER_HINTS = ["send one account they're stretched on and we'll scope it, or start with a free pilot audit under their brand",
+               "pick one client they're struggling to deliver for and we'll scope it",
+               "start with a free pilot audit on one of their accounts, under their brand",
+               "hand us one account that needs more than their team has hours for, and we'll scope it"]
+
+
+def delivery_hint(seed: int) -> str:
+    a, b = DELIVERY_PAIRS[seed % len(DELIVERY_PAIRS)]
+    return f"say these two in your own words: {DELIVERY_FACTS[a]}; {DELIVERY_FACTS[b]}"
+
+
+def offer_hint(seed: int) -> str:
+    return pick(OFFER_HINTS, seed // len(DELIVERY_PAIRS))
+
+
+def agency_value_job(kind: str, case_title: str | None = None) -> str:
+    """Email 3 of an AGENCY wave (P4d): the second case, a follow-up on another fact, or a callback."""
+    return AGENCY_VALUE[kind].replace("{case2}", case_title or "")
 LI_JOBS = ("intro", "li_hook", "li_close", "pointer")
 
 # Day offsets (DevScout wave-3e-v1 / wave-4e-v1; its LinkedIn "thought" touch is not part of Metro's agency wave).
@@ -216,7 +262,8 @@ DELIVERY_CLAIM = re.compile(r"\b(?:done|delivered|ready|finished|turned around|h
 # Task 49 blockers (DevScout lintBlockers): meeting lengths, apologies, sales hints.
 MEETING_MINUTES = re.compile(r"\b\d{1,3}\s*(?:-\s*)?(?:minutes?|mins?)\b", re.I)
 APOLOGY_PHRASES = ["sorry about that", "we never made it", "we didn't make it", "never got back to you", "that's on us", "a miss on our side"]
-SALES_HINT_PHRASES = ["extra hands", "in case a project comes up", "if you need", "we'd be glad to help", "we could help", "we could take",
+# P4d: "we could take" left the list: Oleh's APPROVED example says "we could take it on under your name"
+SALES_HINT_PHRASES = ["extra hands", "in case a project comes up", "if you need", "we'd be glad to help", "we could help",
                       "take that off your hands"]
 # Generalisations about THEIR clients or money written as if known (planning chat, 27 Nov: "Cases like those usually come with ad budgets").
 GENERALISATIONS = ["usually come with", "come with ad budgets", "ad budgets", "big budgets", "budgets to", "must have budget",
@@ -292,6 +339,55 @@ FALSE_DISCLAIMERS = ["no agenda", "nothing to sell", "not selling anything", "no
                      "no sales pitch", "not a sales pitch", "no strings attached", "no hidden agenda", "not here to sell"]
 # The approach's stock case phrase repeated in most waves (P3b run): vary it or drop it; the link stands under the text anyway.
 CASE_STOCK = ["here's a similar project of ours", "here is a similar project of ours", "here's a similar project", "similar project of ours"]
+
+# ── P4d, the voice pass (METRO_PLAN 33; Oleh 1 Dec: "the machine wrote it", "tutoring"). Each is its own lint rule. ──
+# (2) staged hypothetical scenes: "When a pipe bursts or a roof starts leaking, the homeowner googles ...", "Picture a ...",
+# "Imagine ...", "The moment a ... needs ...". A plain question that starts "When a client asks ..., how do you ..." is not a scene.
+_SCENE_WHO = (r"(?:a|an|the|someone|somebody|your|their|people|homeowners?|patients?|customers?|buyers?|shoppers?|clients?|guests?|"
+              r"users?|visitors?|families|parents|students|drivers|owners?)")
+STAGED_SCENE = [
+    re.compile(r"(?:^|[.?!]\s+|\n)(?:When|Whenever|Once|Every time|As soon as)\s+" + _SCENE_WHO + r"\b[^.?!\n]{2,140},\s*"
+               r"(?:the|a|an|they|he|she|it|their|that|this|people|homeowners?|patients?|customers?|buyers?|shoppers?|guests?|"
+               r"someone|everyone|nobody)\b"),
+    re.compile(r"(?:^|[.?!]\s+|\n)(?:Picture|Imagine)\b"),
+    re.compile(r"\b(?:picture|imagine)\s+(?:a|an|this|that|yourself|if|what|how|being)\b", re.I),
+    re.compile(r"\bthe moment (?:a|an|someone|somebody|your|their|people|homeowners?|patients?|customers?|buyers?)\b", re.I),
+]
+# (4) "not just X but Y", "it's less about X and more about Y", "it isn't X, it's Y"
+CONTRAST = re.compile(r"\bnot (?:just|only|simply|merely)\b[^.?!\n]{1,80}\bbut\b|\bless about\b[^.?!\n]{1,80}\bmore about\b|"
+                      r"\b(?:it|this|that)(?:\s+is\s+not|\s+isn't|'s\s+not|\s+wasn't|\s+was\s+not)\b[^.?!;\n]{1,60}[,;]\s*"
+                      r"(?:it|this|that)(?:'s|\s+is|\s+was)\b|\b(?:it|this|that)(?:'s| is)(?: not|n't) (?:really )?about\b", re.I)
+# (6) tidy moral endings and announcer lines
+MORAL = re.compile(r"\bthat matters:|\bhere's how (?:it|this|that) (?:would )?works?\b|\bhere's the thing\b|\bthe bottom line\b|"
+                   r"\band that's (?:the one|who|what|where|why)\b|\bthat's what (?:wins|gets|makes|separates)\b|\bthe result\?|"
+                   r"\band that makes all the difference\b|\bthat's the difference\b", re.I)
+# (8) the extended word list (crucial, vital, ...; leverage / seamless / unlock / game-changer are in BANNED already)
+AI_WORDS = re.compile(r"\b(?:crucial|vital|robust|streamlin(?:e|es|ed|ing)|elevat(?:e|es|ed|ing)|tailored|navigat(?:e|es|ed|ing)|"
+                      r"leverag(?:es|ed|ing)|moreover|furthermore|game[- ]changers?)\b|\bdon't hesitate\b|\bi'd love to\b|"
+                      r"\b(?:excited|thrilled) to\b|\bit's worth noting\b|\bworth noting\b|\bthat said\b|"
+                      r"\blandscape\b(?!\s+(?:design|architect|lighting|maintenance|contractor|company|companies|business|crew|services?))", re.I)
+# (9) a fact about how their WEBSITE is organised is never a hook (Oleh's note a: "sits under Paid Media, next to a Google Ads one")
+SITE_LAYOUT = re.compile(r"\b(?:sits?|sitting|listed|filed|tucked|grouped|placed)\s+under\b|\b(?:sits?|sitting|listed|filed|tucked|grouped|"
+                         r"placed)\s+in\s+(?:the\s+|your\s+|their\s+)?(?:menu|footer|header|section|tab|category|sidebar)\b|"
+                         r"\bin (?:your|the|their) (?:menu|footer|header|navigation|nav|sidebar|top bar)\b|"
+                         r"\b(?:your|their) (?:site's |website's )?(?:menu|footer|navigation)\b|\bunder the [A-Z][\w &]{1,30} (?:tab|menu|section)\b", re.I)
+NEXT_TO_A = re.compile(r"\bnext to (?:a|an|the)\b", re.I)
+SITE_WORDS = re.compile(r"\b(?:page|pages|section|menu|category|categories|tab|footer|header|listed|sits|case stud(?:y|ies)|homepage|site)\b", re.I)
+# (10) claims about IT Force stay true: never "a lot of", "many agencies", numbers we do not have
+INFLATED = re.compile(r"\b(?:we|we've|we're|we have|we've done|our team)\b[^.?!\n]{0,50}(?<!as )(?<!how )\b(?:a lot of|lots of|many|"
+                      r"dozens of|hundreds of|countless|numerous|plenty of|tons of)\b|\bmany agencies\b", re.I)
+# P4d (METRO_PLAN 31): the case line stands on its own under the message; no pointer sentence to it
+CASE_POINTER = re.compile(r"\bbelow\b|\bsee (?:the )?(?:link|case)\b|\bhere it is\b|\b(?:here's|here is) (?:one|a case|the case|an example)\b|"
+                          r"\bone close to\b|\banother [\w ]{0,30}project of ours\b|\blink (?:is )?(?:under|after)\b", re.I)
+# the agency line has no tip email (note c): a lesson in Email 3 is caught
+AGENCY_LESSON = re.compile(r"\btips?\b|\badd(?:ing)? (?:negatives|negative keywords)\b|\bone setting\b|\btry (?:adding|splitting|setting|"
+                           r"using|turning)\b|\bmake sure (?:you|your)\b", re.I)
+# (5) question softeners: at most ONCE per chain, most questions plain (code strips the extra ones; the check counts them)
+SOFTENERS = ["Just curious", "Out of curiosity", "I'm curious", "I was wondering", "So I'm curious", "So I wanted to ask", "By the way",
+             "Curious"]
+SOFTENER_RX = re.compile(r"(?:^|(?<=[.?!]\s)|(?<=\n))\s*(?:" + "|".join(re.escape(x) for x in sorted(SOFTENERS, key=len, reverse=True))
+                         + r")\s*[,:]\s*", re.I)
+SOFTENER_ANY = re.compile(r"\b(?:just curious|out of curiosity|i'm curious|i was wondering|so i wanted to ask)\b", re.I)
 # The niche-specific reason for the "why it matters" line (Oleh: for food and beverage, shoppers google "where to buy"; Shopping and
 # branded search turn a social campaign into a sale). Keyed by cases.NICHE_TAGS; the model says it in its own words.
 NICHE_WHY = {
@@ -323,6 +419,38 @@ NICHE_WHY = {
     "hr / staffing": "employers search for a recruiter in their field when a hire is urgent",
 }
 GENERIC_WHY_FALLBACK = "clients usually ask about search once their other channels work: people google what they have just seen"
+
+# P4d (METRO_PLAN 33, rule 1): NICHE_WHY above explains their clients' customers to an agency that already knows them ("homeowners
+# google a plumber when something breaks" to an agency for plumbers) - Oleh: "tutoring". The prompt gives OUR VIEW instead: what WE
+# see when we run accounts like those (the approved Brad example: "Those accounts are steady until the weather turns, and then
+# everyone needs more at once."). Background for the model, never a line to copy; NICHE_WHY stays for reference only.
+OUR_VIEW = {
+    "home services": "those accounts are steady until the weather turns, and then everyone needs more at once",
+    "legal": "law firm clicks are expensive, so most of the work is keeping the spend on the case types the firm actually takes",
+    "dental": "dental accounts live on local search and Maps, and most of the work is in the calls: which ones turn into bookings",
+    "medical": "clinic accounts need care with ad policies on treatments, and most of the spend goes to a few local searches",
+    "med spa / aesthetics": "treatment searches swing with seasons and promotions, and ad policies on some treatments take real care",
+    "e-commerce": "in store accounts most of the work is the product feed and Shopping, not the text ads",
+    "food & beverage": "in food and drink accounts, Shopping and branded search do most of the selling once social has done its part",
+    "real estate": "real estate accounts bring plenty of cheap leads; the work is in sorting the ones that turn into listings",
+    "restaurants / hospitality": "for restaurants and hotels, Maps and the local results bring most of the bookings, and reviews move them",
+    "saas / tech": "SaaS accounts spend a lot on searches that never turn into a demo, so much of the work is cutting that",
+    "b2b": "B2B accounts have long cycles, so the work is in following a lead past the form and into sales",
+    "beauty": "beauty accounts sell through Shopping and searches for the product by name after people see it on social",
+    "fashion": "fashion accounts live on the product feed and Shopping; the creative matters less than the feed",
+    "finance": "finance accounts are strict on ad policies and expensive per click, so tracking which leads close matters most",
+    "automotive": "dealer and repair accounts are local and seasonal, and most of the value is in the calls",
+    "construction": "contractor accounts are local and lumpy: a few good jobs a month pay for the whole account",
+    "professional services": "service firm accounts get few clicks, so each one has to be the right search",
+    "education": "education accounts peak around enrolment dates, and the rest of the year is about keeping costs down",
+    "fitness": "gym and studio accounts peak in January and after summer; the rest of the year is about keeping the cost per sign-up down",
+    "furniture": "furniture accounts sell through Shopping and long consideration; people come back several times before they buy",
+}
+
+
+def our_view(niche: str | None) -> str:
+    """P4d: what WE see in accounts of this client niche (background for the model; '' = nothing to say for this niche)."""
+    return OUR_VIEW.get(str(niche or ""), "")
 
 PROPER = ["Google Ads", "Google Partner", "Google Business Profile", "Google", "IT Force", "LinkedIn", "HubSpot", "Shopify", "Meta",
           "TikTok", "Amazon", "Microsoft", "Salesforce", "Klaviyo", "Semrush", "BigCommerce", "WooCommerce", "Clutch", "Instagram",
@@ -436,6 +564,86 @@ def _strip_leadin(q: str) -> str | None:
 
 def _sentences(p: str) -> list[str]:
     return [x for x in re.split(r"(?<=[.?!])\s+", p.strip()) if x]
+
+
+# ── P4d (METRO_PLAN 31): messages breathe. A deterministic splitter after the model answers: before the offer sentence, before the
+# final question, then at sentence ends while a paragraph is still over PARA_MAX words. Never inside a sentence, a URL or a quote.
+_ABBR_END = re.compile(r"(?:\b(?:Dr|Mr|Mrs|Ms|St|Jr|Sr|Inc|Ltd|Co|Corp|vs|etc|approx|No|Mt|Ft)|\be\.g|\bi\.e|\bU\.S|\bU\.K|(?<![A-Za-z])[A-Z])\.$")
+OFFER_RX = re.compile(r"\bwe (?:can|could|'d|would)\b|\bwe(?:'d| would) be\b|\bunder (?:your|the agency's|their) (?:name|brand)\b|"
+                      r"\bbehind[- ]the[- ]scenes\b|\bwhite[- ]label\b|\bsend us\b|\bhand us\b|\bpilot audit\b|\bmini[- ]audit\b|"
+                      r"\btake (?:it|that|them|this|some of (?:it|that)) (?:on|off)\b|\bI'm here\b", re.I)
+
+
+def split_sentences(p: str) -> list[str]:
+    """Sentences of one paragraph: a split only at whitespace after . ? ! (and a closing quote or bracket), never after a common
+    abbreviation or an initial, never inside a quoted span. A URL has no whitespace inside, so it is never cut."""
+    out, start = [], 0
+    for m in re.finditer(r"[.?!][\"”’')\]]*\s+", p):
+        chunk = p[start:m.end()]
+        if chunk.count('"') % 2 == 1 or chunk.count("“") > chunk.count("”"):
+            continue                                   # inside a quotation
+        if _ABBR_END.search(p[start:m.start() + 1]):
+            continue
+        out.append(chunk.strip())
+        start = m.end()
+    if p[start:].strip():
+        out.append(p[start:].strip())
+    return out
+
+
+def _cap_words(sents: list[str], max_words: int) -> list[str]:
+    """Join sentences into paragraphs of at most max_words, cutting at the sentence end that makes the parts most even."""
+    if _wc(" ".join(sents)) <= max_words or len(sents) == 1:
+        return [" ".join(sents)]
+    best, cut = None, 1
+    for k in range(1, len(sents)):
+        a, b = _wc(" ".join(sents[:k])), _wc(" ".join(sents[k:]))
+        score = max(a, b)
+        if best is None or score < best:
+            best, cut = score, k
+    return _cap_words(sents[:cut], max_words) + _cap_words(sents[cut:], max_words)
+
+
+def breathe(paras: list[str], max_words: int = PARA_MAX) -> list[str]:
+    """Short paragraphs (observation / what it means / offer / question). The words are never changed, only the blank lines."""
+    out: list[str] = []
+    for p in paras:
+        p = re.sub(r"[ \t]*\n[ \t]*", " ", p.strip())
+        ss = split_sentences(p)
+        if len(ss) <= 1:
+            out.append(p)
+            continue
+        groups: list[list[str]] = [[ss[0]]]
+        offer_open = bool(OFFER_RX.search(ss[0]))
+        for k in range(1, len(ss)):
+            s = ss[k]
+            last_q = k == len(ss) - 1 and s.rstrip("\"”’') ").endswith("?")
+            if last_q:
+                groups.append([s])
+            elif OFFER_RX.search(s) and not offer_open:
+                groups.append([s])
+                offer_open = True
+            else:
+                groups[-1].append(s)
+        for g in groups:
+            out.extend(_cap_words(g, max_words))
+    return [x for x in out if x.strip()]
+
+
+def limit_softeners(paras: list[str], state: dict) -> list[str]:
+    """Rule 5: a question softener ("Just curious,", "Out of curiosity,", ...) at most ONCE per chain. The first one the model wrote
+    is kept; every later one is taken out (the question starts with a capital). `state["used"]` carries across the messages."""
+    out = []
+    for p in paras:
+        def strip(m):
+            if not state.get("used"):
+                state["used"] = m.group(0).strip(" ,:")
+                return m.group(0)
+            return m.group(0)[:len(m.group(0)) - len(m.group(0).lstrip())] + "\x00"
+        q = SOFTENER_RX.sub(strip, p)
+        q = re.sub("\x00([a-z])", lambda m: m.group(1).upper(), q).replace("\x00", "")
+        out.append(q)
+    return out
 
 
 def soften_final(paras: list[str], used: set, n: int, bridge: bool = False) -> list[str]:
@@ -637,6 +845,12 @@ def join_email(first: str, paras: list[str], sender: str = "Artem") -> str:
     return "\n\n".join([f"Hi {first}," if first else "Hi,"] + paras + [sender])
 
 
+def _li_paras(body: str) -> list[str]:
+    """The content paragraphs of a LinkedIn message (the greeting line taken off)."""
+    t = GREETING_RX.sub("", str(body or "").replace("\r\n", "\n").strip(), count=1)
+    return [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]
+
+
 def join_linkedin(first: str, paras: list[str]) -> str:
     """A LinkedIn chat message (P4b L2 / L3): the greeting line, then the paragraphs; no sign-off (the name is on the profile)."""
     return "\n\n".join([f"Hi {first}," if first else "Hi,"] + paras)
@@ -672,11 +886,12 @@ def apply_rules(touches: list[dict], *, first: str, company: str, seed: int = 0,
                 protect_extra: list[str] | None = None, proper: set[str] | None = None, used_before: set | None = None) -> list[dict]:
     """touches: [{step, job, channel, subject, body, leadin}] in send order -> the same list with the deterministic rules made true.
     Intro and pointer are left as built. `used_before`: question lead-ins of earlier waves (never reused for the same lead)."""
-    used = set(used_before or set())
+    # P4d (METRO_PLAN 33 rule 5): code no longer ADDS a softener to every question (P3b's soften_final / the first email's "So I
+    # wanted to ask:" bridge); it keeps at most ONE per chain and takes the rest out. `used_before`: an earlier wave used one already.
+    soft = {"used": "earlier wave" if used_before else None}
     leadins_used: set = set()
     extra = [company, *(protect_extra or [])]
     out = []
-    first_email = next((i for i, t in enumerate(touches) if t["channel"] == "email"), -1)
     for i, t in enumerate(touches):
         t = dict(t)
         if t["job"] in ("intro", "pointer"):
@@ -684,6 +899,7 @@ def apply_rules(touches: list[dict], *, first: str, company: str, seed: int = 0,
             continue
         if t["job"] in ("li_hook", "li_close"):           # P4b: chat messages: "Hi <first>," then short paragraphs, no subject, no sign-off
             paras = [fix_marks(humanize(p, extra), extra) for p in split_email(t.get("body") or "", sender)]
+            paras = breathe(limit_softeners(paras, soft))
             t["body"] = join_linkedin(first, paras)
             t["subject"] = None
             out.append(t)
@@ -696,7 +912,7 @@ def apply_rules(touches: list[dict], *, first: str, company: str, seed: int = 0,
                 leadins_used.add(got)
         if t["job"] == "close" and paras and OPENER_LIKE.search(paras[0]) and _wc(paras[0]) <= 12 and "?" not in paras[0]:
             paras[0] = pick(CLOSE_OPENERS, seed)
-        paras = soften_final(paras, used, seed + i, bridge=(i == first_email))
+        paras = breathe(limit_softeners(paras, soft))
         t["body"] = join_email(first, paras, sender)
         if t.get("subject") and not t.get("reply"):
             t["subject"] = subject_case(fix_marks(t["subject"], extra), proper)
@@ -879,10 +1095,49 @@ def lint_message(t: dict, *, tagline_texts: list[str] | None = None, sender: str
             f("length", f"{what} has {_wc(content)} words ({WORDS_MAX[job]} at most)")
     if job in ("li_hook", "li_close") and t.get("subject"):
         f("subject", "a LinkedIn message has no subject")
-    if t.get("channel") == "email" and job in ("hook", "approach", "value4", "close"):
-        q = _final_question(body, sender)
-        if job in ("approach", "value4", "hook") and q and not HAS_LEADIN.match(q) and not re.match(r"^(Would|Does that sound|Which)", q):
-            f("question", "the final question has no soft lead-in")
+    # P4d: the P3b rule "the final question has no soft lead-in" is gone: most questions are plain now (METRO_PLAN 33 rule 5)
+    # ── P4d, the voice pass (METRO_PLAN 33); intro and pointer are built by code and are not held to these
+    if job not in ("intro", "pointer"):
+        flat_full = full.replace("\n", " \n")
+        for rx in STAGED_SCENE:
+            m = rx.search(flat_full)
+            if m:
+                f("staged_scene", f'a staged scene ("{m.group(0).strip(" .?!")[:60]}"): say what WE see in our own work instead')
+                break
+        m = CONTRAST.search(full)
+        if m:
+            f("contrast", f'the "not just X but Y" / "less about X, more about Y" figure ("{m.group(0)[:60]}")')
+        m = MORAL.search(full)
+        if m:
+            f("moral", f'a tidy moral ending or announcer line ("{m.group(0)}")')
+        for m in AI_WORDS.finditer(full):
+            f("ai_word", f'a word from the AI list ("{m.group(0)}")')
+            break
+        m = SITE_LAYOUT.search(full)
+        if not m:
+            for sent in _sentences(body.replace("\n", " ")):
+                if NEXT_TO_A.search(sent) and SITE_WORDS.search(sent):
+                    m = NEXT_TO_A.search(sent)
+                    break
+        if m:
+            f("site_layout", f'a fact about how their website is organised ("{m.group(0)}"): facts are about their clients or their work')
+        m = INFLATED.search(full)
+        if m:
+            f("inflated", f'an inflated claim about us ("{m.group(0)[:60]}"): say only what is true ("we\'ve run Google Ads for ...")')
+        model_paras = split_email(body, sender) if t.get("channel") == "email" else _li_paras(body)
+        if model_paras and model_paras[-1].rstrip().endswith(":"):
+            f("case_pointer", "the message ends on a line with a colon: the case line stands on its own under the message")
+        else:
+            m = CASE_POINTER.search(body)
+            if m:
+                f("case_pointer", f'a pointer to the case line ("{m.group(0)}"): the case line stands on its own under the message')
+        long_p = [_wc(p) for p in model_paras if _wc(p) > PARA_FLAG]
+        if long_p:
+            f("paragraph", f"a paragraph of {long_p[0]} words: break it into short paragraphs (about {PARA_MAX} words at most)")
+        if job in ("value", "value4") and t.get("segment") == "agency":
+            m = AGENCY_LESSON.search(full)
+            if m:
+                f("lesson", f'a tip or lesson in an agency email ("{m.group(0)}"): they are the experts; Email 3 carries the second case')
     if t.get("channel") == "email":
         if not re.match(r"^\s*Hi\b", body):
             f("greeting", 'an email opens with "Hi <first name>,"')
@@ -978,6 +1233,19 @@ def lint_wave(touches: list[dict], *, names: list[str], tagline_texts: list[str]
                 chain.append({"rule": "leadin_twice", "text": f'the lead-in "{key}" is used twice in the wave (steps {seen[key]} and {t["step"]})'})
             else:
                 seen[key] = t["step"]
+    # P4d (METRO_PLAN 33 rule 5): a question softener at most ONCE in the whole chain (both waves)
+    soft_steps = [t["step"] for t in touches if t["job"] not in ("intro", "pointer") and SOFTENER_ANY.search(str(t.get("body") or "").replace("’", "'"))]
+    if len(soft_steps) > 1:
+        chain.append({"rule": "softeners", "text": f"question softeners (\"Just curious,\", \"Out of curiosity,\" ...) in {len(soft_steps)} "
+                                                   f"messages (steps {', '.join(str(x) for x in soft_steps)}): once per chain at most"})
+    # P4d (METRO_PLAN 32): never the same case twice in a wave
+    case_steps: dict = {}
+    for t in touches:
+        if t.get("case_id"):
+            case_steps.setdefault((t.get("wave"), t["case_id"]), []).append(t["step"])
+    for (_wv, _cid), st_ in case_steps.items():
+        if len(st_) > 1:
+            chain.append({"rule": "case_twice", "text": f"the same case is attached twice in one wave (steps {', '.join(str(x) for x in st_)})"})
     for t in touches:
         if t["job"] == "pointer":
             src = next((x for x in touches if x["step"] == t.get("after_step")), None)
@@ -1006,27 +1274,64 @@ def niche_why(niche: str | None) -> str:
     return NICHE_WHY.get(str(niche or ""), GENERIC_WHY_FALLBACK)
 
 
+# P4d (METRO_PLAN 33): Oleh's APPROVED example (1 Dec, Brad L. / NetConnect Digital Agency, Email 1) and the Eric shapes of his
+# review notes (b) and (c). STYLE MODELS in the prompt, never copied word for word into another lead's message.
+BRAD_EXAMPLE = ("Hi Brad,\n\nSaw that most of NetConnect's clients are home services: movers, HVAC, plumbing, roofing.\n\n"
+                "We've run Google Ads for repair and home-service businesses, often behind other agencies' names. Those accounts are "
+                "steady until the weather turns, and then everyone needs more at once.\n\n"
+                "If search ever gets more than your team can carry, we could take it on under your name.\n\n"
+                "How do you handle it when several of those clients want more at the same time?\n\nArtem")
+ERIC_APPROACH_EXAMPLE = ("Hi Eric,\n\nSaw you've done SEO for a family law firm. Law firms usually want Google Ads running next to it, "
+                         "and that's the part we can take off your plate.\n\nEverything goes out under Digital Neighbor's name, and we "
+                         "never talk to your client. Send us one account you're stretched on and we'll scope it, or start with a free "
+                         "pilot audit under your brand.\n\nWhich part of a law firm account takes your team the most time?\n\nArtem")
+ERIC_CASE2_EXAMPLE = ("Hi Eric,\n\nOne more from our side, since you work with law firms: we ran Google Ads for a family law "
+                      "practice.\n\nIf a law firm client ever needs more than your team has hours for, I'm here.\n\nArtem")
+
+
+def _quote_example(t: str) -> str:
+    return "\n".join("    | " + x for x in t.split("\n"))
+
+
 def style_rules_text(sender: str = "Artem") -> str:
-    return f"""HUMAN WRITING STYLE (DevScout's rules, Oleh 27 Nov 2026, and his FIREBELLY review of 28 Nov; code checks every one of them afterwards):
+    return f"""HUMAN WRITING STYLE (DevScout's rules, Oleh's FIREBELLY review of 28 Nov and his VOICE PASS of 1 Dec; code checks them afterwards):
 - {ONE_ANGLE_RULE}
-- STATE THE OBSERVED FACT PLAINLY, in your own words, in one sentence: "your services cover social, creators, paid social and retail
-  media, but not search". Never vague praise ("strong on social and branding", "impressive work", "love what you're doing") and never
-  a compliment close ("keep up the great work"). Never read their tagline or positioning line back to them, never list more than two
-  names (clients, cases, badges), never a follower count or any number about the person.
-- The reason it matters is about THEIR clients' niche (the WHY line given below), never the generic "I've seen that when an agency
-  ..." / "I've noticed that when an agency ...".
-- No filler openers: never "Came across", "I came across", "I stumbled upon", "Hope you're well". Open on the fact (as in the
-  reference) or with the lead-in given for it. Every follow-up opens on THIS company (their name or "your ...").
-- The reference shape for the hook message (Oleh approved it): "{FIREBELLY_EXAMPLE}"
-- ONE question per message at most, a soft one about THEM. Every email question opens with a soft lead-in
-  ({' / '.join(x.strip() for x in SOFT_LEADINS)}); code adds one if you leave it out.
+- THEY ARE THE EXPERTS. Never explain their own business or their clients' customers to them (an agency that serves plumbers knows
+  homeowners google plumbers; a PPC agency knows negative keywords). Say what WE see in our own work instead (OUR VIEW), as one
+  plain observation from running such accounts. A small honest admission is fine.
+- No staged scenes: never "When a pipe bursts ..., the homeowner googles ...", "Picture a ...", "Imagine ...", "The moment a ...".
+- No "not just X but Y", "it's less about X and more about Y", "it isn't X, it's Y". No tidy moral endings ("..., and that's the one
+  that gets the call"), no announcer lines ("That matters:", "Here's how it would work:", "Here's the thing").
+- No balanced pairs and triads in every sentence: one list per message at most. Vary the sentence length: put a short sentence next
+  to a longer one. Plain verbs.
+- Questions: ONE per message at most, PLAIN ("How do you handle it when ...?"). A softener ("Just curious,", "Out of curiosity,",
+  "I'm curious,", "I was wondering,") at most ONCE in the whole chain; code takes out the extra ones.
+- Never these words: crucial, vital, robust, streamline, elevate, unlock, tailored, seamless, leverage, navigate, landscape,
+  game-changer, "don't hesitate", "I'd love to", "excited to", moreover, furthermore, "it's worth noting", "that said".
+- STATE THE OBSERVED FACT PLAINLY, in one sentence, and make it about THEIR CLIENTS or THEIR WORK, leading to the offer. Never a fact
+  about how their website is organised (menus, categories, which section a page sits under, what sits next to what, footers).
+  Never vague praise ("strong on social and branding", "impressive work") and never a compliment close. Never read their tagline
+  back to them, never list more than two names (clients, cases, badges), never a follower count or any number about the person.
+- Claims about IT Force stay TRUE: "we've run Google Ads for repair and home-service businesses" only for a niche where a case of
+  ours is named below; never "a lot of", "many agencies", "dozens of", never a number we do not have.
+- No filler openers: never "Came across", "I came across", "I stumbled upon", "Hope you're well". Every follow-up opens on THIS company
+  (their name or "your ...").
+- SHORT PARAGRAPHS with a blank line between them: the observation / what we see / the offer / the question, none over about 45
+  words (code splits longer ones at sentence ends).
+- STYLE MODELS (Oleh approved them; learn the voice, NEVER copy their sentences into this person's messages):
+  The approved hook email:
+{_quote_example(BRAD_EXAMPLE)}
+  An approach email in the right shape (the delivery facts in 1-2 sentences of its own words):
+{_quote_example(ERIC_APPROACH_EXAMPLE)}
+  The agency Email 3 with a second case (the case line itself is added under the signature by code):
+{_quote_example(ERIC_CASE2_EXAMPLE)}
 - Contractions always (we're, it's, don't, we've). "I" for the observation and the question, "we" for IT Force.
 - Never label the reader ("agency owners", "decision makers"); write to one person. Never ask for a call or a meeting.
 - Our role: "the behind-the-scenes Google Ads and SEO team for agencies, under your name"; "white-label" may be used instead (the
   approach is a good place), never both words in one message.
 - Agency proof only VAGUE: "we already work behind a few agencies". No numbers, countries, durations or partner names.
-- The case link is added by code under its message; never announce it with "Here's a similar project of ours" (every wave said
-  that): at most a few plain words of your own that tie it to their clients, or nothing.
+- The case line ("<case title>: <link>") is added by code UNDER the message; never point at it ("below", "Here's a similar project
+  of ours", "Below is one close to ...", a line ending with a colon) and never write the link.
 - No false disclaimers: never "no agenda", "nothing to sell", "not selling anything", "no pitch", "no strings attached".
 - Emails: "Hi <first name>," on the first line, short paragraphs, signed "{sender}" on the last line. Subjects short, sentence case,
   proper nouns capitalised (for example "Google Ads for TISKON clients"). Plain text. The approach email stays under 120 words.
