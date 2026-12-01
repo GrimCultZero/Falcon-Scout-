@@ -192,7 +192,8 @@ def available_hooks(s: Session, lead: MetroLead, segment: str, exclude_touch_ids
 def usable_facts(hooks_: list[MetroHook]) -> list[MetroHook]:
     """Hooks a message may recite, best first: no vanity numbers about the person, no bare role; company facts before person facts."""
     out = [h for h in hooks_ if (hk.resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]) or "") not in NO_FACT_KINDS
-           and not writing.VANITY.search(h.fact or "") and not POSITIONING.search(h.fact or "")]
+           and not writing.VANITY.search(h.fact or "") and not POSITIONING.search(h.fact or "")
+           and not writing.SITE_LAYOUT.search(h.fact or "")]     # P4d (Oleh's note a): how their site is organised is never a fact to recite
 
     def rank(h):
         k = hk.resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]) or ""
@@ -371,8 +372,9 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
             titles.append(c["title"])
     case_line = ""
     if titles:
-        case_line = (f"CASE (attached by code under the message named above): {'; '.join(chr(34) + t + chr(34) for t in titles)}. Never say "
-                     f"for whom or how it was delivered and never quote its numbers.")
+        case_line = (f"CASE (attached by code under the message named above): {'; '.join(chr(34) + t + chr(34) for t in titles)}. Never name "
+                     f"the client, never say how it was delivered and never quote its numbers; say what kind of work it was only in the "
+                     f"words its title gives.")
     seg_line = ("agency: we would be their behind-the-scenes Google Ads and SEO team for THEIR clients, under their name. Never "
                 "audit their own website." if seg == "agency" else
                 "niche: a direct client who could hire IT Force for their own Google Ads, SEO or website.")
@@ -464,8 +466,12 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     vstep = next((x["step"] for x in p["steps"] if x["job"] in ("value", "value4")), None)
     if seg == "agency" and vstep is not None:
         taken = {c["id"] for c in case_for.values() if c}
+        # "for the SAME client niche": the niche of the case the approach carries (or the angle's niche); the copy's first plan
+        # gave a law-firm agency a cosmetics store through its second niche
+        appr_case = case_for.get(next((x["step"] for x in p["steps"] if x["job"] == "approach"), -1))
+        same = (appr_case or {}).get("niche_match") or angle["niche"]
         alt = [r for r in cases.match_cases(s, angle["niches"], set(angle["services"]))
-               if r["niche_match"] and r["service_match"] and r["id"] not in taken] if angle["niches"] else []
+               if r["niche_match"] and r["niche_match"] == same and r["service_match"] and r["id"] not in taken] if same else []
         if alt:
             case_for[vstep] = alt[0]
             value_kind = "case2"

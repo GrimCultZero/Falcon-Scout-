@@ -1102,7 +1102,7 @@ def lint_message(t: dict, *, tagline_texts: list[str] | None = None, sender: str
         for rx in STAGED_SCENE:
             m = rx.search(flat_full)
             if m:
-                f("staged_scene", f'a staged scene ("{m.group(0).strip(" .?!")[:60]}"): say what WE see in our own work instead')
+                f("staged_scene", f'a staged scene ("{m.group(0).strip(" .?!" + chr(10))[:60]}"): say what WE see in our own work instead')
                 break
         m = CONTRAST.search(full)
         if m:

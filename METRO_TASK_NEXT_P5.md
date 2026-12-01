@@ -59,7 +59,7 @@ any SMTP/IMAP account Oleh enters later, and with a local fake SMTP/IMAP server 
    service</a>." The plain-text part shows the same sentence with the URL in brackets. The chain writer marks the anchor phrase; the URL
    is still attached by code only, never written by the model. No PDFs. LinkedIn cannot carry hyperlinks: there the "<case title>:
    <url>" line stays (P4d shape). The review card shows the email as it will look (anchor underlined). Test that Gmail renders it.
-8. A SECOND case in the wave when one exists (Oleh, 1 Dec): the approach email carries the best-matching case; Email 3 (the value /
+8. [done in P4d, for the AGENCY line: Email 3 carries the second case, no tip email] A SECOND case in the wave when one exists (Oleh, 1 Dec): the approach email carries the best-matching case; Email 3 (the value /
    tip email) carries a DIFFERENT matching case when the case list has one for the same client niche (e.g. HVAC / plumbing and
    refrigerator repair for a home-services agency), never the same case twice in a wave, at most one case link per email. The email
    wave after a LinkedIn wave keeps P4b's rule (its cases differ from the LinkedIn one). Applies to new chains; existing drafts get it

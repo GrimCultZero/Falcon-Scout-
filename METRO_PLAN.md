@@ -313,18 +313,18 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
     platform sign ("Shortlist · 79"); while a run is going, the segment between the stations it connects animates lightly (transform /
     opacity only). Metro opens each campaign on the step that needs Oleh next (e.g. Chains when chains wait for review), not on Import;
     runs keep going when he switches steps. Same look as the brand-refresh draft (docs/brand-refresh/Metro.dc.html).
-30. Oleh, 1 Dec (cosmetic): the metro-line stations show a cyan rectangle (focus / hover outline box) around the station when hovered
+30. [done P4d] Oleh, 1 Dec (cosmetic): the metro-line stations show a cyan rectangle (focus / hover outline box) around the station when hovered
     or clicked. Remove that frame: no outline box on hover or click; keep keyboard focus visible in a subtle way (e.g. the station ring
     thickens) so Tab still works.
-31. [in P4d] Oleh, 1 Dec: messages must breathe - short paragraphs with blank lines (observation / why it matters / offer / question),
+31. [done P4d] Oleh, 1 Dec: messages must breathe - short paragraphs with blank lines (observation / why it matters / offer / question),
     none over ~45 words; 29 of 250 stored touches had a block over 55 words (Brian Dordevic's L2/L3). And the LinkedIn case line
     ("For your legal clients:" then the URL two lines below) reads as a dangling sentence: use the email shape "<case title>: <url>".
-32. Oleh, 1 Dec (in P5, parked in METRO_TASK_NEXT_P5.md, Part A items 7-8): case studies in emails as a HYPERLINK on natural words
+32. [second half done P4d: the agency Email 3 = a second case of the same niche; the hyperlink stays for P5] Oleh, 1 Dec (in P5, parked in METRO_TASK_NEXT_P5.md, Part A items 7-8): case studies in emails as a HYPERLINK on natural words
     ("Here's a similar case: <link>Google Ads for a refrigerator repair service</link>"), not a bare URL under the signature and not a
     PDF: multipart email (plain text + minimal HTML, no images or tracking); LinkedIn keeps "<case title>: <url>" (no hyperlinks there).
     And a second, different matching case in Email 3 when one exists (e.g. HVAC/plumbing + refrigerator repair for home-services
     agencies); never the same case twice in a wave, at most one case link per email.
-33. DECISION (Oleh, 1 Dec) - the VOICE PASS, a rule for all future chains (task P4e, collected with more fixes from Oleh's review):
+33. [done P4d, see DESIGN.md section 25 "How P4d built it"] DECISION (Oleh, 1 Dec) - the VOICE PASS, a rule for all future chains (task P4e, collected with more fixes from Oleh's review):
     Structural AI tells to avoid (prompt + checks where a string check is honest): (1) explaining their own business to them (an agency
     for plumbers knows homeowners google plumbers) - say what WE see from our own work instead; (2) staged hypothetical scenes ("When a
     pipe bursts..., the homeowner googles..., and the business that ... gets the call"); (3) balanced pairs and triads everywhere ("X or

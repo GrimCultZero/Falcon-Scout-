@@ -11544,3 +11544,17 @@ Continued the session paused last night (entry above). Branch metro/phase-4c, me
 - Tests: new tests/metro/test_metro_p4c.py and p4c-ui.test.js; pins updated in test_metro_phase3b.py (tagline), metro-ui.test.js
   (card numbers), p4a-ui / phase3-ui (the states line words).
 - Gotcha: the header strip already uses `.mt-chip`; the filter chips are `.mt-fchip`.
+
+
+## 2026-12-01 - Metro P4d: the voice pass, messages that breathe, case line, agency Email 3 = second case (branch metro/phase-4d)
+Oleh's review of the 29 "ready" chains stopped after three leads: the same AI tells everywhere. Fixed in the writer (METRO_TASK.md
+P4d, METRO_PLAN 30-33; details in DESIGN.md section 25 "How P4d built it"): voice rules + Oleh's approved Brad example and the Eric
+shapes in the prompt, string checks for the honest tells, no code-added softeners (at most one per chain), a deterministic paragraph
+splitter, LinkedIn case line "<title>: <url>", the agency line without a tip email (Email 3 = a second case of the same niche), the
+model's angle note as an amber note (not blocking), stations without a focus box. CHECKS_VERSION 2 re-checks stored chains at start.
+PART F NOT DONE: on the DB copy (tools/scratch_check.py --copy-live --no-frontend,
+C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-153543\upwork_jobs_copy.db) every model call failed: the CLI bridge answers
+"Claude Code can't use your Claude subscription, usually because a payment is past due". ai_provider.json is "cli", so the LIVE
+Write chains click fails the same way until the subscription is fixed. What was done instead: the 4 leads' plans and prompts were
+built on the copy without the model; reading them found and fixed three writer problems (a site-layout fact recited, a second case
+from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Tests: node tests/run_all.mjs --python, all green.

@@ -315,6 +315,13 @@ with S() as s:
     prompt_cb = ch.build_prompt(s, s.get(mdb.MetroLead, cat), s.get(mdb.MetroCampaign, CAMP), ctx)
 check(ctx["value_kind"] == "callback" and "comes back to the angle in new words" in prompt_cb, "no case and no fact left: a callback to the angle")
 
+# a fact about how their site is organised is never recited (Eric's approach fact on the copy: "filed under Paid Media")
+lay = mdb.MetroHook(id=901, fact="They publish a Family law SEO case study filed under Paid Media alongside a Google ads case study.",
+                    kind="case_study", source_field="website.case_studies", scope="company")
+okh = mdb.MetroHook(id=902, fact="Their case studies include Shopify development and ecommerce SEO work.", kind="case_study",
+                    source_field="website.case_studies", scope="company")
+check([h.id for h in ch.usable_facts([lay, okh])] == [902], "a site-layout fact is not a usable fact (never recited)")
+
 # the niche line keeps the tip
 with S() as s:
     ctx = ch.wave_context(s, s.get(mdb.MetroLead, nik), s.get(mdb.MetroCampaign, NICHE))
