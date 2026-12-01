@@ -93,3 +93,6 @@ router.include_router(_p4b)
 
 from .routes_p5 import p5 as _p5   # noqa: E402  P5 routes (Email Wizard: mailboxes, email campaigns, send, schedule, inbox sweep)
 router.include_router(_p5)
+
+from .routes_p5b import p5b as _p5b   # noqa: E402  P5 Part B routes (LinkedIn Wizard: campaigns, launches, the extension's next / report)
+router.include_router(_p5b)

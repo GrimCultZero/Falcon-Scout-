@@ -86,8 +86,9 @@ expected = {"metro_campaigns", "metro_companies", "metro_leads", "metro_hooks", 
 check(expected <= names, f"all 11 metro tables exist (missing: {sorted(expected - names)})")
 # Phase 1 adds two: the import audit and the Upwork-derived suppression candidates (METRO_HANDOFF, Phase 1).
 check(set(mdb.METRO_TABLES) == expected | {"metro_imports", "metro_suppression_candidates", "metro_scrape_jobs", "metro_visit_log", "metro_lh_pending",
-                                          "metro_mail_campaigns", "metro_mail_schedules", "metro_crm_cards"},
-      "METRO_TABLES lists the 11 plan tables plus metro_imports, metro_suppression_candidates (Phase 1), metro_scrape_jobs, metro_visit_log (Phase 2) and metro_lh_pending (P4a); P5: metro_mail_campaigns, metro_mail_schedules, metro_crm_cards")
+                                          "metro_mail_campaigns", "metro_mail_schedules", "metro_crm_cards",
+                                          "metro_li_campaigns", "metro_li_batches"},
+      "METRO_TABLES lists the 11 plan tables plus metro_imports, metro_suppression_candidates (Phase 1), metro_scrape_jobs, metro_visit_log (Phase 2) and metro_lh_pending (P4a); P5: the email campaigns, schedules, CRM cards, LinkedIn campaigns and launches")
 check({t: schema(t) for t in ("jobs", "proposals")} == before, "jobs and proposals schemas unchanged by Metro init")
 
 # migrate() adds a column a model gained later, only on metro_ tables
@@ -174,7 +175,7 @@ app = FastAPI()
 app.include_router(router)
 c = TestClient(app)
 h = c.get("/metro/health").json()
-check(h["ok"] is True and h["missing"] == [] and len(h["tables"]) == 19, "GET /metro/health ok, 19 tables (P5: the email campaigns, schedules and CRM cards)")
+check(h["ok"] is True and h["missing"] == [] and len(h["tables"]) == 21, "GET /metro/health ok, 21 tables (P5: email + LinkedIn wizards, CRM cards)")
 check(c.get("/metro/settings").json()["email_test_mode"] is True, "GET /metro/settings")
 total0 = c.get("/metro/suppression/stats").json()["total"]
 up = c.post("/metro/suppression/import", files={"file": ("ids.csv", io.BytesIO(b"member_id\n333\n444\n"), "text/csv")})

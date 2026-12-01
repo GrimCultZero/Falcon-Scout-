@@ -2342,3 +2342,28 @@ to L2's case (the approach); the card says which case was left out and why.
 - Schedules (`metro_mail_schedules`): a snapshot of fingerprints of what is due at the time; a changed chain = skipped; missed past
   the 2-hour catch-up; partial when the cap runs out (looks again every 5 minutes until the end of the next Kyiv day).
 - New tables: metro_mail_campaigns, metro_mail_schedules, metro_crm_cards (create_all; one new column metro_senders.config_json).
+
+### How P5 built it, Part B (2026-12-01): the LinkedIn Wizard on Metro's extension
+- DevScout's engine is COPIED into `metro-linkedin/` (li-limits.js, li-sender.js, li-page-actions.js, li-cdp.js, li-tally.js) with
+  `li-bridge.js` giving it the globals DevScout's background.js gave it and linking it to the backend. Extension renamed "Metro
+  LinkedIn", 0.3.0; it now needs Chrome's `debugger` permission (DevScout's sender types the message through it; Chrome shows a
+  "started debugging this browser" bar while it types). Metro changes to the engine: 3 messages an hour by default, and 9-18 on
+  weekdays in the account's time zone (`withinHours`; DevScout had dropped working hours); campaigns are always type "new" (any
+  earlier message in the thread = nothing is sent).
+- Backend (`api/metro/liwizard.py`, `routes_p5b.py`): `metro_li_campaigns` (approved chains of CONNECTED leads) and `metro_li_batches`
+  (one LAUNCH = one step L1/L2/L3 of one campaign, one confirmation, or a reply check). The FIRST real launch of a campaign holds ONE
+  lead. Caps per account (`config_json.li_caps`, DevScout's hard maxima 25 / 80 / 15) counted from `metro_send_log` (channel linkedin);
+  a send launch is handed out only within the hours. The extension takes the launch from `/metro/li/next`, reports each item to
+  `/metro/li/report`: SENDING (before the first keystroke) -> send log pending + touch "sending"; SENT -> sent; UNCONFIRMED (or a
+  launch that stops reporting for 3 hours mid-send) -> never handed out again. Stop on the page reaches the engine through the
+  report answer.
+- Profile URLs: Linked Helper exports store a Sales Navigator link as the profile URL (19 of 19 connected leads on the copy); the
+  engine needs linkedin.com/in/..., so `public_profile_url` builds it from the row's `public_id` / `public_id_2`; with none the row
+  says why and nothing is handed out.
+- Week mode per account (`gate.account_week_mode`, config_json.week_mode, else the global switch): in a Linked Helper week the backend
+  hands that account no scrape job, no launch, no reply check, and switching an account to it cancels its queued launches. Up to 3
+  messengers (`gate.MAX_MESSENGERS`).
+- Reply check: through Messages by name (DevScout's ReplyCheck: no profile visit, its own conversation cap). REPLIED / THEY_WROTE ->
+  `mail.sweep.record_inbound(channel="linkedin")` (DevScout's triage decides reply vs opt-out) -> stop_company (the email wave too) +
+  CRM card. An email reply stops the LinkedIn wave the same way. Messages sent through Linked Helper instead can be marked "done" for
+  the email wave's timing (`POST /metro/mail/leads/{id}/linkedin-done`).

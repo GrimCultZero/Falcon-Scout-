@@ -34,7 +34,7 @@ const store = typeof window !== 'undefined' ? window.localStorage : null
 const PAGE = 100
 const STATUS_COLOR = { new: METRO.teal, junk: '#b36b00', suppressed: METRO.errorText, previously_contacted: '#7a5af8' }
 
-export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null, active = true, rev = 0, onCreateCampaign, onOpenBrief, onOpenEmail }) {
+export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null, active = true, rev = 0, onCreateCampaign, onOpenBrief, onOpenEmail, onOpenLi }) {
   const [campaigns, setCampaigns] = useState(null)       // null while loading: the remembered campaign is kept, the picker never flashes
   const [data, setData] = useState({ total: 0, counts: {}, leads: [] })
   const [pipe, setPipe] = useState(null)
@@ -347,7 +347,8 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
           </Stage>}
           {cur === 'send' && <Stage n="5" title="Send" line={`${pipe.send.ready} approved`} sub="Email: an email campaign in the Email Wizard (test mode on until you turn it off). LinkedIn: Linked Helper CSV.">
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <CreateEmailCampaign campaignId={campaignId} onOpenEmail={onOpenEmail} />
+              <CreateEmailCampaign campaignId={campaignId} onOpenEmail={onOpenEmail} rev={tick} />
+              <CreateLiCampaign campaignId={campaignId} onOpenLi={onOpenLi} rev={tick} />
               <Btn small kind="secondary" onClick={() => download('linkedhelper')} disabled={!pipe.send.ready} data-testid="export-lh"
                 title="One row per approved lead with LinkedIn messages; one custom variable per message (metro_message_1 ...)">Linked Helper CSV</Btn>
               <Btn small kind="secondary" onClick={() => download('email')} disabled={!pipe.send.ready} data-testid="export-email"
@@ -499,9 +500,9 @@ function Stage({ n, title, line, sub, children }) {
 }
 
 // P5 Part A: "Create email campaign (N approved)": the approved chains with emails that are in no email campaign yet
-function CreateEmailCampaign({ campaignId, onOpenEmail }) {
+function CreateEmailCampaign({ campaignId, onOpenEmail, rev = 0 }) {
   const [n, setN] = useState(null)
-  useEffect(() => { api(`/mail/approved/${campaignId}`).then((j) => setN(j.approved)).catch(() => setN(null)) }, [campaignId])
+  useEffect(() => { api(`/mail/approved/${campaignId}`).then((j) => setN(j.approved)).catch(() => setN(null)) }, [campaignId, rev])
   const make = async () => {
     const r = await api('/mail/campaigns', { method: 'POST', json: { campaign_id: campaignId } })
     setN(0)
@@ -511,4 +512,19 @@ function CreateEmailCampaign({ campaignId, onOpenEmail }) {
   return <Btn small kind="primary" onClick={make} disabled={!n} data-testid="create-email-campaign"
     title="The approved chains with emails become one email campaign (rows = their emails). Nothing is sent until you press Send there.">
     {n ? `Create email campaign (${n} approved)` : 'No approved chain waits for an email campaign'}</Btn>
+}
+
+// P5 Part B: "Create LinkedIn campaign (N connected)": approved chains of CONNECTED leads not in a LinkedIn campaign yet
+function CreateLiCampaign({ campaignId, onOpenLi, rev = 0 }) {
+  const [n, setN] = useState(null)
+  useEffect(() => { api(`/li/approved/${campaignId}`).then((j) => setN(j.approved)).catch(() => setN(null)) }, [campaignId, rev])
+  const make = async () => {
+    const r = await api('/li/campaigns', { method: 'POST', json: { campaign_id: campaignId } })
+    setN(0)
+    onOpenLi?.(r.id)
+    return `LinkedIn campaign "${r.name}" made with ${r.leads} connected leads: it opens in the LinkedIn Wizard`
+  }
+  return <Btn small kind="primary" onClick={make} disabled={!n} data-testid="create-li-campaign"
+    title="The approved chains of connected leads become one LinkedIn campaign; Metro's extension sends L1-L3 after you launch each step.">
+    {n ? `Create LinkedIn campaign (${n} connected)` : 'No approved connected lead waits'}</Btn>
 }

@@ -255,6 +255,36 @@ class MetroMailSchedule(MetroBase):
     finished_at = Column(DateTime, nullable=True)
 
 
+class MetroLiCampaign(MetroBase):
+    """P5 Part B: a LinkedIn Wizard campaign: the approved chains of CONNECTED leads of a Metro campaign, sent from one messenger
+    account by Metro's extension (DevScout's engine). Kept after launch (the menu on the left keeps every campaign)."""
+    __tablename__ = "metro_li_campaigns"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    campaign_id = Column(Integer, ForeignKey("metro_campaigns.id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    sender_id = Column(Integer, ForeignKey("metro_senders.id"), nullable=True)
+    lead_ids_json = Column(Text, nullable=False, default="[]")
+    status = Column(String, nullable=False, default="active")    # active | archived
+    created_at = Column(DateTime, default=utcnow)
+
+
+class MetroLiBatch(MetroBase):
+    """P5 Part B: one LAUNCH (one step, one confirmation) or one reply check, handed to the extension of the campaign's account.
+    items_json: [{"id", "touch_id", "lead_id", "url", "name", "company", "text", "status", "detail"}]; the extension reports back."""
+    __tablename__ = "metro_li_batches"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    li_campaign_id = Column(Integer, ForeignKey("metro_li_campaigns.id"), nullable=False, index=True)
+    sender_id = Column(Integer, ForeignKey("metro_senders.id"), nullable=False, index=True)
+    mode = Column(String, nullable=False)                        # send | dry | replies
+    step = Column(Integer, nullable=True)                        # L1..L3 (send / dry)
+    status = Column(String, nullable=False, default="queued", index=True)   # queued | taken | done | stopped | cancelled
+    items_json = Column(Text, nullable=False, default="[]")
+    report_json = Column(Text, nullable=True)                    # the extension's last run snapshot (no message text)
+    created_at = Column(DateTime, default=utcnow)
+    taken_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+
 class MetroCrmCard(MetroBase):
     """P5 (the minimum of METRO_PLAN's "CRM and reminders" the reply handling needs): one card per company that replied. A real reply
     on either channel creates it or moves it to Replied and suggests a temperature; an auto-reply never does; an opt-out never gets

@@ -391,11 +391,19 @@ with new_session() as s:
           "an account registers once, as a scraper, keyed by its profile")
     b = gate.register_account(s, account_ref="linkedin.com/in/second-scraper", label="Second")
     gate.update_account(s, a.id, role="messenger")
+    gate.update_account(s, b.id, role="messenger")              # P5 Part B: up to 3 messengers (decision 26)
+    c3 = gate.register_account(s, account_ref="linkedin.com/in/third-one", label="Third")
+    c4 = gate.register_account(s, account_ref="linkedin.com/in/fourth-one", label="Fourth")
+    gate.update_account(s, c3.id, role="messenger")
     try:
-        gate.update_account(s, b.id, role="messenger")
-        check(False, "only one account can be the messenger")
+        gate.update_account(s, c4.id, role="messenger")
+        check(False, "at most 3 accounts can be messengers")
     except gate.GateError as e:
-        check(e.status == 409, "only one account can be the messenger")
+        check(e.status == 409, "at most 3 accounts can be messengers (P5: was one)")
+    for x in (b, c3):
+        gate.update_account(s, x.id, role="scraper")
+    for x in (c3, c4):
+        gate.update_account(s, x.id, active=False)
     try:
         gate.update_account(s, b.id, daily_cap=200, set_cap=True)
         check(False, "a cap above 80 is refused")

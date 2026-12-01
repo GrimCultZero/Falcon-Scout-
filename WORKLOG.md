@@ -11572,3 +11572,16 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   (Send anyway), "Create email campaign (3 approved)" opened the workspace with the pre-flight; Preview showed the case as an
   underlined link; a test send of Brad's 4 emails went to the fake server (journal 4 attempts, ok) and ended with a notice; Settings
   Test connection said SMTP ok / IMAP ok. Nothing reached a real mailbox; the live DB was not touched.
+
+## 2026-12-01 - Metro P5 Part B: the LinkedIn Wizard (branch metro/phase-5)
+- DevScout's LinkedIn engine copied into metro-linkedin/ with a bridge to the backend (li-bridge.js); extension "Metro LinkedIn" 0.3.0
+  (+ debugger permission). Backend liwizard.py / routes_p5b.py: campaigns of connected leads, launches (one step, one confirm, first
+  = one lead), caps per account, hours, per-account week mode, reply check, results. UI: LinkedIn Wizard tab, Senders week + caps,
+  Leads "Create LinkedIn campaign (N connected)".
+- Tests: tests/metro/test_metro_p5_linkedin.py (backend), li-limits.test.js (DevScout's verify-limits.mjs + verify-tally.mjs ported
+  and run on Metro's copies: 118 + 24 checks; Metro's hours), p5-li-ui.test.js.
+- Browser check on the same COPY (scratch_check --db ... --offline --fake-mail): 2 connected chains approved ON THE COPY, "Create
+  LinkedIn campaign (2 connected)", a dry run of L1 queued from the page; the extension's side was stood in by curl (/li/next,
+  /li/report) since no LinkedIn is reachable from a scratch run; the rows showed WOULD_SEND / HOLD_THREAD. Found there: every
+  connected lead's profile URL is a Sales Navigator link -> public_profile_url from Linked Helper's public_id (tested, not re-run in
+  the browser). NOT exercised: the engine on real LinkedIn pages (needs Oleh's logged-in Chrome).

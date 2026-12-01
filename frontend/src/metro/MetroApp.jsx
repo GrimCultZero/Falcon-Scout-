@@ -9,6 +9,7 @@ import SideSwitch from './SideSwitch.jsx'
 import CampaignsTab from './components/CampaignsTab.jsx'
 import LeadsTab from './components/LeadsTab.jsx'
 import EmailWizard, { CrmList } from './components/EmailWizard.jsx'
+import LinkedInWizard from './components/LinkedInWizard.jsx'
 import SettingsTab from './components/SettingsTab.jsx'
 import SendersTab from './components/SendersTab.jsx'
 import WeekSwitch from './components/WeekSwitch.jsx'
@@ -70,6 +71,8 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
   const createCampaign = () => { setWantNew(true); pick('campaigns') }
   const [emailOpen, setEmailOpen] = useState(null)               // P5: a new email campaign opens in the Email Wizard
   const openEmail = (id) => { setEmailOpen(id); pick('email') }
+  const [liOpen, setLiOpen] = useState(null)                     // P5 Part B: a new LinkedIn campaign opens in the LinkedIn Wizard
+  const openLi = (id) => { setLiOpen(id); pick('linkedin') }
   const toggleLine = (k) => setLine((cur) => (cur === k ? null : k))
 
   return (
@@ -124,7 +127,8 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
             {seen.has(key) && key === 'campaigns' && <CampaignsTab selected={campaignId} openCampaign={chooseCampaign} onOpenLeads={openLeads} line={line} onChanged={campaignsChanged}
               startNew={wantNew} onStartedNew={() => setWantNew(false)} />}
             {seen.has(key) && key === 'leads' && <LeadsTab campaignId={campaignId} onCampaign={chooseCampaign} line={line} active={tab === 'leads'} rev={campaignsRev}
-              onCreateCampaign={createCampaign} onOpenBrief={openBrief} onOpenEmail={openEmail} />}
+              onCreateCampaign={createCampaign} onOpenBrief={openBrief} onOpenEmail={openEmail} onOpenLi={openLi} />}
+            {seen.has(key) && key === 'linkedin' && <LinkedInWizard openId={liOpen} onOpened={() => setLiOpen(null)} active={tab === 'linkedin'} />}
             {seen.has(key) && key === 'email' && <EmailWizard openId={emailOpen} onOpened={() => setEmailOpen(null)} active={tab === 'email'} />}
             {seen.has(key) && key === 'crm' && <CrmList />}
             {seen.has(key) && key === 'settings' && <SettingsTab />}

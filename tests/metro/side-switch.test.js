@@ -53,7 +53,7 @@ function memStore(init = {}) {
     'SideShell changes the hash with replaceState only (no hashchange reaches App.jsx)')
 
   // 3. tabs
-  assert(JSON.stringify(s.METRO_TABS.map((t) => t.label)) === JSON.stringify(['Campaigns', 'Leads', 'Email Wizard', 'CRM', 'Senders', 'Settings']),
+  assert(JSON.stringify(s.METRO_TABS.map((t) => t.label)) === JSON.stringify(['Campaigns', 'Leads', 'Email Wizard', 'LinkedIn Wizard', 'CRM', 'Senders', 'Settings']),
     'Metro tabs: Campaigns, Leads, CRM, Senders, Settings')
   const ts = memStore()
   assert(s.readMetroTab(ts) === 'campaigns', 'first visit opens Campaigns')

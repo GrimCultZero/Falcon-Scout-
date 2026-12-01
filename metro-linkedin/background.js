@@ -1,8 +1,9 @@
-// Metro LinkedIn Scraper - background service worker
+// Metro LinkedIn - background service worker (P5: renamed from "Metro LinkedIn Scraper"; it now also SENDS the LinkedIn Wizard's
+// messages through DevScout's engine, li-bridge.js). One thing at a time: while a message run is live no scrape job is taken.
 // Asks the local Metro backend for ONE job at a time and runs it in a background tab. The backend is the
 // authority: it knows the week mode, the account's daily cap, the pacing and the queue. This file adds a second
 // line of defence (limits.js refuse()) and never opens a URL it did not build itself from a job's kind + target.
-importScripts('limits.js', 'parsers.js')
+importScripts('limits.js', 'parsers.js', 'li-limits.js', 'li-tally.js', 'li-cdp.js', 'li-sender.js', 'li-bridge.js')
 
 const BASE = 'http://127.0.0.1:8000/metro'
 const ALARM = 'metro-poll'
@@ -62,6 +63,8 @@ async function tick(reason) {
     const st = await store.get()
     if (!st.enabled) { setBadge('', null); return }
     if (!st.sender_id) { setBadge('?', '#b36b00'); await note({ status: 'No account yet: open linkedin.com/feed in this Chrome profile once.' }); return }
+    // P5 Part B: a LinkedIn Wizard launch for this account comes first; while its run is live, no scrape job is taken
+    if (await metroLiTick()) { setBadge('msg', '#005669'); await note({ status: 'LinkedIn Wizard: a message run is going (see Metro)' }); return }
     const wk = await api('/week')
     if (!wk.ok) { setBadge('!', '#e6261f'); await note({ status: 'Metro backend not reachable' }); return }
     // Linked Helper week: no LinkedIn page is ever opened; jobs on other sites (Ads Transparency, Maps, Ahrefs) still run.
@@ -74,6 +77,7 @@ async function tick(reason) {
     const nx = await api(`/jobs/next?sender_id=${encodeURIComponent(st.sender_id)}&kinds=${kinds.join(',')}`)
     if (!nx.ok) { setBadge('!', '#e6261f'); await note({ status: `Backend said ${nx.status}` }); return }
     const job = nx.body.job
+    await store.set({ backend_visits: nx.body.visits_today || 0, backend_visits_day: new Date().toISOString().slice(0, 10), visit_cap: nx.body.cap || 40 })
     if (!job) { setBadge('', null); await note({ status: `Idle: ${nx.body.reason || 'no job'}`, visits: nx.body.visits_today, cap: nx.body.cap }); return }
     const why = L().refuse(job, { week_mode: wk.body.week_mode, visits_today: nx.body.visits_today, cap: nx.body.cap })
     if (why) {
@@ -102,7 +106,11 @@ async function ensureAlarm() {
 
 chrome.runtime.onInstalled.addListener(ensureAlarm)
 chrome.runtime.onStartup.addListener(ensureAlarm)
-chrome.alarms.onAlarm.addListener((al) => { if (al.name === ALARM) tick('alarm') })
+chrome.alarms.onAlarm.addListener((al) => {
+  if (al.name === ALARM) tick('alarm')
+  else if (al.name === LIMS_ALARM) limsTick()          // the message engine paces itself with its own alarm (li-sender.js)
+})
+limsResumeOnWake()                                     // a live message run survives a browser restart (alarms do not)
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
