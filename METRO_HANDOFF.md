@@ -1048,3 +1048,126 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   mine; left uncommitted.
 - Suggested next task: run Part F (the 4 chains with real model calls, read against Part A) as soon as the bridge answers - one short
   session; then P5 (METRO_TASK_NEXT_P5.md).
+
+### 2026-12-01 17:29 Kyiv - P5, Part 0 + Part A (Email Wizard) + Part B (LinkedIn Wizard) - DONE (code, tests, browser checks on a COPY with a local fake mail server; NOTHING sent to a real address or through LinkedIn; the live app was not restarted)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the task asked for xhigh, the effort setting itself is not visible to me. The session paused once on a usage limit and continued.
+- Branch / commits: metro/phase-5 (from main 2b49ac8), merged into main, both pushed.
+  - 70440fd fix(metro): P5 Part 0 - hooks not about clients or work are dropped; a second case must be close to the client niche
+  - 802846d feat(metro): P5 Part A - the Email Wizard on IMAP/SMTP (DevScout's safety model ported)
+  - 005f12a feat(metro): P5 Part B - the LinkedIn Wizard on Metro's extension (DevScout's engine ported)
+  - 649d113 Merge metro/phase-5 (Metro P5: Part 0 fixes, the Email Wizard, the LinkedIn Wizard)
+  - (this entry: docs(metro): P5 handoff entry)
+- **TIMING (as the task says): Oleh restarts the app on the new code only AFTER Wednesday's presentation.** Main holds it now; the
+  running app is untouched until falconscout.bat is restarted.
+- Done, Part 0:
+  1. Hooks not about the agency's clients or work are dropped at the hook stage, with the reason kept in the lead's notes and listed
+     in the lead panel ("Thrown away by the checks"): directory / review-site profiles (Upwork, UpCity, Clutch, Dribbble, G2 ...), a
+     street address, an office-only location ("based in X" with nothing about whom they serve), awards, follower counts. Hooks stored
+     BEFORE the rule are never recited and are struck through in the panel. Brian Dordevic's two examples are pinned.
+  2. A second case must be CLOSE (`cases.close_case`): the main tag of the agency's MAIN client niche AND the same kind of client
+     (local business vs brand / online) AND a service we pitch. FIREBELLY (Irish pub) and Brian (masters search) fall back to the
+     short follow-up on the next unused fact; Brad's refrigeration repair case is kept. Applied to the agency Email 3 AND to the email
+     wave's own case after LinkedIn (where Brian's masters-search case actually came from); a far one there keeps L2's case. The card
+     says which case was left out and why.
+- Done, Part A (Email Wizard; details in DESIGN.md 25 "How P5 built it"): items 1-5 and 7.
+  1. `api/metro/mail/`: test mode ON by default, server-owned, re-checked per message; per-run limit (10, max 50); daily cap per
+     mailbox (warm-up 8 a day for 14 days, then 25; a setting up to 50); random 60-180 s gaps; stop at the first error; a fail-CLOSED
+     send log (metro_send_log + a checksummed, fsync'ed journal next to the DB); idempotent per lead + cycle + step; unconfirmed never
+     retried; plain text + a minimal HTML part; own Message-ID; In-Reply-To / References in the thread; IMAP APPEND to Sent;
+     signature from Settings.
+  2. Only approved (or Send anyway) messages, sendable addresses (verified / domain_ok; catch-all only once marked verified), never
+     suppressed, never after a company reply; the email wave after LinkedIn waits until the LinkedIn wave is over.
+  3. "Send due now" and "Schedule at <Kyiv time>" (snapshot; skipped when a chain changed; missed past 2 hours of catch-up; partial
+     when the cap runs out). Runs only while the app runs. Nothing sends without a press or a schedule.
+  4. Inbox sweep every 15 minutes while the app runs and on "Check the inbox": replies (In-Reply-To / References, then the address)
+     stop the company and make a CRM card; hard bounces suppress the ADDRESS; auto-replies are recorded only; opt-outs = hard
+     suppression of the person, no card. DevScout's keyword lists, five languages. A reply to a TEST send stops nothing.
+  5. UI: Email Wizard tab (campaign cards with sent / due / replies / bounces and "Sending now N/M", a workspace with every row's
+     reason, Preview, pre-flight, Send due now, Schedule, Stop, Test send to a test address), Settings > Mailboxes (host, ports,
+     security, user, password field writing to .env, test addresses, daily cap, signature, Test connection, TEST MODE switch with a
+     confirm), Leads > Send "Create email campaign (N approved)", progress in the header strip, a notice at the end of every run.
+  7. The case as a HYPERLINK on natural words ("Here's a similar case: <a>Google Ads for a household refrigerator repair
+     service</a>."); the plain part has "(url)"; LinkedIn keeps "<case title>: <url>"; Review chains shows the email as it will look.
+- Done, Part B (LinkedIn Wizard): items 1-5.
+  1. DevScout's engine copied into metro-linkedin/ with a bridge (li-bridge.js): caps 20 / 60 / 3 an hour, 9-18 weekdays in the
+     account's time zone (DevScout's hard maxima), never if ANY earlier message exists, not 1st degree, the employer does not match or
+     anything is unreadable; crash mid-send = UNCONFIRMED, never retried; first launch of a campaign = ONE lead; dry run; one step per
+     launch, one confirmation. Extension renamed "Metro LinkedIn" 0.3.0.
+  2. Accounts: the extension registers the signed-in account (as before); up to 3 messengers; counters per account (messages from
+     the send log; visits, conversations and the monthly tally reported by the extension); a messenger's launch goes only to its own
+     Chrome profile (the engine also checks the signed-in name). Scraper accounts keep their daily visit budget (Phase 2 code).
+  3. Week mode per account, with the global switch as the default; the plain line next to the switch in Senders.
+  4. Reply check through Messages by name; a LinkedIn reply stops the email wave, an email reply stops the LinkedIn wave.
+  5. UI: LinkedIn Wizard tab (campaign menu on the left kept after launch, budget strip per account, L1-L3 table with dates, status
+     and the extension's last word, Send / Dry run per step, Check for replies, Stop), Leads > Send "Create LinkedIn campaign (N
+     connected)"; the Linked Helper CSV stays.
+- Not done / not verified, and why:
+  - Nothing was sent to a real mailbox and Gmail's rendering of the HTML part was NOT looked at (no real mailbox exists yet; the MIME
+    structure is tested). First real look: Oleh's test send to his own address.
+  - The LinkedIn engine was NOT run on real LinkedIn pages (needs the logged-in Chrome). On the copy the extension's side was stood
+    in by curl. The engine code is DevScout's own, unchanged except the hours gate; its pure rules are tested.
+  - The CRM is the minimum the reply handling needs (a "Replied" list); Prospect cards, reminders, desktop alerts, the daily
+    reminder email and the 12-month archive (Phase 4 items 5-7) are not built. The pre-campaign seed test (Phase 4 item 6) is not built.
+  - Old drafts written before P4d still carry pointer sentences ("Below is one close to ..."); with the link now inside the message
+    they read twice. They are flagged (case_pointer) and go away with the next Write chains.
+  - With 7 tabs the Metro header's right end (week chip, visits, backend dot) is cut at 1440 px wide; cosmetic, not fixed.
+  - Linked Helper sends of the LinkedIn wave are not seen by Metro: mark them with "LinkedIn wave done" (POST
+    /metro/mail/leads/{id}/linkedin-done; no button yet) so the email wave after it gets its dates.
+- Acceptance checks (METRO_TASK.md):
+  - A6 (tests with a fake server, nothing to a real address): a 3-4 email chain threads (Message-ID / In-Reply-To / References):
+    PASSED; test mode blocks a non-test address even if the request asks: PASSED; the daily cap and the gap hold: PASSED; a damaged
+    send log (torn, edited, missing, older DB) refuses: PASSED; a planted bounce, an out-of-office and a reply classified right:
+    PASSED; a reply stops the rest for that company: PASSED. (tests/metro/test_metro_p5_email.py against tests/metro/fake_mailserver.py)
+  - B6: the extension's limit logic unit-tested (DevScout's verify-limits.mjs 118 checks + verify-tally.mjs 24 checks, ported):
+    PASSED. Wizard browser-checked on a COPY: PASSED for the screens (dry run's result shown from a stand-in report); the engine in
+    dry mode on LinkedIn: NOT RUN (needs Oleh's Chrome).
+  - Part 0 tests: PASSED (tests/metro/test_metro_p5_part0.py, p5-part0-ui.test.js).
+  - Whole suite `node tests/run_all.mjs --python`: 83 JS suites, 57 Python suites, 0 failing.
+  - Browser checks (a copy was used, through tools/scratch_check.py; new flag `--fake-mail`): copy
+    `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-190433\upwork_jobs_copy.db`; 5 chains approved ON THE COPY (3 for email,
+    2 connected for LinkedIn); see WORKLOG.md for what was clicked and seen.
+- Files changed: api/metro/{mail/ (new: render, triage, journal, transport, mailboxes, sender, schedule, sweep), routes_p5.py,
+  routes_p5b.py, liwizard.py (new); hooks.py, cases.py, chains.py, db.py, gate.py, router.py, routes_p3.py}; frontend/src/metro/
+  {components/EmailWizard.jsx, LinkedInWizard.jsx, lib/p5mail.js, lib/p5li.js (new); MetroApp.jsx, components/{LeadsTab, LeadPanel,
+  ReviewChains, SettingsTab, SendersTab}.jsx, lib/{chainView, side}.js}; metro-linkedin/{li-bridge.js (new), li-limits.js, li-sender.js,
+  li-page-actions.js, li-cdp.js, li-tally.js (copied), background.js, manifest.json, popup.html}; tools/scratch_check.py; tests (new:
+  test_metro_p5_part0.py, test_metro_p5_email.py, test_metro_p5_linkedin.py, fake_mailserver.py, p5-part0-ui, p5-mail-ui, p5-li-ui,
+  li-limits.test.js, li-devscout/*.mjs; updated pins: foundation, phase2, p4b, metro-ui, side-switch, extension-parsers); .gitignore
+  (the send journal); DESIGN.md, WORKLOG.md, METRO_PLAN.md (26, 32). New tables: metro_mail_campaigns, metro_mail_schedules,
+  metro_crm_cards, metro_li_campaigns, metro_li_batches; new column metro_senders.config_json (created at start, no data change).
+- Decisions made on my own (need Oleh's OK):
+  1. "Close" second case = main niche tag AND same kind of client AND a service we pitch (the task said "a shared service OR client
+     type"; with OR the Irish pub passes for FIREBELLY).
+  2. An office-only location ("based in Indianapolis") is dropped; a place with clients in it ("based in Irvine, serves healthcare
+     clients nationwide") stays; a partner badge with a city stays. A hook that names a directory with other facts is dropped whole.
+  3. The stored email keeps P4d's shape; the hyperlink is made when the email is built (so old drafts get it too, no model call).
+  4. The send log's second record is a journal file next to the DB (`upwork_jobs.db.sendlog.jsonl`, git-ignored). If it is ever
+     reported damaged: do not delete it; rename it `.corrupt-<date>`; compare with the mailbox's Sent folder; rebuild by hand with the
+     planning chat. Sending stays blocked until it matches the send log.
+  5. Test sends count toward the mailbox's daily cap (they are real emails). A test send ignores due dates and approval (it goes only
+     to a test address).
+  6. Warm-up default 8 a day for 14 days, then 25 (inside "5-10" and "20-30").
+  7. A Linked Helper week blocks reply checks too (the task: "no LinkedIn job ... from that account"); METRO_PLAN's older row said
+     messages and reply checks were always allowed. Switching an account to a Linked Helper week cancels its queued launches.
+  8. The extension needs Chrome's `debugger` permission (DevScout's typing path); Chrome shows "started debugging this browser" while
+     it types.
+  9. The wizard builds linkedin.com/in/<public_id> from Linked Helper's row because every connected lead's stored URL on the copy is
+     a Sales Navigator link.
+- Questions for Oleh:
+  1. Mailbox: which server names / ports does Ukraine.com.ua give for SMTP and IMAP (SSL 465 / 993 are the defaults here)?
+  2. Keep reply checks blocked in an account's Linked Helper week (decision 7), or allow them as the older plan row said?
+- What Oleh does by hand, AFTER Wednesday:
+  1. Restart falconscout.bat (new code; new tables are created at start). Ctrl+F5 on Metro.
+  2. Settings > Mailboxes: Add mailbox (Artem's new address once it exists), then SMTP / IMAP host, ports, test addresses (your own),
+     signature; type the password (it goes to .env); "Test connection" (SMTP ok / IMAP ok; nothing is sent).
+  3. Leads > the campaign > Step 5 Send > "Create email campaign (N approved)"; in the Email Wizard: Test send of one lead to your own
+     address (TEST MODE stays on); check in Gmail that the 3-4 emails thread and the case link shows on the words.
+  4. chrome://extensions > Metro LinkedIn > Reload (0.3.0); allow the debugger prompt if Chrome asks. Log each LinkedIn account into
+     its own Chrome profile (each with the extension; open linkedin.com/feed once); in Senders make Artem's account the messenger and
+     set each account's week.
+  5. Leads > Send > "Create LinkedIn campaign (N connected)"; in the LinkedIn Wizard: Dry run L1 first, read the results, then
+     "Send L1": the first launch sends ONE message; watch it go out in the messenger's Chrome.
+  6. Delete the scratch copy when done: `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-190433\`. `API_FEED_NOT_FETCHING.md`
+     (untracked) is not mine; left uncommitted.
+- Suggested next task: Oleh's first watched sends (one email to himself, one LinkedIn message), then the CRM and reminders (Phase 4
+  items 5-7) and a "LinkedIn wave done (Linked Helper)" button.
