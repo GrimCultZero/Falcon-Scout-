@@ -55,7 +55,7 @@ function memStore() {
   assert(cv.touchHead({ step: 2, channel: 'email', day: 3 }) === 'Step 2 · Email · day 3', 'a touch head: step, channel, day')
   assert(cv.sizeNote('linkedin', 'x'.repeat(301)).over && !cv.sizeNote('linkedin', 'x'.repeat(300)).over, 'LinkedIn: 300 characters at most (the same limit as the checks)')
   assert(cv.sizeNote('email', Array(121).fill('w').join(' ')).over && !cv.sizeNote('email', Array(120).fill('w').join(' ')).over, 'email: 120 words at most')
-  assert(cv.chainStatesLine({ written: 5, issues: 2, held: 5, none: 0 }) === '5 written, 2 do not send as is, 5 held (same company)', 'the Write card line has no zero (P3b: "do not send as is")')
+  assert(cv.chainStatesLine({ written: 5, issues: 2, held: 5, none: 0 }) === '5 ready to review, 2 flagged, 5 held (same company)', 'the Write card line has no zero (P3b: "do not send as is")')
 
   // ── the strip ──
   const run = (o) => act.activityFromRun({ id: o.id || 'r', kind: 'chains', label: 'Writing chains', status: 'running', total: 8, done: 3, started_at: 1, ...o })

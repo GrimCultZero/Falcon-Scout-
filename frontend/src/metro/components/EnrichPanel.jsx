@@ -13,8 +13,9 @@ import { Empty } from './Marks.jsx'
 import { join, part, queuedLine } from '../lib/resultLines.js'
 import { SHORTLIST_TIP, canMarkVerified, emailChip, hunterButton } from '../lib/p4a.js'
 import ImportDialog from './ImportDialog.jsx'
+import { chainPill } from '../lib/chainView.js'
 
-export default function EnrichPanel({ campaign, refreshKey, onChanged, targetIds, scope = { n: 0, what: 'shown' }, ticked = false, hooksBtn = null, deepLabel = '', logosMissing = 0, onReadLogos, onOpenLead }) {
+export default function EnrichPanel({ campaign, refreshKey, onChanged, targetIds, scope = { n: 0, what: 'shown' }, ticked = false, hooksBtn = null, deepLabel = '', logosMissing = 0, onReadLogos, onOpenLead, onOpenChain }) {
   const cid = campaign.id
   const [st, setSt] = useState(null)
   const [jobs, setJobs] = useState(null)
@@ -112,7 +113,7 @@ export default function EnrichPanel({ campaign, refreshKey, onChanged, targetIds
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }} data-testid="shortlist-table">
               <thead><tr style={{ textAlign: 'left', color: METRO.teal, fontSize: 12 }}>
-                <th>Person</th><th>Company / site</th><th title={SHORTLIST_TIP} style={{ cursor: 'help' }}>Fit</th><th>Deep</th><th>Why it scored</th><th>Hooks</th><th>Email</th></tr></thead>
+                <th>Person</th><th>Company / site</th><th title={SHORTLIST_TIP} style={{ cursor: 'help' }}>Fit</th><th>Deep</th><th>Why it scored</th><th>Hooks</th><th>Email</th><th>Chain</th></tr></thead>
               <tbody>
                 {sl.leads.map((l) => { const chip = emailChip(l); return (
                   <tr key={l.id} className="mt-row" onClick={openRow(l, 'summary')} data-testid="shortlist-row" data-lead={l.id}
@@ -127,6 +128,10 @@ export default function EnrichPanel({ campaign, refreshKey, onChanged, targetIds
                     <td style={{ fontSize: 11 }} data-testid="shortlist-email">{l.email ? <>{l.email}<div title={chip.title}><Pill color={chip.color}>{chip.label}</Pill></div>
                       {canMarkVerified(l) && <Btn kind="ghost" small onClick={() => markEmail(l, 'verified')} data-testid="mark-verified"
                         title={l.email_status === 'catch_all' ? 'You checked this address another way (a reply, a call, their site): mark it verified so it can be sent to' : 'You checked this address another way: mark it verified'}>I verified it</Btn>}</> : '-'}</td>
+                    <td data-testid="shortlist-chain">{(() => { const p = chainPill(l.chain); return l.chain && l.chain.state !== 'none'
+                      ? <button type="button" className="mt-pillbtn" onClick={(e) => { e.stopPropagation(); onOpenChain?.(l.id) }} data-testid="shortlist-chain-pill"
+                        title="Open this lead in Review chains"><Pill color={p.color}>{p.label}</Pill></button>
+                      : <Pill color={p.color}>{p.label}</Pill> })()}</td>
                   </tr>
                 ) })}
               </tbody>

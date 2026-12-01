@@ -30,9 +30,9 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8')
   assert(/scopeLabel\('Enrich', \{ n: eligible, what: 'ticked'/.test(leads) && /scopeLabel\('Enrich all', \{ n: eligible, what: 'shown', companies: sc\?\.usable_companies/.test(leads),
     'the Enrich button carries the number it would process, and the companies (F2; P3b #5: "Enrich all 495 shown · 60 companies")')
   assert(/<Btn small kind="ghost" onClick=\{enrich\}[^>]*data-testid="enrich-btn"/.test(leads), 'Enrich is live from Phase 2 and still carries its number')
-  // P3: Write is live (Write chains) and Send exports files; Metro itself still sends nothing (Phase 4-5).
-  assert(/<Stage n="3" title="Write"/.test(leads) && /data-testid="write-chains"/.test(leads), 'Write is live from Phase 3 (Write chains)')
-  assert(/<Stage n="4" title="Send"/.test(leads) && /Metro itself sends nothing yet \(Phase 4-5\)/.test(leads), 'the Send card exports and says that Metro sends nothing yet')
+  // P3: Write is live (Write chains) and Send exports files (P4c: steps 4 and 5 of the metro line); Metro itself still sends nothing (Phase 4-5).
+  assert(/<Stage n="4" title="Write chains"/.test(leads) && /data-testid="write-chains"/.test(leads), 'Write is live from Phase 3 (Write chains)')
+  assert(/<Stage n="5" title="Send"/.test(leads) && /Metro itself sends nothing yet \(Phase 4-5\)/.test(leads), 'the Send card exports and says that Metro sends nothing yet')
   assert(!/\/send|method: 'POST'.*send/i.test(leads), 'the Leads tab never calls a send route')
 
   const imp = read('components', 'ImportDialog.jsx')
