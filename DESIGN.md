@@ -2210,3 +2210,53 @@ same day set the writing rules; METRO_PLAN 23 and 24 are the failed scans and th
   connected pool is in the hundreds.
 - **Small.** `tests/test_country_codes.py`: Monaco (`MCO`) added to `api/country_codes.py` (a new country in the Upwork feed).
   `lh_webhook_samples.local.json` does not exist yet (no real Linked Helper call has arrived), so the mapper is unchanged.
+
+### How P4c built it (2026-12-01): honest chain checks, Review chains, the steps as a metro line
+Why: Oleh, 30 Nov: "not user friendly". One long Leads page, chains visible only inside a panel, no one-click way to go through
+the written chains one by one, and 16 leads flagged after the first big chain run, most of them falsely (METRO_PLAN 27-29).
+- **Honest checks (METRO_PLAN 27; `chaincheck.py`, `writing.lint_message`).** Each false positive of the 30 Nov live run was read on
+  a DB copy and fixed at its trigger, never by loosening a whole rule:
+  (a) `price` = a price or rate only (`PRICE_IN_TEXT`: a currency sign, an amount in a currency, "per hour", "/month", "a month
+  for", "hourly rate", "<number> a month"); the words "prices", "pricing", "fees", "costs" alone no longer fire. `hooks.PRICE_RX`
+  (facts) is unchanged. (b) `number`: the company's own name and domain are taken out of the text before its numbers are read
+  (`check_touch(own_names=...)`, `chains._own_names`); only those occurrences, so "215 clients" is still checked. (c) `delivery`:
+  bare "overnight" left `DELIVERY_TERMS`; `DELIVERY_CLAIM` matches the claim ("done / delivered / ready overnight", "overnight for
+  you", "while you sleep", "ready by morning"). (d) `tagline` (`tagline_copy`): a QUOTED span from their title / meta description /
+  h1 (3+ words), or an unquoted run of 7+ of its words in order (ignoring "and" and punctuation) with 4+ content words that are not
+  stop, service, platform or place words. A plain list of their services in our own words passes (the approved FIREBELLY rule).
+  (e) `this_company`: it fired because every follow-up, the TIP email included, had to open on their name or "you / your"; the tip
+  opens on a general tip for their client niche by design, so `value` / `value4` are exempt; and the company counts by its short
+  name too (`short_company`: "Full Circle" for "Full Circle Marketing and Design"). (f) `names_list`: places (`PLACES`, and a list
+  right after "in / across / offices in / based in ...") and service / platform names (`SERVICE_NAMES`: "Meta Ads, LinkedIn Ads,
+  CRO, RevOps", "Facebook, Instagram, LinkedIn and TikTok") do not count; clients, brands and case names still do. Kept as real:
+  `call_ask`, `length` and every other rule.
+- **Stored chains checked again once (`chains.CHECKS_VERSION`, `recheck_all`, `db.p4c_recheck_chains`).** At start, when the stored
+  setting `chain_checks_version` is older than the code's, every written chain goes through `recheck()` again: checks only, no model
+  call, no text change, approvals and Send anyway dates kept (pinned). Nothing resumes at start, so no chain run races it; a failure
+  never blocks the start. `POST /metro/chains/recheck` does the same on request. Bump `CHECKS_VERSION` whenever a check changes.
+  On a copy of the live DB (1 Dec): 56 chains, leads with a failing MESSAGE 16 -> 2 (Selfcraft Media: L2 91 words, a tip with
+  "short calls"; 215 Marketing: its close copies its meta description). NOTE: `chain_status` also marks a lead "issues" for
+  CHAIN-level flags (the model's own angle warning 19, fact_reused 9, similar_questions 4, repeat 3), so the Flagged chip stays at
+  26 on that copy; whether the model's angle note should block is Oleh's call (not changed).
+- **Review chains (Part A; `ReviewChains.jsx`, `lib/p4c.js`, `GET /metro/campaigns/{cid}/chains/review`).** Six chips, exactly one
+  active (Ready to review = state `written`, Flagged = `issues`, Approved, Held, Waiting for a channel, Not written = `ready` +
+  `none`), counted by `routes_p3.chain_cells` / `chip_counts`, the SAME helper the Write card's summary uses (it now also returns
+  `chips`; its states line says "ready to review" / "flagged"). One read returns the counts and every shortlisted lead's row (best
+  fit first, a channel dot: connected / email); the client filters by chip. Right side: the lead's header (channels, email chip,
+  Change case = the lead panel's `CasePicker`, Approve and next / Send anyway and next) and the chain as CARDS LEFT TO RIGHT in send
+  order (`cardsOf`: L1-L3, then Email 1..n; working day and date "if L1 goes today"; the email wave after LinkedIn dashed, after a
+  "only if no reply on LinkedIn" separator). Click a card's text to edit (the panel's `PUT /touches/{id}`: the approval clears, the
+  checks run again); approved cards are locked (Take approval back). A flagged card has an orange border and its flags; chain-level
+  flags show in a "Whole chain" strip. Approve and next moves to the lead after it in the list AS IT WAS (`nextAfter`). Keys
+  (`reviewKey`): Down / Up, A (on a flagged chain it opens the Send anyway confirm, never sends by itself), E (edit the first card),
+  Esc in the editor cancels; never while typing, paused while the lead panel is open.
+- **Steps (Part C) as a metro line (Part D; `MetroLine.jsx`).** Leads shows the line under the campaign title and ONE step's screen:
+  Import (Import card + the Leads table), Enrich (Enrich card + table), Shortlist (the shortlist box with its buttons and a new
+  CHAIN column), Chains (the Write card + Review chains), Send (Send card + table). Every card keeps its buttons and rules. The step
+  is remembered per campaign (`falconscout.metro.step`); a campaign with none remembered opens on the step that needs Oleh
+  (`stepNeeded`: Chains when chains wait for review, Shortlist when hooks or channels are missing, ...). Stations: passed filled,
+  current a large ring with the wagon above it, later hollow, in the campaign's line colour; a platform sign "Shortlist · 79" (the
+  Chains count = ready to review + flagged). A running run of this campaign animates its segment (`runningSegments`, transform
+  only; still under reduced motion); runs keep going when the step changes (they live in the backend). The Leads table has a Chain
+  filter (`chain=` on `/leads`, `/leads/ids`, `/leads/scope`, computed by the chips' map, so "what you see runs" holds); a Chain
+  pill (table or shortlist) and the lead panel's "Open in Review chains" open the Chains step at that lead.

@@ -293,7 +293,7 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
     limit, daily cap, 60-180 s gaps, stop at first error, fail-closed send log, idempotent per lead + step, scheduled sending in Kyiv time),
     own Message-ID and In-Reply-To threading, a copy to Sent via IMAP, inbox sweep for replies / bounces / auto-replies. Artem's NEW
     mailbox on that hosting is still to be created; it starts at 5-10 a day for two weeks. Several mailboxes allowed (metro_senders).
-27. Found 30 Nov after the first big chain run (55 leads: 23 ready, 16 leads with flagged touches): most flags are FALSE POSITIVES of the
+27. [done P4c] Found 30 Nov after the first big chain run (55 leads: 23 ready, 16 leads with flagged touches): most flags are FALSE POSITIVES of the
     chain checks, fix in the next small task: (a) `price` fires on "compare products and prices" - flag only a price or rate (a currency
     sign or a number with /hour, per month...), not the word "prices"; (b) `number` fires on a number inside the company's own name
     ("215 Marketing") - ignore numbers that are part of the company name or domain; (c) `delivery` fires on "demand jumps overnight" -
@@ -303,11 +303,11 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
     email opening "One setting that helps home services accounts..." - check the rule's trigger; (f) `names_list` for three CITIES is
     minor - allow places, keep the rule for client / brand names. Real ones stay: `call_ask`, `length` (L2 over 90 words).
     For Wednesday Oleh approves those touches with "Send anyway" or edits them in the panel.
-28. Oleh, 30 Nov: he cannot see at a glance which leads have chains. Add a "Chain" column to the SHORTLIST box too (the same pill as the
+28. [done P4c, except the clickable Write-card counts] Oleh, 30 Nov: he cannot see at a glance which leads have chains. Add a "Chain" column to the SHORTLIST box too (the same pill as the
     main Leads table: ready to review / do not send as is / approved / held / waiting for a channel / not written; a click opens the lead
     panel at its Chain tab), and a filter "Chain: any / ready to review / do not send as is / approved / held / waiting / not written" on
     the Leads table, plus counts in the Write card that are clickable and set that filter.
-29. [in P4c Part D] Oleh, 30 Nov: the P4c stepper becomes a METRO LINE. The five steps are stations
+29. [done P4c] Oleh, 30 Nov: the P4c stepper becomes a METRO LINE. The five steps are stations
     on a line in the campaign's line colour (agency = lime #B8F82C, niche = cyan #37bbd5); passed stations filled, the current one a
     large ring with the wagon icon (brand/metro-wagon) above it, later ones hollow; each station's count under its name like a
     platform sign ("Shortlist · 79"); while a run is going, the segment between the stations it connects animates lightly (transform /

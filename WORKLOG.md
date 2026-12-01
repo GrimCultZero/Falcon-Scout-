@@ -11520,3 +11520,27 @@ Branch metro/phase-4c (from main 10f1472). No code changed yet. This entry carri
   shared helper for the summary and a new review-list route. Approve = POST /leads/{id}/chain/approve (send_anyway flag);
   edit = PUT /touches/{id}.
 - Next session: Part B code + tests first, then A, then C, then D; deadline merge + push by Tue 1 Dec 12:00 Kyiv.
+
+## 2026-12-01 14:40 Kyiv - P4c done: honest chain checks, Review chains, the steps as a metro line
+Continued the session paused last night (entry above). Branch metro/phase-4c, merged into main. DESIGN.md section 25 "How P4c built it".
+- Part B: the six false-positive rules fixed at their triggers (price = a price or rate only; the company's own name / domain numbers;
+  the overnight DELIVERY claim, not every "overnight"; tagline = quoted or near-verbatim copy only; tips exempt from this_company and
+  the short company name counts; places and services / platforms are not "names"). call_ask and length kept. A one-time re-check of
+  every stored chain at start (chains.CHECKS_VERSION = 1; checks only, texts / approvals / Send anyway dates unchanged, pinned).
+- Evidence on a fresh copy through tools/scratch_check.py (`C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-135812\`):
+  the start printed "56 chains checked again, flagged 16 -> 2". Still flagged by a MESSAGE check: Selfcraft Media (L2 91 words; a
+  tip "Short calls are mostly wrong numbers" trips call_ask) and 215 Marketing (its close copies "helps franchise brands sell units,
+  launch locations" from their meta description). The Flagged CHIP still shows 26 because chain-level flags also count (the model's
+  own angle warning on 19 leads, fact_reused 9, similar_questions 4, repeat 3); 11 leads are flagged ONLY by the angle note. Left as
+  is (a question for Oleh in the handoff).
+- Part A: Review chains (chips with counts from the Write card's own helper, lead list, cards left to right, edit in place,
+  Approve / Send anyway and next, keys). Part C: one step screen at a time, step remembered per campaign, shortlist Chain column,
+  Leads Chain filter, Chain pills and the panel's "Open in Review chains" jump there. Part D: the line in the campaign colour,
+  wagon over the current station, platform signs, a running segment animates; a campaign opens on the step that needs Oleh.
+- Checked in the browser on the copy: opened on Chains by itself; Ready to review 29; Down moved to the next lead; a connected lead
+  shows L1-L3 then a dashed email wave after "only if no reply on LinkedIn"; Flagged chip, flagged cards with their sentence; A on a
+  flagged lead opened the confirm only, confirming approved it and moved on (Flagged 26 -> 25, Approved 0 -> 1); a shortlist Chain
+  pill opened Review chains at that lead on its chip; E opened the editor, "a" typed in it did not approve, Esc cancelled.
+- Tests: new tests/metro/test_metro_p4c.py and p4c-ui.test.js; pins updated in test_metro_phase3b.py (tagline), metro-ui.test.js
+  (card numbers), p4a-ui / phase3-ui (the states line words).
+- Gotcha: the header strip already uses `.mt-chip`; the filter chips are `.mt-fchip`.
