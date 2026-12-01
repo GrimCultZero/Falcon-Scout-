@@ -14,12 +14,13 @@ import { api } from '../api.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill, input } from './ui.jsx'
 import { Empty } from './Marks.jsx'
-import { chainPill, channelsText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
+import { chainNotesText, chainPill, channelsText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
 import { canMarkVerified, emailChip, neighbours, panelKey } from '../lib/p4a.js'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
 // P4b: where each fact of the wave goes (one fact per message, nothing reused across the LinkedIn and the email wave)
-const FACT_WHERE = { li_hook: 'LinkedIn L2', li_close: 'LinkedIn L3', hook: 'hook email', approach: 'approach email', close: 'email close' }
+const FACT_WHERE = { li_hook: 'LinkedIn L2', li_close: 'LinkedIn L3', hook: 'hook email', approach: 'approach email', close: 'email close',
+  value: 'Email 3, a short follow-up' }
 const h4 = { margin: '16px 0 6px', fontSize: 12, fontWeight: 800, color: METRO.teal, letterSpacing: '0.05em', textTransform: 'uppercase' }
 
 const SECTIONS = [['summary', 'Summary'], ['hooks', 'Hooks'], ['chain', 'Chain']]
@@ -196,6 +197,7 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
             {chain?.notes?.plan?.waiting && <div className="mt-warn-line" data-testid="chain-waiting">{chain.notes.plan.waiting}</div>}
             {chain?.notes?.summary && <div style={{ fontSize: 12.5, margin: '4px 0 8px' }}>{chain.notes.summary}</div>}
             {failing && chain?.touches?.length > 0 && <div className="mt-donot" data-testid="do-not-send">Do not send as is: {(chain.notes?.chain_flags || []).map((f) => f.text).join('; ') || 'some messages fail their checks (marked below)'}</div>}
+            {chainNotesText(chain?.notes) && <div className="mt-note" data-testid="chain-notes">Note (does not block Approve): {chainNotesText(chain.notes)}</div>}
             {(chain?.notes?.issues || []).length > 0 && <div className="mt-warn-line">{chain.notes.issues.join('; ')}</div>}
             {lead.account_role === 'held' && <div style={muted}>Held: the company's primary contact gets the chain. This person is not written to until that chain ends.</div>}
             {chain?.touches?.length === 0 && lead.account_role !== 'held' && <div style={muted}>No chain yet. "Write chains" on the Write card writes it (or use Rewrite below).</div>}

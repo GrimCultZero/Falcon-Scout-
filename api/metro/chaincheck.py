@@ -149,6 +149,8 @@ def check_touch(touch: dict, *, lead_first: str | None, hooks: dict[int, dict], 
             have_nums.add(re.sub(r"[^\d]", "", n))
             have_nums.add(re.sub(r"[^\d]", "", re.split(r"\.(?=\d)", n)[0]))     # "since 2021.06" lets a message say "since 2021"
     free = touch.get("job") in NUMBERS_FREE_JOBS        # P3b: the tip gives advice ("3 to 5 ad groups"); intro / pointer are code's
+    if segment == "agency" and touch.get("job") in ("value", "value4"):
+        free = False                                    # P4d: the agency Email 3 is no tip: a number there would be an invented result
     # P4c (27b): a number that is part of the company's own name or domain ("215 Marketing", "215marketing.com") is not a claim;
     # only those occurrences are taken out, so "215 clients" in the same text is still checked
     num_text = full

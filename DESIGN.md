@@ -2260,3 +2260,41 @@ the written chains one by one, and 16 leads flagged after the first big chain ru
   only; still under reduced motion); runs keep going when the step changes (they live in the backend). The Leads table has a Chain
   filter (`chain=` on `/leads`, `/leads/ids`, `/leads/scope`, computed by the chips' map, so "what you see runs" holds); a Chain
   pill (table or shortlist) and the lead panel's "Open in Review chains" open the Chains step at that lead.
+
+### How P4d built it (2026-12-01): the voice pass, messages that breathe, the case line, the agency Email 3
+Why: Oleh stopped reviewing the 29 "ready" chains after three leads: the same AI tells in every chain ("the machine wrote it",
+"tutoring"). Fixed in the writer, not by hand (METRO_PLAN 30-33).
+- **Voice rules in the prompt (`writing.style_rules_text`)**: they are the experts (never explain their business or their clients'
+  customers to them; say what WE see in our own work: `OUR_VIEW` per niche replaces the `NICHE_WHY` lecture in the prompt; NICHE_WHY
+  stays in the file for reference only), no staged scenes, no "not just X but Y", no tidy morals or announcer lines, one list per
+  message, uneven sentence lengths, plain questions, the word list, facts about their clients or work (never their site's layout),
+  claims about us true ("OUR WORK IN THAT NICHE": a matched case of ours is the evidence; without one, no niche-experience claim).
+  Oleh's APPROVED Brad example and the two Eric shapes are in the prompt as STYLE MODELS (`BRAD_EXAMPLE`, `ERIC_APPROACH_EXAMPLE`,
+  `ERIC_CASE2_EXAMPLE`), marked "never copy". The approach's delivery paragraph gets two of four delivery facts per lead
+  (`delivery_hint(seed)`) and one of four offer wordings (`offer_hint`), "in your own words, 1-2 sentences".
+- **Checks (`writing.lint_message`, all on model-written messages, not the built intro / pointer)**: `staged_scene`
+  ("When a ... , the ...", "Picture", "Imagine", "The moment a"; a question "When a client asks ..., how do you ...?" passes),
+  `contrast`, `moral`, `ai_word` (the extended list; "landscape design" passes), `site_layout` ("sits / listed / filed under",
+  "in your menu / footer", "next to a" only with a site word in the sentence), `inflated` ("a lot of", "many agencies", "dozens
+  of" after we; "as many as" passes), `case_pointer` ("below", "Here's one", a last line ending with ":"), `paragraph` (a
+  paragraph over 60 words), `lesson` (a tip in the AGENCY Email 3). Chain level (`lint_wave`): `softeners` (a softener in more than
+  one message) and `case_twice` (one case twice in one wave). Removed: P3b's "the final question has no soft lead-in"; "we could
+  take" left SALES_HINT_PHRASES (it is in the approved example). Facts whose text is about the site's layout are no longer usable
+  facts (`chains.usable_facts`; Eric's "case study filed under Paid Media").
+- **Code, after the model (`apply_rules`)**: no softener is ADDED any more (P3b's `soften_final` and the first email's "So I wanted
+  to ask:" bridge are no longer called); `limit_softeners` keeps the first one the model wrote and strips the rest. `breathe` splits
+  every model-written message: before the offer sentence (`OFFER_RX`), before the final question, then at sentence ends while a
+  paragraph is over 45 words (the most even cut); never inside a sentence, a URL, a quotation or after "Dr." / an initial.
+- **The agency wave (note c)**: no tip email. Email 3 (job `value` / `value4`, plan step `variant`) carries a SECOND matching case of
+  the SAME client niche as the approach's case, different from every case already in the wave and in the LinkedIn wave before it
+  (`variant: case2`); with none, the next unused fact (`fact`, held by the ledger like the others); with none, a callback to the
+  angle (`callback`). Numbers in the agency Email 3 are checked (it is no tip). The niche line keeps its tip.
+- **The case line**: LinkedIn gets "<case title>: <url>" like the emails (`_with_case`); `set_case` re-attaches in the new shape.
+- **The angle note (Part E2)**: the model's "a fact may contradict the angle" goes to `notes.chain_notes` and shows amber on the
+  Whole chain strip and in the lead panel ("does not block Approve"); it no longer makes a chain "Do not send as is".
+  `CHECKS_VERSION = 2`: the next start re-checks every stored chain once (no text change). On the 1 Dec copy: leads with a failing
+  message 2 -> 43, all real old-voice hits (case_pointer 24, paragraph 20, lesson 16, staged_scene 11, moral 8, softeners on 55
+  chains); the drafts are meant to be rewritten by one Write chains click.
+- **Stations (METRO_PLAN 30)**: no outline, box-shadow or transform on a station on hover / click / focus; keyboard focus thickens the
+  station ring (`.mt-station:focus-visible .mt-station-dot`).
+- Tests: tests/metro/test_metro_p4d.py, p4d-ui.test.js; P3b / P3 / P4b pins moved to the agency Email 3 and the new voice.

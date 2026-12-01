@@ -313,3 +313,50 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
     platform sign ("Shortlist · 79"); while a run is going, the segment between the stations it connects animates lightly (transform /
     opacity only). Metro opens each campaign on the step that needs Oleh next (e.g. Chains when chains wait for review), not on Import;
     runs keep going when he switches steps. Same look as the brand-refresh draft (docs/brand-refresh/Metro.dc.html).
+30. [done P4d] Oleh, 1 Dec (cosmetic): the metro-line stations show a cyan rectangle (focus / hover outline box) around the station when hovered
+    or clicked. Remove that frame: no outline box on hover or click; keep keyboard focus visible in a subtle way (e.g. the station ring
+    thickens) so Tab still works.
+31. [done P4d] Oleh, 1 Dec: messages must breathe - short paragraphs with blank lines (observation / why it matters / offer / question),
+    none over ~45 words; 29 of 250 stored touches had a block over 55 words (Brian Dordevic's L2/L3). And the LinkedIn case line
+    ("For your legal clients:" then the URL two lines below) reads as a dangling sentence: use the email shape "<case title>: <url>".
+32. [second half done P4d: the agency Email 3 = a second case of the same niche; the hyperlink stays for P5] Oleh, 1 Dec (in P5, parked in METRO_TASK_NEXT_P5.md, Part A items 7-8): case studies in emails as a HYPERLINK on natural words
+    ("Here's a similar case: <link>Google Ads for a refrigerator repair service</link>"), not a bare URL under the signature and not a
+    PDF: multipart email (plain text + minimal HTML, no images or tracking); LinkedIn keeps "<case title>: <url>" (no hyperlinks there).
+    And a second, different matching case in Email 3 when one exists (e.g. HVAC/plumbing + refrigerator repair for home-services
+    agencies); never the same case twice in a wave, at most one case link per email.
+33. [done P4d, see DESIGN.md section 25 "How P4d built it"] DECISION (Oleh, 1 Dec) - the VOICE PASS, a rule for all future chains (task P4e, collected with more fixes from Oleh's review):
+    Structural AI tells to avoid (prompt + checks where a string check is honest): (1) explaining their own business to them (an agency
+    for plumbers knows homeowners google plumbers) - say what WE see from our own work instead; (2) staged hypothetical scenes ("When a
+    pipe bursts..., the homeowner googles..., and the business that ... gets the call"); (3) balanced pairs and triads everywhere ("X or
+    Y", three-item lists); (4) "not just X but Y" / "it's less about X and more about Y"; (5) a stock softener on every question ("Just
+    curious," "Out of curiosity,") - at most once per chain, most questions plain; (6) tidy moral endings; (7) even sentence lengths -
+    vary them, a short sentence next to a long one. Extended word list: crucial, vital, robust, streamline, elevate, unlock, tailored,
+    seamless, leverage, navigate, landscape, game-changer, "don't hesitate", "I'd love to", "excited to", moreover, furthermore,
+    "it's worth noting", "that said". Human markers to ask for: assume they are the expert; one specific detail from our own work; plain
+    verbs; uneven rhythm; a small honest admission is fine. Claims about our own work must stay true (say "we've run Google Ads for
+    repair and home-service businesses", never an inflated "a lot of").
+    APPROVED EXAMPLE (Oleh, 1 Dec), Brad L. / NetConnect Digital Agency, Email 1 - use it as a model in the prompt:
+      "Hi Brad,
+       Saw that most of NetConnect's clients are home services: movers, HVAC, plumbing, roofing.
+       We've run Google Ads for repair and home-service businesses, often behind other agencies' names. Those accounts are steady until
+       the weather turns, and then everyone needs more at once.
+       If search ever gets more than your team can carry, we could take it on under your name.
+       How do you handle it when several of those clients want more at the same time?
+       Artem"
+    Rewrite the unapproved drafts after it (one Write chains click, model calls).
+    P4e notes (Oleh's review, 1 Dec, continued): (a) Eric Ritter / Digital Neighbor, Email 2 opened "Your family law SEO case study sits
+    under Paid Media, next to a Google Ads one for ecommerce" - a fact about how their SITE is organised (menus, categories, page
+    placement, footers) is never a hook: facts must be about their clients or their work and must lead to the offer. (b) The approach
+    email's delivery paragraph is near-identical in every chain (under your name / never contact your client / European time zone /
+    done by morning / behind a few agencies): keep the facts, vary the wording per chain, keep it to 1-2 sentences. Suggested shape:
+      "Hi Eric, / Saw you've done SEO for a family law firm. Law firms usually want Google Ads running next to it, and that's the part we
+       can take off your plate. / Everything goes out under Digital Neighbor's name, and we never talk to your client. Send us one
+       account you're stretched on and we'll scope it, or start with a free pilot audit under your brand. / Which part of a law firm
+       account takes your team the most time? / Artem"
+    (c) Eric Ritter, Email 3 (the "value / tip" email): "add negatives like salary, jobs, school..." teaches a PPC agency PPC basics =
+    tutoring the expert, and the question ("how do you handle negative keywords?") reads like a quiz. DECISION for the AGENCY line: no
+    tip email at all. Email 3 instead carries the SECOND, different matching case (METRO_PLAN 32) with one plain line on what kind of
+    work it was (only what the case page says, never invented detail), plus a soft close; no question required. Tips stay allowed for
+    the NICHE line, where the reader is a business owner, not a marketer. Shape:
+      "Hi Eric, / One more from our side, since you work with law firms: <case title as a link>. / If a law firm client ever needs more
+       than your team has hours for, I'm here. / Artem"

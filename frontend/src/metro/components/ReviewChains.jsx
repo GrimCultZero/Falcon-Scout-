@@ -10,7 +10,7 @@ import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill } from './ui.jsx'
 import { Empty } from './Marks.jsx'
 import { CasePicker } from './LeadPanel.jsx'
-import { channelsText, shortDate } from '../lib/chainView.js'
+import { chainNotesText, channelsText, shortDate } from '../lib/chainView.js'
 import { emailChip } from '../lib/p4a.js'
 import { CHIPS, DEFAULT_CHIP, cardsOf, chipLabel, listFor, nextAfter, reviewKey } from '../lib/p4c.js'
 
@@ -175,6 +175,8 @@ export default function ReviewChains({ campaignId, startLead = null, refreshKey 
               {chain?.touches?.length > 0 && lead.lead.account_role !== 'held' && <CasePicker leadId={sel} chain={chain} onChanged={(c) => saved(c)} />}
               {(chain?.notes?.chain_flags || []).length > 0 && (
                 <div className="mt-donot" data-testid="review-chain-flags">Whole chain: {chain.notes.chain_flags.map((f) => f.text).join('; ')}</div>)}
+              {chainNotesText(chain?.notes) && (
+                <div className="mt-note" data-testid="review-chain-notes">Whole chain, note (does not block Approve): {chainNotesText(chain.notes)}</div>)}
               {chain?.notes?.plan?.waiting && <div className="mt-warn-line">{chain.notes.plan.waiting}</div>}
               {lead.lead.account_role === 'held' && <div style={muted}>Held: the company's primary contact gets the chain. This person is not written to until that chain ends.</div>}
               {!chain?.touches?.length && lead.lead.account_role !== 'held' && <div style={{ ...muted, marginTop: 8 }}>No chain yet. “Write chains” on the Write card writes it.</div>}
