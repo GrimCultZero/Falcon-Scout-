@@ -856,3 +856,92 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   6. `API_FEED_NOT_FETCHING.md` (untracked, project root) is still not mine; left uncommitted.
 - Suggested next task: the showcase for Wednesday (METRO_PLAN 25) from the chains Oleh rewrites on Tuesday; then Phase 4 sending
   (`only_if_no_reply` and the working-day dates are ready for the scheduler).
+
+---
+
+### 2026-12-01 14:50 Kyiv - P4c, Review chains + honest chain checks + the steps as a metro line (Parts A-D) - DONE (code, tests, a browser check on a COPY; nothing run on the live app; the live app was not restarted; merged later than the 12:00 target)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the task asked for xhigh, the effort setting itself is not visible to me. Two sessions: 30 Nov evening (analysis only, paused for the laptop battery, nothing but docs committed) and 1 Dec (all the code).
+- Branch / commits: metro/phase-4c (from main 10f1472), merged into main, both pushed.
+  - 6b361e2 docs(metro): P4c task docs + paused-session analysis (no code yet)
+  - 4a9f040 feat(metro): P4c Part B - honest chain checks (METRO_PLAN 27), one-time re-check of stored chains, Review chains route, Leads chain filter
+  - 38dcb8e feat(metro): P4c Parts A, C, D - Review chains screen, steps as a metro line, shortlist Chain column, Leads chain filter
+  - f330424 docs(metro): P4c in DESIGN.md (section 25), WORKLOG.md, METRO_PLAN 27-29 done
+  - 3009b30 Merge metro/phase-4c into main
+  - (this entry: docs(metro): P4c handoff entry)
+- **What Oleh clicks first on Tuesday:**
+  1. Restart falconscout.bat (new backend code). At start the backend checks every stored chain again ONCE (checks only: no model
+     call, no text change, approvals and Send anyway dates kept); its console prints "[metro] chain checks v1: N chains checked
+     again, flagged X -> Y".
+  2. Ctrl+F5 on the Metro page.
+  3. Leads > the campaign: it opens on the CHAINS station of the metro line by itself (chains wait for review). If it opens
+     elsewhere (a step remembered from before), click "Step 4 · Chains".
+  4. The "Ready to review" chip is on. Go down the list with the Down key (or clicks): read the cards left to right, click a text to
+     edit (Save / Cancel; Esc cancels), "Change case" if the case is weak, then "Approve and next" (or the A key).
+  5. Then the "Flagged" chip: each flagged card says why on the card (orange); the "Whole chain" strip shows chain-level notes. Edit,
+     or "Send anyway and next" (asks first; the date is stored on each failing message).
+- Done, Part B (METRO_PLAN 27), each fixed at its trigger, tests for each example and for each real violation:
+  (a) price = a price or rate only (currency sign, amount in a currency, "per hour", "/month", "a month for", "hourly rate"):
+      "compare products and prices" and "exam fees" pass; (b) numbers inside the company's own name or domain are not claims ("215
+      Marketing"; "215 clients" is still checked); (c) the overnight DELIVERY claim ("done overnight", "overnight for you", "while
+      you sleep"), not "demand jumps overnight"; (d) tagline = a quoted or near-verbatim copy (a run of 7+ of their words with 4+
+      content words); a plain list of their services passes; (e) why this_company fired on the tip email: the rule required EVERY
+      follow-up, the tip included, to open on their name or "you / your", and the tip opens on a general tip for their client niche
+      by design. Fixed: the tip is exempt, and the short company name counts ("Full Circle" for "Full Circle Marketing and Design",
+      the other false hit); (f) places do not count as names; neither do services / platforms (my decision, below).
+  Re-check of stored touches: `chains.recheck_all`, run once at start per `CHECKS_VERSION` and by `POST /metro/chains/recheck`.
+- Done, Part A: Review chains (Leads > Step 4 · Chains, under the Write card): six chips with counts (exactly one active, default
+  Ready to review; counts from the same helper as the Write card's states line, which now says "ready to review" / "flagged"); the
+  lead list (person, company, fit, a dot: blue connected / green email); the header (channels, email chip, Change case, Approve and
+  next / Send anyway and next, Take approval back); the chain as cards LEFT TO RIGHT (L1, L2, L3, then Email 1..n, 340 px wide, the
+  row scrolls; working day and date "if L1 goes today"; the email wave after LinkedIn dashed after an "only if no reply on
+  LinkedIn" separator; the case link). Edit in place through the lead panel's save path (the approval clears, checks run again).
+  Keys Down / Up / A / E / Esc, never while typing. The lead panel stays for Summary and Hooks; its Chain tab has "Open in Review
+  chains"; the review header has "Lead details" to open the panel.
+- Done, Part C: the four stage cards became steps (Import · Enrich · Shortlist · Chains · Send), one screen at a time, every button
+  kept with its rules; Shortlist = the "Enrichment and shortlist" box (buttons on top) with a new CHAIN column (click = Review chains
+  at that lead); the Leads table (Import, Enrich and Send steps) has the filter "Chain: any / ready to review / flagged / approved /
+  held / waiting / not written" (the table, the ids and the batch buttons all use it); the step is remembered per campaign.
+- Done, Part D: the steps are stations on a metro line in the campaign colour (agency lime, niche cyan): passed filled, current a
+  large ring with the wagon above, later hollow, a platform sign per station ("Shortlist · 79"; Chains = ready to review +
+  flagged); a run of this campaign animates its segment (transform only, still under reduced motion); no red. A campaign with no
+  remembered step opens on the step that needs Oleh (Chains when chains wait for review, Shortlist when hooks or channels are
+  missing, ...); runs keep going when he switches steps.
+- Not done / deferred, and why:
+  - METRO_PLAN 28's "counts in the Write card that are clickable and set that filter": not in the task's Part C list; the chips do it.
+  - The running-segment animation was not seen live (the copy ran offline, no run started); it is covered by the unit test.
+  - The "Whole chain" strip shows the model's angle note cut at about 250 characters: it is stored cut (pre-existing).
+- Acceptance checks (METRO_TASK.md "Done means"):
+  - Tests for the chip counts and lists, Approve and next (moves on, counts update, Send anyway keeps its date), the keys (not while
+    typing), each check fix (b-f pass, real ones fail), the re-check of stored touches (text unchanged), the stepper's navigation and
+    memory: PASSED (tests/metro/test_metro_p4c.py, tests/metro/p4c-ui.test.js).
+  - scratch_check on a DB COPY (`tools/scratch_check.py --copy-live --offline`, copy
+    `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-135812\upwork_jobs_copy.db`): Review chains with the Ready chip, a
+    connected lead's cards left to right with the dashed email wave, a flagged card, the Shortlist step with the Chain column, the
+    metro line: PASSED (seen in the browser pane; details in WORKLOG.md). Flagged count on the copy: leads with a failing MESSAGE
+    16 -> 2 (Selfcraft Media: L2 91 words + "Short calls are mostly wrong numbers" trips call_ask; 215 Marketing: its close copies
+    "helps franchise brands sell units, launch locations" from their meta description): PASSED for the message checks. BUT the
+    Flagged CHIP shows 26, not 2: a lead is also "Do not send as is" for CHAIN-level flags (the model's own angle warning on 19
+    leads, fact_reused 9, similar questions 4, repeat wording 3; 11 leads are flagged ONLY by the angle warning). See question 1.
+  - Whole suite `node tests/run_all.mjs --python`: PASSED, 78 JS suites, 53 Python suites, 0 failing.
+- Files changed: api/metro/{chaincheck, chains, db, routes_p1, routes_p2, routes_p3, writing}.py; frontend/src/metro/components/
+  {ReviewChains, MetroLine}.jsx (new), {LeadsTab, LeadPanel, EnrichPanel}.jsx; frontend/src/metro/lib/p4c.js (new),
+  {chainView, metroState}.js; frontend/src/metro/metro.css; tests/metro/{test_metro_p4c.py, p4c-ui.test.js} (new),
+  test_metro_phase3b.py, metro-ui.test.js, p4a-ui.test.js, phase3-ui.test.js; DESIGN.md, WORKLOG.md, METRO_PLAN.md, METRO_TASK.md,
+  METRO_TASK_NEXT_P5.md (committed with this task, as asked). No schema change (one new setting, `chain_checks_version`).
+- Decisions made on my own (need Oleh's OK):
+  1. Service and platform names ("Meta Ads, LinkedIn Ads, CRO, RevOps", "Facebook, Instagram, LinkedIn and TikTok") do not count
+     for names_list, like places: the same logic as (d), a list of their services is fine. Clients, brands and case names still do.
+  2. 215 Marketing's close stays flagged as a near-verbatim copy of their meta description (7 of their words in order).
+  3. call_ask on Selfcraft's tip ("Short calls are mostly wrong numbers", about call reporting) stays flagged, as the task said.
+  4. Approved cards are locked in Review chains (as in the lead panel); "Take approval back" unlocks them.
+  5. The A key on a flagged chain only opens the Send anyway confirm; it never approves a flagged chain by itself.
+  6. Not-written = "ready to write" + "not written"; leads in "sending" / "stopped" are in no chip (nothing sends yet).
+  7. Import, Enrich and Send show the Leads table under their card; Shortlist and Chains show their own screens.
+- Questions for Oleh:
+  1. The model's own "a fact may contradict the angle" note makes a whole chain "Do not send as is" (11 leads have nothing else).
+     Keep it blocking (Send anyway after reading it), or show it as a note that does not block Approve?
+  2. Is 340 px a good card width on your screen, and is the "only if no reply on LinkedIn" separator clear enough?
+- What Oleh must do by hand before the next task: the steps under "What Oleh clicks first" above. Delete the scratch copies when done:
+  `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-135812\`, `...\p4c-20261201-134810\`, `...\p4c-20261130-224047\`.
+  `API_FEED_NOT_FETCHING.md` (untracked) is still not mine; left uncommitted.
+- Suggested next task: P5 (Email Wizard + LinkedIn Wizard), parked in METRO_TASK_NEXT_P5.md; first, Oleh's answer to question 1.
