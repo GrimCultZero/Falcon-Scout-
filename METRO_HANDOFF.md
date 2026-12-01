@@ -945,3 +945,106 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-135812\`, `...\p4c-20261201-134810\`, `...\p4c-20261130-224047\`.
   `API_FEED_NOT_FETCHING.md` (untracked) is still not mine; left uncommitted.
 - Suggested next task: P5 (Email Wizard + LinkedIn Wizard), parked in METRO_TASK_NEXT_P5.md; first, Oleh's answer to question 1.
+
+---
+
+### 2026-12-01 15:45 Kyiv - P4d, the voice pass + messages that breathe + case lines + small fixes (Parts A-E) - PARTIAL (Part F NOT done: the model bridge refuses every call; code, tests, merged and pushed; nothing run on the live app)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the task asked for xhigh, the effort setting itself is not visible to me.
+- Branch / commits: metro/phase-4d (from main 1ebc0ac), merged into main, both pushed.
+  - dade435 feat(metro): P4d Parts A-E - the voice pass (checks + prompt with Oleh's examples), messages that breathe, case line, agency Email 3 = second case, angle note not blocking, station focus
+  - cf1024d fix(metro): P4d - site-layout facts not recited, Email 3 case from the same niche, CASE line wording; docs
+  - 2962a12 Merge metro/phase-4d into main
+  - (this entry: docs(metro): P4d handoff entry)
+- **READ FIRST - the model does not answer.** Every model call on the copy failed with the CLI bridge's own message: "Claude Code
+  can't use your Claude subscription, usually because a payment is past due · Pay or renew at claude.ai/settings/billing".
+  `ai_provider.json` is `cli`, so on the LIVE app "Write chains" will fail the same way (each lead "failed", the old drafts stay as
+  they were: the writer removes a draft only after the model answered). Fix the subscription (or, Oleh's decision, switch the
+  provider to the API key, which is a paid service) BEFORE the Write chains click.
+- **What Oleh does tonight (after the subscription works):**
+  1. Restart falconscout.bat (new backend code). At start the backend re-checks every stored chain ONCE (checks only, no model call,
+     no text change, approvals and Send anyway dates kept): the console prints "[metro] chain checks v2: N chains checked again,
+     flagged X -> Y". Expect Y to be high (on the copy: 2 -> 43): the OLD drafts fail the new voice checks, as they should.
+  2. Ctrl+F5 on the Metro page.
+  3. Leads > the campaign > Step 4 · Chains > "Write chains" ONCE. It rewrites every unapproved, unedited draft in the new voice
+     (approved chains and hand-edited emails are never touched; approvals and Send anyway dates are kept). About 55 model calls.
+  4. Review on the Chains station ("Ready to review" chip first, then "Flagged"). The model's angle remark now shows as an amber
+     "note (does not block Approve)", not as "Do not send as is".
+- Done, Part A (the voice, METRO_PLAN 33): the rules 1-11 in the prompt's style block; Oleh's APPROVED Brad example and the two Eric
+  shapes are in the prompt as STYLE MODELS ("never copy their sentences"); the prompt's WHY lecture (NICHE_WHY: "homeowners google a
+  plumber when ...") is replaced by OUR VIEW = what WE see in such accounts (e.g. home services: "steady until the weather turns,
+  then everyone needs more at once", Oleh's line) plus "OUR WORK IN THAT NICHE" (a niche-experience claim only when a matched case of
+  ours is the evidence). Checks: staged_scene, contrast ("not just X but Y" ...), moral ("That matters:", "Here's how it would
+  work", "and that's the one that ..."), ai_word (the whole list), site_layout ("sits / listed / filed under", menu / footer, "next
+  to a" + a site word), inflated ("a lot of", "many agencies", "dozens of" after "we"), softeners (more than one message with a
+  softener in a chain). Code no longer adds softeners or the "So I wanted to ask:" bridge; it keeps the first one the model wrote
+  and strips the rest. The delivery paragraph gets two of the four delivery facts per lead and one of four offer wordings, "in your
+  own words, 1-2 sentences". A hook whose text is about the site's layout is no longer a usable fact. Tests: every AI-tell example
+  caught; Brad passes as a hook email and as L2, the Eric approach and Eric Email 3 pass.
+- Done, Part B: the AGENCY line has no tip email. Email 3 carries a SECOND matching case of the SAME client niche as the approach's
+  case, never a case already in the wave or in the LinkedIn wave before it; with none, a short follow-up on the next unused fact (held
+  by the ledger); with no fact either, a callback to the angle. A lesson in the agency Email 3 is flagged (`lesson`), its numbers
+  are checked. The niche line keeps its tip. The panel labels it "Second case (new thread)" / "Short follow-up ...".
+  METRO_TASK_NEXT_P5.md item 8 marked "done in P4d" (item 7, the hyperlink, stays for P5).
+- Done, Part C: `writing.breathe` after the model, for every model-written message: before the offer sentence, before the final
+  question, then at sentence ends while a paragraph is over 45 words; never inside a sentence, a URL, a quotation or after "Dr.".
+  Tests: an 80-word block becomes 4 paragraphs with the same words; a URL is never split. A paragraph still over 60 words (one
+  very long sentence or a hand edit) is flagged (`paragraph`).
+- Done, Part D: LinkedIn case line "<case title>: <url>" like the emails; pointer sentences ("below", "Here's one", a line ending
+  with a colon) are flagged (`case_pointer`) and the prompt forbids them.
+- Done, Part E: (1) stations: no outline / ring / box on hover, click or focus; keyboard focus thickens the station ring. (2) the
+  angle note is `chain_notes` (amber strip in Review chains and the lead panel), not a chain flag; `CHECKS_VERSION = 2`.
+- **Part F: NOT DONE** (the bridge, above). No rewritten chain to paste. What I did instead on the copy
+  (`tools/scratch_check.py --copy-live --no-frontend`, copy `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-153543\upwork_jobs_copy.db`):
+  built the four leads' plans and prompts WITHOUT the model and read them. That found three writer problems, fixed in cf1024d:
+  (a) Eric's approach fact was "a Family law SEO case study filed under Paid Media alongside a Google ads case study" (exactly
+  Oleh's note a) - site-layout facts are no longer usable; (b) Eric's Email 3 case was "Comprehensive marketing for a cosmetics
+  store" through his second niche - the second case must now share the approach case's niche; (c) the CASE line said "never say for
+  whom", contradicting Email 3's "what kind of work it was". The plans after the fixes:
+  - Brad L. / NetConnect (invited, 4 emails): hook = their industries (moving, HVAC, plumbing, roofing ...); approach = their moving
+    case studies + case "Google Ads for a Household Refrigerator Repair Service"; Email 3 = second case "Google Ads Optimization for a
+    Refrigeration Equipment Repair website"; close = their service list.
+  - Eric Ritter / Digital Neighbor (not connected, 4 emails): hook = law firms (criminal defense, family law, personal injury);
+    approach = Shopify / ecommerce SEO work + case "SEO promotion for a company providing legal services for IT"; Email 3 = no second
+    legal case, so a follow-up on "17 years in digital marketing, incl. in-house head of marketing at law firms"; close = AI SEO & GEO.
+  - Brian Dordevic / Alpha Efficiency (connected): L2 = niche website pages for law firms, dentists, plumbers, PPC a single line +
+    the legal case; L3 = Chicago studio / accounting firms; email wave: hook = legal pages, approach = "showcase on Upwork, UpCity,
+    Clutch, Dribbble" (weak, see question 2) + case "SEO for a website subject to Online service for masters search", Email 3 =
+    "Google Ads for a Household Refrigerator Repair Service", close = their own 65 Google ads.
+  - Duncan Alney / FIREBELLY (invited, 4 emails): hook = food and beverage clients; approach = F&B case studies + "SEO for a coffee
+    shop chain in Australia"; Email 3 = "Comprehensive promotion of an Irish pub in Switzerland from scratch"; close = Retail Media.
+  So: the 4 rewritten chains, "each passes with no Send anyway" and my read of them against Part A are NOT verified. The checks were
+  run against the OLD stored texts on the copy instead: they catch the old voice everywhere (touch flags: case_pointer 24,
+  paragraph 20, lesson 16, staged_scene 11, moral 8, contrast 1, site_layout 1 = Eric's step 2; softeners on 55 chains; the angle
+  remark now a note on 19), which is the evidence the checks work on real text.
+- Acceptance (METRO_TASK.md "Done means"): tests for every [check] with the AI-tell examples caught and Brad / Eric passing: PASSED;
+  the agency wave without a tip and with a different case in Email 3: PASSED; the splitter: PASSED; the case line: PASSED; the
+  station focus: PASSED by a CSS test only (NOT looked at in a browser); the note-not-blocking rule: PASSED (an angle-only chain is
+  "ready to review" and approves without Send anyway; two softeners still block). Part F: NOT RUN (bridge).
+- Tests: `node tests/run_all.mjs --python`: 79 JS suites, 54 Python suites, 0 failing. New: tests/metro/test_metro_p4d.py (103
+  checks), tests/metro/p4d-ui.test.js. Pins moved: test_metro_phase3b.py, test_metro_phase3.py, test_metro_p4b.py (the agency Email 3
+  holds a fact now; no code softener; OUR VIEW instead of the WHY; the FIREBELLY example breathes).
+- Files changed: api/metro/{writing, chains, chaincheck}.py; frontend/src/metro/{lib/chainView.js, components/ReviewChains.jsx,
+  components/LeadPanel.jsx, metro.css}; tests/metro/{test_metro_p4d.py, p4d-ui.test.js (new), test_metro_phase3.py,
+  test_metro_phase3b.py, test_metro_p4b.py}; DESIGN.md, WORKLOG.md, METRO_PLAN.md (30, 31, 33 done; 32 second half done),
+  METRO_TASK.md, METRO_TASK_NEXT_P5.md (committed with the task). No schema change.
+- Decisions made on my own (need Oleh's OK):
+  1. OUR_VIEW lines for 20 niches (what we see in such accounts), written by me from general PPC experience, given to the model as
+     background "or leave it out". Home services is Oleh's own line. Please read them in writing.py (OUR_VIEW) once.
+  2. A niche-experience claim ("we've run Google Ads for X businesses") is allowed only when a matched case of ours is in that niche.
+  3. The second case must share the approach case's client niche (not just any niche of the agency).
+  4. With no second case, Email 3 takes the next unused fact (so a 3-email wave now holds 3 facts in the ledger, a 4-email one 4).
+  5. "we could take" left the sales-hint list (it is in the approved example).
+  6. A paragraph over 60 words is a flag (the splitter targets 45; 60 catches one huge sentence or a hand edit).
+  7. The check for rule 3 (pairs and triads) is prompt-only: a string check would fire on ordinary lists; rule 10's cross-chain
+     sameness of the delivery paragraph is handled by the per-lead delivery hint, not by a check.
+- Questions for Oleh:
+  1. The subscription / bridge (above): fix it, or use the API key provider for tonight's rewrite?
+  2. Some hooks are not about clients or work (Brian: "showcase on Upwork, UpCity, Clutch, Dribbble"; "a Chicago studio on N Michigan
+     Ave"). Should hooks of that sort (profiles, street addresses) be dropped at the hook stage too?
+  3. Second cases are only as good as the case list: FIREBELLY gets "an Irish pub in Switzerland", Brian "Online service for masters
+     search". Acceptable, or should Email 3 fall back to a follow-up when the second case is that far from the client niche?
+- What Oleh must do by hand: fix the bridge first; then the four steps under "What Oleh does tonight". Delete the scratch copy when
+  done: `C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261201-153543\`. `API_FEED_NOT_FETCHING.md` (untracked) is not
+  mine; left uncommitted.
+- Suggested next task: run Part F (the 4 chains with real model calls, read against Part A) as soon as the bridge answers - one short
+  session; then P5 (METRO_TASK_NEXT_P5.md).
