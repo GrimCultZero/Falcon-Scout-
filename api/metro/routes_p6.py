@@ -87,3 +87,98 @@ def line_check_exclude(cid: int, body: dict | None = None):
     with Session(get_engine()) as s:
         _campaign(s, cid)
         return linecheck.exclude(s, cid, (body or {}).get("lead_ids") or None)
+
+
+# ───────────────────────── Part E: the CRM and the reminders (crm.py) ─────────────────────────
+
+def _card(s: Session, card_id: int):
+    from .db import MetroCrmCard
+    c = s.get(MetroCrmCard, card_id)
+    if c is None:
+        raise HTTPException(404, "no such card")
+    return c
+
+
+@p6.post("/crm/sync")
+def crm_sync():
+    """The CRM tab on open: the missing Prospect cards (top 15% of fit, 2+ hooks) and the 12-month archive. Never deletes a card."""
+    from . import crm
+    with Session(get_engine()) as s:
+        return crm.sync_commit(s)
+
+
+@p6.get("/crm/cards/{card_id}")
+def crm_card(card_id: int):
+    """The full card: person, company, line, the conversation (what we sent, what they wrote), next step, notes."""
+    from . import crm
+    with Session(get_engine()) as s:
+        return crm.card_detail(s, _card(s, card_id))
+
+
+@p6.patch("/crm/cards/{card_id}")
+def crm_card_update(card_id: int, body: dict):
+    """Oleh's edits: temperature (hot / warm / cold, or accept_suggested), next_step, next_due (YYYY-MM-DD), note (appended)."""
+    from . import crm
+    with Session(get_engine()) as s:
+        c = _card(s, card_id)
+        try:
+            crm.update(s, c, body or {})
+        except ValueError as e:
+            raise HTTPException(400, str(e) or "a bad value")
+        s.commit()
+        return crm.card_detail(s, c)
+
+
+@p6.post("/crm/cards/{card_id}/seen")
+def crm_card_seen(card_id: int):
+    """Oleh opened the card: its reply no longer lights the CRM dot."""
+    from .db import utcnow
+    with Session(get_engine()) as s:
+        c = _card(s, card_id)
+        c.seen_at = utcnow()
+        s.commit()
+        return {"ok": True}
+
+
+@p6.get("/crm/due")
+def crm_due():
+    """The "due today" pop-up and the CRM dot: next steps due, emails ready to send, waves due, replies not opened. Read-only."""
+    from . import crm
+    with Session(get_engine()) as s:
+        return crm.due(s)
+
+
+@p6.get("/crm/replies/new")
+def crm_new_replies(after: int = 0):
+    """Real replies newer than `after` (a reply id), for the desktop alert. With after=0 only the newest id comes back."""
+    from . import crm
+    with Session(get_engine()) as s:
+        return crm.new_replies(s, after)
+
+
+@p6.get("/crm/reminder")
+def crm_reminder():
+    from . import crm
+    with Session(get_engine()) as s:
+        return crm.reminder_view(s)
+
+
+@p6.put("/crm/reminder")
+def crm_reminder_save(body: dict):
+    """The daily reminder email: {on, to, hour (Kyiv)}. Off by default."""
+    from . import crm
+    with Session(get_engine()) as s:
+        try:
+            crm.save_reminder(s, body or {})
+        except (ValueError, TypeError) as e:
+            raise HTTPException(400, str(e) or "a bad value")
+        s.commit()
+        return crm.reminder_view(s)
+
+
+@p6.post("/crm/reminder/send-now")
+def crm_reminder_send_now():
+    """"Send a test reminder now": today's reminder at once, to Oleh's own address (the mailbox, the address and TEST MODE still apply)."""
+    from . import crm
+    with Session(get_engine()) as s:
+        return crm.send_reminder(s, force=True)

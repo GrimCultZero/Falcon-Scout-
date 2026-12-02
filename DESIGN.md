@@ -2441,3 +2441,29 @@ to L2's case (the approach); the card says which case was left out and why.
 - METRO_PLAN 23 was already built in P4b (checked against the code). METRO_PLAN 28's one leftover is built: the Write card's
   counts are buttons (`stateParts`) that open their Review chains chip; due/resting have no chip (they live on the Waves box). The
   Waves box refreshes when the chain counts change; the line-check box has a "Check now" link.
+
+### How P6 built it, Part E (2026-12-02): the CRM and the reminders (Phase 4 items 5 and 7)
+- `api/metro/crm.py`; the card is `metro_crm_cards` with new columns (campaign_id, next_step, next_due, notes_json, temperature_at,
+  archived_at, archived_reason, seen_at). ONE card per COMPANY: a reply from a colleague moves the company's card (the person on it
+  becomes the one who replied). `mail/sweep.record_inbound` calls `crm.on_reply` / `crm.on_opt_out`.
+- Replied: a real reply on either channel makes the card, moves a Prospect card to Replied, or brings an archived card back. The
+  temperature is SUGGESTED (DevScout triage + call/meeting words = hot) and set only by Oleh (a click, or "Accept suggested");
+  a later reply moves only the suggestion, never his temperature, next step or notes. An auto-reply makes nothing.
+- Prospect: `crm.sync` (the CRM tab on open, serialised by a lock) takes each campaign's top 15% by fit of its usable scored leads
+  (ceil, at least 1) and keeps those with 2+ usable hooks (`chains.usable_facts`). A company with any card (archived too) never
+  gets a second one. A Prospect stays once made (cards are never deleted); it is archived if the lead is later excluded/suppressed.
+- Opt-out: never a card; a card the company had is archived ("opted out"). Archive: no reply (or no touch for a Prospect) for 12
+  months. Archived = hidden in its own view, history kept, never deleted.
+- The card's conversation is read, not copied: sent touches + metro_replies (auto-replies tagged) of every lead of the company.
+- Reminders: `crm.due` (next steps due/overdue, the Email Wizard's due rows, waves due, replies not opened). The "due today" pop-up
+  (`DueModal.jsx`, DevScout dueModal.js rules: 2-hour Remind later, Dismiss for today, no weekend pop-up without a dated item)
+  and the CRM tab's lime dot read it. "Unseen" = a reply since the card was last opened (`seen_at` is cleared by a reply; no
+  clock comparison, because a reply is dated by its Date header in local time and seen_at by our UTC clock).
+- Desktop alert: the page polls `GET /metro/crm/replies/new?after=<id>` every 2 minutes (the backend's inbox sweep stays 15);
+  the first look only learns the newest id; several replies make ONE Notification (DevScout desktopNotify.js, copied). It needs
+  one click on "Turn on desktop alerts" (the browser's permission) and works while Metro is open in a tab.
+- Daily reminder email: `crm.reminder_tick` in the mail sweeper thread; setting `crm_reminder_email` {on, to, hour}, OFF by
+  default; nothing while no mailbox exists; TEST MODE: the address must be one of the mailbox's test addresses (the default `to`
+  is the first one); once a day (setting `crm_reminder_state.last_day`, and one try a day), after the Kyiv hour, only when
+  something is due. It is a row in metro_send_log (`reminder:<day>`, no lead) and counts toward the mailbox's daily cap.
+  "Send a test reminder now" ignores the day and the "nothing due" rule, never the mailbox, the address or TEST MODE.

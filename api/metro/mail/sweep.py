@@ -21,7 +21,7 @@ from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from sqlalchemy.orm import Session
 
 from .. import accounts
-from ..db import MetroCrmCard, MetroLead, MetroReply, MetroSendLog, MetroSender, MetroTouch, get_engine, utcnow
+from ..db import MetroLead, MetroReply, MetroSendLog, MetroSender, MetroTouch, get_engine, utcnow
 from ..suppression import add_entries
 from . import mailboxes, triage
 from . import transport as tr
@@ -105,17 +105,17 @@ def record_inbound(s: Session, lead: MetroLead, *, channel: str, kind: str, mess
     stopped = None
     if kind == "reply":
         stopped = accounts.stop_company(s, lead, f"replied by {channel}")
-        card = s.query(MetroCrmCard).filter(MetroCrmCard.lead_id == lead.id).first()
-        if card is None:
-            card = MetroCrmCard(lead_id=lead.id, company_id=lead.company_id)
-            s.add(card)
-        card.stage, card.channel, card.last_reply_at = "replied", channel, received_at or utcnow()
-        card.last_snippet, card.triage_tag = (snippet or "")[:600], tag
-        card.temperature_suggested = suggest_temperature(tag, snippet)
-        card.archived = False
+        # P6 Part E: one card per company (crm.on_reply): made, moved from Prospect to Replied, or brought back from the archive;
+        # Oleh's temperature, next step and notes are never touched
+        from .. import crm
+        crm.on_reply(s, lead, channel=channel, at=received_at or utcnow(), snippet=snippet, tag=tag,
+                     suggested=suggest_temperature(tag, snippet))
         did["crm_card"] = True
     elif kind == "opt_out":
         stopped = accounts.stop_company(s, lead, f"opted out by {channel}")
+        from .. import crm
+        if crm.on_opt_out(s, lead):                        # no card ever; a Prospect / earlier card is archived, history kept
+            did["crm_card_archived"] = True
         entries = [{"kind": "email", "value": lead.email, "reason": f"opt-out ({channel})"}] if lead.email else []
         if lead.profile_url:
             entries.append({"kind": "profile_url", "value": lead.profile_url, "reason": f"opt-out ({channel})"})

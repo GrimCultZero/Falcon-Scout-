@@ -11619,3 +11619,12 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   28's leftover (clickable Write-card counts) is built. See DESIGN.md 25 "Part D".
 - The browser check on a COPY found and fixed: "Send anyway" offered on a resting chain, a stale Waves box, no way to run the
   line check by hand. Tests: tests/metro/test_metro_p6d.py; the P3 header padding pin follows the new padding.
+
+## 2026-12-02 - Metro P6 Part E: the CRM and the reminders (branch metro/phase-6)
+- The CRM tab: Replied / Prospects / Archived; a card per company with the person, company, line, the conversation, the temperature
+  Oleh sets (a suggestion from the reply), next step with a due day, notes. Prospect cards = top 15% of fit with 2+ hooks.
+  Opt-outs never get a card; 12 months without a reply archives. See DESIGN.md 25 "Part E".
+- Reminders: a "due today" pop-up, a lime dot on the CRM tab, a desktop alert on a new reply, a daily reminder email to Oleh's own
+  address (off by default; no mailbox = off; TEST MODE rules).
+- The browser check on a COPY found 2 bugs, fixed and pinned: two CRM syncs at once (a double effect) raced on the unique card
+  (now under a lock), and "unseen" compared a reply's local Date-header time with our UTC clock (now cleared by the reply).

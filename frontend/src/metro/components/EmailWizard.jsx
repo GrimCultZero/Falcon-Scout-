@@ -294,19 +294,3 @@ function MailboxRow({ m, onChanged }) {
   )
 }
 
-// CRM (P5 minimum): the companies that replied, newest first
-export function CrmList() {
-  const [d, setD] = useState(null)
-  useEffect(() => { api('/crm/cards').then(setD).catch(() => setD({ cards: [] })) }, [])
-  return (
-    <div style={{ ...card, maxWidth: 980 }} data-testid="crm-list">
-      <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: METRO.teal }}>Replied</h2>
-      <p style={muted}>A card for every company that replied on any channel (auto-replies never count; an opt-out gets no card). Prospect cards, reminders and the archive come later.</p>
-      {d && d.cards.length === 0 && <div style={{ fontSize: 13 }}>No reply yet.</div>}
-      {(d?.cards || []).map((c) => <div key={c.id} style={{ borderTop: '1px solid rgba(0,86,105,0.1)', padding: '8px 0', fontSize: 13 }}>
-        <b>{c.person}</b> · {c.company} · by {c.channel} · {c.at?.slice(0, 10)} · <Pill color={c.suggested === 'hot' ? '#F2711C' : c.suggested === 'warm' ? '#b36b00' : 'rgba(0,12,14,0.5)'}>
-          {c.temperature || `${c.suggested} (suggested)`}</Pill>
-        <div style={{ ...muted, whiteSpace: 'pre-wrap', marginTop: 3 }}>{c.snippet}</div></div>)}
-    </div>
-  )
-}
