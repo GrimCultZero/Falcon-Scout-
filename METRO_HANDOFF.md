@@ -1230,3 +1230,26 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
      An approved direct example from Oleh would be the next improvement.
   c. The direct line pitches Google Ads AND SEO by default (the business's own service list is not a gap).
 - What Oleh does by hand: nothing; when a Direct campaign exists, write a few chains and read them first.
+
+#### Part C - the Niche check (METRO_PLAN 15) - DONE
+- Commit: metro/phase-6, e06a357 feat(metro): P6 Part C - the Niche check (agency rejects are checked for the direct line)
+- Done: after every agency fit score, a lead the agency line rejects (fit under 50, or its site names no marketing service) is
+  scored with the direct line's rules, rule-based, no model: Direct candidate (50+), could fit once measured (unmeasured rules
+  could still lift it to 50: never excluded on missing data), under 50 on both lines, or Needs a company (no company, a placeholder
+  like "Stealth Startup", no website found, a site that never answered). The Shortlist station has a "Check for the direct line"
+  box; "Move N to the direct line" moves the same row to a Direct campaign or a "Direct candidates" pool (a draft niche campaign
+  made on the first move), keeping LinkedIn state and email, rescored by the niche rules. "Exclude N for good" (a confirm) sets
+  status excluded and puts the person on the HARD suppression list. The Leads table shows which line rejected it and why.
+- Acceptance: tests/metro/test_metro_p6c.py ALL PASS; full run 83 JS ok, 59 of 60 Python ok (test_country_codes.py, live DB, as before).
+- Scratch check on a COPY (scratch_check --copy-live, 1440x900): the box showed 7 Direct candidates, 34 could fit once measured, 62
+  need a company; the list opened with the reasons; "Move 7 to the direct line" made the pool ON THE COPY and moved 7 (they kept
+  their LinkedIn state and emails; niche fit 51-53). The check found 2 bugs, fixed and pinned by tests: the POST body was dropped
+  (fetch's `body` instead of api()'s `json`), and leads not enriched yet were counted as "Needs a company".
+- Decisions made on my own (need Oleh's OK):
+  a. The hard exclusion is a CLICK with a confirm, not automatic (it is permanent; the plan says "dropped for good").
+  b. "Under 50 on both lines" only when even every unmeasured rule could not reach 50. Agency runs never measure PageSpeed, so
+     today almost nothing lands there (0 on the copy); those leads sit under "Could fit once measured".
+  c. The 7 candidates on the copy are mostly small AGENCIES with a fit of 40-45 (the plan's rule "fit under 50 = check the direct
+     line"); Oleh should look at the list before moving them.
+- Questions for Oleh: should a rejected agency (it sells marketing itself) ever be a Direct candidate, or only non-agencies?
+- What Oleh does by hand: open Shortlist > Check for the direct line, read the candidates, move the ones he wants.
