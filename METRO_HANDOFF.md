@@ -1253,3 +1253,22 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
      line"); Oleh should look at the list before moving them.
 - Questions for Oleh: should a rejected agency (it sells marketing itself) ever be a Direct candidate, or only non-agencies?
 - What Oleh does by hand: open Shortlist > Check for the direct line, read the candidates, move the ones he wants.
+
+#### Part D - small fixes - DONE
+- Commit: metro/phase-6, 6204819 feat(metro): P6 Part D - small fixes (LinkedIn wave done button, header wraps, Write-card counts open their chip)
+- Done:
+  1. "LinkedIn wave done (Linked Helper)" in the lead panel and the Review chains header. It shows only on an APPROVED chain that
+     still has LinkedIn messages, asks first ("Mark the 3 LinkedIn messages as sent today ...?"), and marks them sent today, so
+     the email wave gets its dates. The endpoint now refuses an unapproved wave (400 "approve the chain first").
+  2. The header is no longer cut at 1440 px: the tabs and Settings wrap onto a second row.
+  3. METRO_PLAN 23 checked against the code: fully built in P4b. METRO_PLAN 28's one leftover is built: the Write card's counts
+     ("2 ready to review · 1 flagged ...") are clickable and open that Review chains chip.
+- Found by the browser check and fixed: "Send anyway" was offered on a resting chain (Approve now needs a draft message left);
+  the Waves box did not refresh after a wave was marked; the line-check box had no way to run the check by hand ("Check now").
+- Acceptance: tests/metro/test_metro_p6d.py ALL PASS; full run: all JS ok, 60 of 61 Python ok (test_country_codes.py, live DB, as
+  before). The P3 pin on the header padding follows the new padding (same 22px left).
+- Scratch check on a COPY (1440x900): the header fits in 2 rows; "1 approved" opened the Approved chip; lead 16 approved ON THE
+  COPY, "LinkedIn wave done" marked 3 sent and the lead rested until 15 Feb 2027; an unapproved lead got the 400; "Check now"
+  checked 182 leads (7 / 34 / 62).
+- Decisions on my own: the button hides on draft chains rather than showing disabled (one less thing on screen).
+- What Oleh does by hand: after Linked Helper sends a lead's LinkedIn wave, click "LinkedIn wave done (Linked Helper)" on it.
