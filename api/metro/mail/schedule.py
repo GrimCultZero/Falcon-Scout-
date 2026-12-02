@@ -201,6 +201,11 @@ def start_loops() -> None:
                     sweep.sweep_all(source="timer")
             except Exception as e:                       # noqa: BLE001
                 print(f"[metro] inbox sweep failed: {type(e).__name__}: {e}")
+            try:                                         # P6 Part E: the daily reminder email (once a day, off by default)
+                from .. import crm
+                crm.reminder_tick()
+            except Exception as e:                       # noqa: BLE001
+                print(f"[metro] daily reminder failed: {type(e).__name__}")
     threading.Thread(target=sched, name="metro-mail-schedule", daemon=True).start()
     threading.Thread(target=sweeper, name="metro-mail-sweep", daemon=True).start()
 

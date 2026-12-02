@@ -22,7 +22,7 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8')
 
   const app = read('MetroApp.jsx')
   assert(/<CampaignsTab/.test(app) && /<LeadsTab/.test(app) && /<SettingsTab/.test(app), 'Campaigns, Leads and Settings are mounted')
-  assert(/<CrmList/.test(app) && /<EmailWizard/.test(app) && /<SendersTab/.test(app), 'P5: CRM lists the replies, the Email Wizard is a tab; Senders is a real tab from Phase 2')
+  assert(/<CrmTab/.test(app) && /<EmailWizard/.test(app) && /<SendersTab/.test(app), 'P6 E: the CRM tab (replies, prospects, archive), the Email Wizard is a tab; Senders is a real tab from Phase 2')
 
   const leads = read('components', 'LeadsTab.jsx')
   assert(/WHAT YOU SEE RUNS/.test(leads) && /ticked\.size > 0 \? \{ n: ticked\.size, what: 'ticked' \} : \{ n: data\.total, what: 'shown' \}/.test(leads),

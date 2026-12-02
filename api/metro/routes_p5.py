@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from . import exports
-from .db import (MetroCampaign, MetroCaseLink, MetroCrmCard, MetroLead, MetroMailCampaign, MetroMailSchedule, MetroReply, MetroSender,
+from .db import (MetroCampaign, MetroCaseLink, MetroLead, MetroMailCampaign, MetroMailSchedule, MetroReply, MetroSender,
                  MetroTouch, get_engine, get_setting, put_setting, utcnow)
 from .gate import today as kyiv_today
 from .mail import journal, mailboxes, render, schedule, sender, sweep
@@ -388,12 +388,8 @@ def mail_linkedin_done(lead_id: int):
 
 
 @p5.get("/crm/cards")
-def crm_cards():
+def crm_cards(view: str = "replied"):
+    """P6 Part E: the CRM tab's list (crm.list_cards): view replied (default) | prospects | archived, with the counts of each."""
+    from . import crm
     with Session(get_engine()) as s:
-        out = []
-        for c in s.query(MetroCrmCard).filter(MetroCrmCard.archived.is_(False)).order_by(MetroCrmCard.last_reply_at.desc()).all():
-            l = s.get(MetroLead, c.lead_id)
-            out.append({"id": c.id, "lead_id": c.lead_id, "person": l.full_name if l else None, "company": l.company_name if l else None,
-                        "stage": c.stage, "channel": c.channel, "temperature": c.temperature, "suggested": c.temperature_suggested,
-                        "tag": c.triage_tag, "snippet": c.last_snippet, "at": c.last_reply_at.isoformat() if c.last_reply_at else None})
-        return {"cards": out}
+        return crm.list_cards(s, view)

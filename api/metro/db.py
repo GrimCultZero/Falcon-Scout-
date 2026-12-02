@@ -304,6 +304,17 @@ class MetroCrmCard(MetroBase):
     last_snippet = Column(Text, nullable=True)
     triage_tag = Column(String, nullable=True)                   # DevScout's triage: interested | question | not_interested | wrong_person | unclear
     archived = Column(Boolean, nullable=False, default=False)
+    # P6 Part E (crm.py): the full card. One card per COMPANY (lead_id = the person the conversation is with); Prospect cards for
+    # the top 15% of fit with 2+ hooks; a next step with its due day (Kyiv), dated notes, the temperature Oleh set; archived after
+    # 12 months with no reply (hidden, history kept, never deleted); `seen_at` = Oleh opened it after the last reply (the CRM dot).
+    campaign_id = Column(Integer, nullable=True, index=True)
+    next_step = Column(Text, nullable=True)
+    next_due = Column(String, nullable=True)                     # YYYY-MM-DD (Kyiv)
+    notes_json = Column(Text, nullable=True)                     # [{"at": iso, "text": ...}], newest last
+    temperature_at = Column(DateTime, nullable=True)
+    archived_at = Column(DateTime, nullable=True)
+    archived_reason = Column(String, nullable=True)
+    seen_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 

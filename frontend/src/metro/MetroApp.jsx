@@ -1,5 +1,5 @@
 // Metro: the outbound side of Falcon Scout. The header (badge mark, side switch, tabs, status chips)
-// and five tabs: Campaigns, Leads and Settings work from Phase 1, Senders (LinkedIn accounts) from Phase 2; CRM arrives later.
+// and its tabs (lib/side.js); the CRM tab and the reminders (the due pop-up, desktop alerts) from P6 Part E.
 import { useEffect, useRef, useState } from 'react'
 import '@fontsource/manrope/400.css'
 import '@fontsource/manrope/600.css'
@@ -8,7 +8,9 @@ import '@fontsource/manrope/800.css'
 import SideSwitch from './SideSwitch.jsx'
 import CampaignsTab from './components/CampaignsTab.jsx'
 import LeadsTab from './components/LeadsTab.jsx'
-import EmailWizard, { CrmList } from './components/EmailWizard.jsx'
+import EmailWizard from './components/EmailWizard.jsx'
+import CrmTab from './components/CrmTab.jsx'
+import DueModal, { useCrmWatch } from './components/DueModal.jsx'
 import LinkedInWizard from './components/LinkedInWizard.jsx'
 import SettingsTab from './components/SettingsTab.jsx'
 import SendersTab from './components/SendersTab.jsx'
@@ -74,6 +76,11 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
   const [liOpen, setLiOpen] = useState(null)                     // P5 Part B: a new LinkedIn campaign opens in the LinkedIn Wizard
   const openLi = (id) => { setLiOpen(id); pick('linkedin') }
   const toggleLine = (k) => setLine((cur) => (cur === k ? null : k))
+  // P6 Part E: the reminders while Metro is open (the due pop-up, the desktop alert on a new reply, the CRM tab's dot)
+  const { due, refresh: refreshDue } = useCrmWatch()
+  const [crmCard, setCrmCard] = useState(null)
+  const openCard = (id) => { setCrmCard(id); pick('crm') }
+  const crmDot = (due?.unseen_replies || 0) > 0 || (due?.next_steps || []).length > 0
 
   return (
     <div data-testid="metro-app" style={{ display: 'flex', flexDirection: 'column', height: '100%',
@@ -102,6 +109,8 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
                   cursor: 'pointer', fontFamily: METRO.font, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
                   background: on ? 'rgba(55,187,213,0.18)' : 'transparent', color: on ? METRO.ice : 'rgba(234,246,249,0.7)' }}>
                 {label}
+                {key === 'crm' && crmDot && <span data-testid="crm-dot" aria-label={`${due.unseen_replies || 0} new replies, ${(due.next_steps || []).length} next steps due`}
+                  style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: METRO.lime, marginLeft: 6, boxShadow: `0 0 6px ${METRO.lime}` }} />}
               </button>
             )
           })}
@@ -133,7 +142,7 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
               onCreateCampaign={createCampaign} onOpenBrief={openBrief} onOpenEmail={openEmail} onOpenLi={openLi} />}
             {seen.has(key) && key === 'linkedin' && <LinkedInWizard openId={liOpen} onOpened={() => setLiOpen(null)} active={tab === 'linkedin'} />}
             {seen.has(key) && key === 'email' && <EmailWizard openId={emailOpen} onOpened={() => setEmailOpen(null)} active={tab === 'email'} />}
-            {seen.has(key) && key === 'crm' && <CrmList />}
+            {seen.has(key) && key === 'crm' && <CrmTab active={tab === 'crm'} onSeen={refreshDue} openCardId={crmCard} onOpenedCard={() => setCrmCard(null)} />}
             {seen.has(key) && key === 'settings' && <SettingsTab />}
             {seen.has(key) && key === 'senders' && <SendersTab />}
             {COMING[key] && (
@@ -148,6 +157,7 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
           </section>
         ))}
       </main>
+      <DueModal due={due} onOpenTab={pick} onOpenCard={openCard} />
       <ProgressDock />
       <NoticeHost />
     </div>
