@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 
 from .hooks import URL_RX, agency_hook_refusal
-from .writing import FALSE_DISCLAIMERS
+from .writing import AUDIT_WORDS, FALSE_DISCLAIMERS
 
 # A number standing on its own: "since 2015", "25 ads", "4.8". Not the digit inside a word ("B2B", "H1", "GA4").
 NUM_RX = re.compile(r"(?<![A-Za-z\d])\d[\d,.]*(?![A-Za-z\d])")
@@ -107,6 +107,10 @@ def check_touch(touch: dict, *, lead_first: str | None, hooks: dict[int, dict], 
     for b in CALL_ASKS:
         if b in low:
             flags.append(_flag("call_ask", f'asks for a call ("{b}"); end with a soft line instead'))
+    # P6 Part B: on the DIRECT line the free mini-audit comes only LATER (Email 3, or the next wave), never before
+    if segment != "agency" and touch.get("job") not in ("intro", "pointer") and not touch.get("audit") and AUDIT_WORDS.search(full):
+        flags.append(_flag("audit_early", "offers the free mini-audit too early: on the direct line it comes in Email 3 or the next "
+                                          "wave, never before"))
     for b in do_not_claim or []:
         if b and b.lower() in low:
             flags.append(_flag("do_not_claim", f"the campaign's do-not-claim list: {b}"))

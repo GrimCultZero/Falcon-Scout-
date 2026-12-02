@@ -205,22 +205,25 @@ def available_hooks(s: Session, lead: MetroLead, segment: str, exclude_touch_ids
     return out
 
 
-def usable_facts(hooks_: list[MetroHook]) -> list[MetroHook]:
-    """Hooks a message may recite, best first: no vanity numbers about the person, no bare role; company facts before person facts."""
+def usable_facts(hooks_: list[MetroHook], segment: str = "agency") -> list[MetroHook]:
+    """Hooks a message may recite, best first: no vanity numbers about the person, no bare role; company facts before person facts.
+    P6 Part B: on the DIRECT line, best = what costs them the most customers (writing.DIRECT_KIND_RANK)."""
     out = [h for h in hooks_ if (hk.resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]) or "") not in NO_FACT_KINDS
            and not writing.VANITY.search(h.fact or "") and not POSITIONING.search(h.fact or "")
            and not writing.SITE_LAYOUT.search(h.fact or "")      # P4d (Oleh's note a): how their site is organised is never a fact to recite
            and not hk.stored_not_usable(h)]                      # P5 Part 0: directory profiles, addresses, offices, awards, followers
 
+    order = KIND_RANK if segment == "agency" else writing.DIRECT_KIND_RANK
+
     def rank(h):
         k = hk.resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]) or ""
-        return (KIND_RANK.index(k) if k in KIND_RANK else len(KIND_RANK), 0 if (h.scope or "person") == "company" else 1, h.id)
+        return (order.index(k) if k in order else len(order), 0 if (h.scope or "person") == "company" else 1, h.id)
     return sorted(out, key=rank)
 
 
-def order_facts(hooks_: list[MetroHook]) -> list[MetroHook]:
+def order_facts(hooks_: list[MetroHook], segment: str = "agency") -> list[MetroHook]:
     """Every usable fact, best first, each next one of a kind not used yet when there is one (P3b's F1, F2, F3 rule, carried on)."""
-    facts = usable_facts(hooks_)
+    facts = usable_facts(hooks_, segment)
     kind = lambda h: hk.resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]) or ""  # noqa: E731
     out: list[MetroHook] = []
     while facts:
@@ -260,7 +263,10 @@ def angle_of(company: MetroCompany | None, lead: MetroLead, facts: list[MetroHoo
     if re.search(r"\bseo\b|search engine optimi", sells_text, re.I):
         have_seo = True
     gap = evm.service_gap(scan) if scan else None
-    if len(scan.get("services") or []) >= 3 and not have_ppc:
+    if segment != "agency":
+        # P6 Part B: a direct client's own service list says what THEY do, not what they sell in marketing: we pitch both
+        service, services = "Google Ads and SEO", {"ppc", "seo"}
+    elif len(scan.get("services") or []) >= 3 and not have_ppc:
         service, services = "Google Ads", {"ppc"}
     elif len(scan.get("services") or []) >= 3 and not have_seo and have_ppc:
         service, services = "SEO", {"seo"}
@@ -276,7 +282,10 @@ def angle_of(company: MetroCompany | None, lead: MetroLead, facts: list[MetroHoo
     name = (company.name if company else None) or lead.company_name or "they"
     sells = writing.business_phrase(fams)
     if segment != "agency":
-        text = f"{name} could use more from Google Ads and SEO for its own business; we offer a free mini-audit."
+        # P6 Part B: the direct line's angle is what we noticed and what it costs them; the mini-audit comes later, not in the angle
+        text = (f"{name}" + (f", a {niche} business," if niche else "") + " is losing customers to something we noticed on its site or "
+                "in Google; we can fix that for them (Google Ads, SEO or the site). One small next step tied to it first; the free "
+                "mini-audit only later.")
     else:
         if service == "Google Ads and SEO":
             text = (f"{name} already sells {sells}" + (f" to clients in {niche}" if niche else "")
@@ -319,14 +328,13 @@ PROMPT = """You write the outreach messages from {sender} at IT Force to one per
 
 ABOUT IT FORCE (the only claims you may make about us): {itforce}
 CAMPAIGN: {segment_line}
-THE OFFER (in the approach email only, never with a price): {offer}
+{offer_rule}: {offer}
 DO NOT CLAIM: {do_not_claim}
 
 THE PERSON: {first} ({full}), {title} at {company}.
 THE ANGLE (chosen by code; carry it through every message, never a second angle): {angle}
-THEIR CLIENTS: {niche}
-OUR VIEW (what WE see in our own work with accounts like those; background, say it in your own words or leave it out; never explain
-their clients' customers or their trade to them, never "I've seen that when an agency ..."): {our_view}
+{niche_label}: {niche}
+{view_rule}: {our_view}{why_block}
 OUR WORK IN THAT NICHE: {our_work}
 FACTS (the ONLY facts about them you may state, each exactly once, in the message named; state it plainly, in your own words):
 {facts}
@@ -373,6 +381,16 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         case = ctx["case_for"].get(st["step"])
         if seg == "agency" and st["job"] in ("value", "value4"):        # P4d: no tip email on the agency line (note c)
             job = writing.agency_value_job(ctx["value_kind"], case["title"] if case else None)
+        elif seg != "agency" and st["job"] in writing.DIRECT_JOBS:      # P6 Part B: the direct line's own jobs
+            job = writing.DIRECT_JOBS[st["job"]]
+            job = job.replace("{next_step}", "for example: " + ctx["next_for"].get(st["job"], writing.DIRECT_NEXT_STEP_DEFAULT[0])
+                              + " (word it your own way, tied to THIS observation)")
+            job = job.replace("{audit}", writing.DIRECT_AUDIT_YES if ctx.get("audit_job") == st["job"] else writing.DIRECT_AUDIT_NO)
+            if seg != "agency" and st["job"] in ("li_hook", "approach"):
+                job = job.replace("{case}", ("The case line (\"<case title>: <link>\") is attached by code under this message as the "
+                                             "PROOF: say in one plain sentence that we did this kind of work for a business like "
+                                             "theirs, using only what its title says; never point at it (no \"below\")." if case else
+                                             "No case is attached: do not mention one or claim we worked for a business like theirs."))
         else:
             job = writing.WAVE_JOBS[st["job"]].replace("{niche}", ctx["angle"]["niche"] or "the clients they serve")
         job = job.replace("{case}", ("The case line (\"<case title>: <link>\") is attached by code under this message: do not point at it "
@@ -382,7 +400,8 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         job = job.replace("{delivery}", writing.delivery_hint(ctx["seed"])).replace("{offer_hint}", writing.offer_hint(ctx["seed"]))
         name = JOB_NAME["value" if st["job"] in ("value", "value4") else st["job"]]
         when = f" [working day {st['wd']}]" if st.get("wd") is not None else ""
-        jobs.append(f"  {name}{when}: {job}")
+        mark = " [AUDIT]" if seg != "agency" and ctx.get("audit_job") == st["job"] else ""
+        jobs.append(f"  {name}{when}{mark}: {job}")
     titles = []
     for c in ctx["case_for"].values():
         if c and c["title"] not in titles:
@@ -394,7 +413,22 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
                      f"words its title gives.")
     seg_line = ("agency: we would be their behind-the-scenes Google Ads and SEO team for THEIR clients, under their name. Never "
                 "audit their own website." if seg == "agency" else
-                "niche: a direct client who could hire IT Force for their own Google Ads, SEO or website.")
+                "direct: a business owner (not a marketer) who could hire IT Force for their own Google Ads, SEO or website. Every "
+                "message: ONE thing we noticed, why it costs them customers in plain words, and a SMALL next step tied to it. Our "
+                "matching case is the proof. The free mini-audit comes only later (the message marked AUDIT), never first.")
+    if seg == "agency":
+        offer_rule = "THE OFFER (in the approach email only, never with a price)"
+        view_rule = ("OUR VIEW (what WE see in our own work with accounts like those; background, say it in your own words or leave it "
+                     "out; never explain\ntheir clients' customers or their trade to them, never \"I've seen that when an agency ...\")")
+        why_block = ""
+    else:
+        offer_rule = ("THE OFFER (ONLY in the message marked AUDIT below, never in the first message, never with a price)"
+                      if ctx.get("audit_job") else
+                      "THE OFFER (NOT in this wave: no message here offers it; the next wave will, never with a price)")
+        view_rule = ("OUR VIEW (what WE see in our own work with businesses like theirs; background, in your own words or leave it "
+                     "out; never \"I've seen that ...\")")
+        why_block = ("\nWHY IT COSTS THEM CUSTOMERS (background for the \"why\" sentence, tied to the fact, in plain words, as what "
+                     "happens to a customer, never as a lesson): " + writing.niche_why(ctx["angle"]["niche"]))
     if li_first:
         what = ("they are CONNECTED on LinkedIn, so LinkedIn goes FIRST (L2 and L3, chat messages)"
                 + (", then an email wave that is sent ONLY if they do not reply on LinkedIn" if p.get("email_part") else ""))
@@ -422,7 +456,8 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
             break
     return PROMPT.format(
         sender=sender, what=what, itforce=brief.get("about_us") or (ITFORCE_FACTS if seg == "agency" else ITFORCE_FACTS_NICHE),
-        segment_line=seg_line,
+        niche_label="THEIR CLIENTS" if seg == "agency" else "THEIR BUSINESS (its niche)",
+        segment_line=seg_line, offer_rule=offer_rule, view_rule=view_rule, why_block=why_block,
         offer=campaign.offer or ("send us one client you're struggling to deliver for and we'll scope it, or start with a free pilot audit"
                                  if seg == "agency" else "a free mini-audit"),
         do_not_claim="; ".join(str(x) for x in brief.get("do_not_claim") or []) or "none",
@@ -431,7 +466,7 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         niche=ctx["angle"]["niche"] or ("not known" if seg == "agency" else "not known: give a tip that fits a business like theirs"),
         our_view=writing.our_view(ctx["angle"]["niche"]) or "nothing specific for this niche: leave OUR VIEW out, keep the message shorter",
         our_work=_our_work(ctx), facts="\n".join(facts_txt) or "(none)", waves=waves, jobs="\n".join(jobs),
-        case_line=case_line, style=writing.style_rules_text(sender), example=", ".join(ex) + ", ...")
+        case_line=case_line, style=writing.style_rules_text(sender, seg), example=", ".join(ex) + ", ...")
 
 
 def _our_work(ctx: dict) -> str:
@@ -439,6 +474,9 @@ def _our_work(ctx: dict) -> str:
     evidence; without one, no claim of niche experience."""
     titles = [c["title"] for c in ctx["case_for"].values() if c]
     niche = ctx["angle"]["niche"]
+    if ctx.get("segment", "agency") != "agency" and not (titles and niche):
+        return ("no case of ours matches their niche: do NOT claim we've worked for businesses like theirs; speak about the thing we "
+                "noticed and what we would do about it.")
     if titles and niche:
         return (f"yes: our case \"{titles[0]}\" is in {niche}, so you may say plainly that we've run Google Ads or SEO for {niche} "
                 f"businesses (never how many, never \"a lot of\").")
@@ -454,7 +492,7 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     seg = hk.segment_of(campaign)
     company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
     hooks_ = available_hooks(s, lead, seg, exclude_touch_ids)
-    ordered = order_facts(hooks_)
+    ordered = order_facts(hooks_, seg)
     p = plan(lead, len(ordered), kept_jobs)
     fact_for = allocate(ordered, p["steps"], kept_jobs)
     facts = [fact_for[j] for j in SLOT_ORDER if j in fact_for]
@@ -514,6 +552,20 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
                 value_kind = "callback"
     facts = [fact_for[j] for j in FACT_ORDER if j in fact_for]
     seed = lead.id or 0
+    # P6 Part B: the DIRECT line offers the free mini-audit only LATER: in Email 3, or in the NEXT wave (L3 of a later cycle when no
+    # email wave follows); never in the first message. Each observation gets a small next step tied to its kind of fact.
+    audit_job, next_for = None, {}
+    if seg != "agency":
+        jobs_now = [x["job"] for x in p["steps"]]
+        if "value" in jobs_now:
+            audit_job = "value"
+        elif "li_close" in jobs_now and (lead.current_cycle or 1) > 1:
+            audit_job = "li_close"
+        for x in p["steps"]:
+            x["audit"] = x["job"] == audit_job
+        for k, j in enumerate(("li_hook", "hook", "approach")):
+            if j in fact_for:
+                next_for[j] = writing.direct_next_step(_kind(fact_for[j]), seed + k)
     company_name = (company.name if company else None) or lead.company_name or ""
     first = lead.first_name or (lead.full_name or "").split(" ")[0]
     scan = _scan(company)
@@ -522,6 +574,7 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     return {"segment": seg, "company_obj": company, "company": company_name, "first": first, "hooks": hooks_, "facts": facts,
             "fact_for": fact_for, "leadin_for": leadin_for, "leadins": list(leadin_for.values()), "plan": p, "angle": angle,
             "case": case, "case_for": case_for, "seed": seed, "taglines": taglines, "kept_jobs": set(kept_jobs), "value_kind": value_kind, "case2_far": case2_far, "approach_far": approach_far,
+            "audit_job": audit_job, "next_for": next_for,
             "sender": str(get_setting(s, "sender_name", "Artem") or "Artem")}
 
 
@@ -556,6 +609,7 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
     sender = str(get_setting(s, "sender_name", "Artem") or "Artem")
     tl = [{"step": t.step, "channel": t.channel, "subject": t.subject, "body": _model_text(t), "hook_ids": json.loads(t.hook_ids_json or "[]"),
            "job": (jobs.get(t.step) or {}).get("job"), "reply": bool((jobs.get(t.step) or {}).get("reply")),
+           "audit": bool((jobs.get(t.step) or {}).get("audit")),
            "day": t.day, "after_step": (jobs.get(t.step) or {}).get("after_step"), "leadin": (jobs.get(t.step) or {}).get("leadin"),
            "wave": (jobs.get(t.step) or {}).get("wave") or ("email" if t.channel == "email" else "linkedin"), "company": lead.company_name,
            "segment": seg, "case_id": t.case_link_id} for t in touches]

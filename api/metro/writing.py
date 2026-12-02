@@ -83,6 +83,57 @@ AGENCY_VALUE = {
     "callback": ("A NEW thread (write a subject): a short soft follow-up that comes back to the angle in new words (no new fact, "
                  "no tip, no lesson, no delivery details), then a soft way back. No question needed. 25-50 words."),
 }
+# P6 Part B (Oleh, 1 Dec): the DIRECT (niche) line writes to business owners, not marketers. Every message: ONE thing we noticed on
+# their site or in Google, why it costs them customers in plain words, and a SMALL next step tied to that observation (never "book a
+# call", never the audit). A matching case of ours (same niche, attached by code) is the proof. The free mini-audit comes only LATER:
+# Email 3, or the next wave; never the first message. Tips are allowed here (they are not marketers). The P4d voice rules apply.
+DIRECT_JOBS = {
+    "hook": ("First email of the wave, a NEW thread (write a subject): ONE thing we noticed on their site or in Google (F, stated "
+             "plainly in one sentence, never their tagline); then why it costs them customers, in plain words, tied to that fact "
+             "(WHY above, one or two sentences, said as what happens to a customer, never as a lesson); then a SMALL next step tied "
+             "to that observation, asked as ONE plain question ({next_step}). No audit, no call, no list of services. "
+             "50-90 words, 3-4 short paragraphs."),
+    "approach": ("A reply in the same thread (NO subject): a SECOND thing we noticed (F), stated plainly, and why it costs them "
+                 "customers in a few words; then in one sentence what we would do about it for them (Google Ads, SEO or the site). "
+                 "{case} Then a SMALL next step tied to this observation, as one plain question ({next_step}). No audit, no call. "
+                 "50-100 words (UNDER 120, counted by code), short paragraphs."),
+    "value": ("A NEW thread (write a subject): Email 3 closes the wave. One practical tip for THEIR business, tied to the angle, that "
+              "they can use without us (tips are welcome here: they are business owners, not marketers; no new fact about them). "
+              "{audit} 45-85 words."),
+    "li_hook": ("LinkedIn message L2 (chat, NO subject, opens \"Hi <first name>,\", no sign-off): ONE thing we noticed on their site "
+                "or in Google (F, stated plainly), why it costs them customers in a few plain words (WHY above), then a SMALL next "
+                "step tied to it, as one plain question ({next_step}). No audit, no call. UNDER 90 words, short paragraphs. {case}"),
+    "li_close": ("LinkedIn message L3 (chat, NO subject, opens \"Hi <first name>,\", no sign-off): a short close, UNDER 50 words, on "
+                 "{anchor} in one short clause (what it costs them, in a few words), then one easy way back in your OWN words. {audit} "
+                 "No compliment, no re-sell, no claim about their location that the facts do not state."),
+}
+DIRECT_AUDIT_YES = ("Then, for the FIRST time in this chain, offer the free mini-audit as the easy next step (what it would look at, "
+                    "in a few words; free, no price, no call).")
+DIRECT_AUDIT_NO = "No audit offer here (it comes in a later message), no question needed."
+# The small next step, by the kind of fact it is tied to (the model words it; these are the shape, never copied)
+DIRECT_NEXT_STEP = {
+    "runs_ads": ["want the three searches where a competitor's ad shows up and yours doesn't?", "should I send what a customer sees when they google your service?"],
+    "reviews": ["should I send how your Google listing looks next to the top three near you?", "want the list of what customers mention in the reviews of the places that rank above you?"],
+    "site_speed": ["should I send a screenshot of what a customer sees on mobile while the page loads?", "want the two pages that load slowest on a phone?"],
+    "site_tracking": ["want me to show which calls and form sends your site is not counting?", "should I send the two actions on your site nobody is measuring?"],
+    "site_booking": ["should I send a screenshot of where a customer looks for the booking button?", "want the three steps a customer goes through to book, as they are now?"],
+    "site_pages": ["want the list of searches you're missing a page for?", "should I send the searches where a page of yours could show up?"],
+    "site_content": ["want the list of searches you're missing?", "should I send the questions customers google that your site doesn't answer?"],
+}
+DIRECT_NEXT_STEP_DEFAULT = ["want the list of searches you're missing?", "should I send what a customer sees when they google your service near you?"]
+# The order in which a fact makes a good observation on the DIRECT line: ranked by what it costs them in customers (PLANNING_CHAT
+# handoff: "Direct: ranked by cost to them")
+DIRECT_KIND_RANK = ["runs_ads", "reviews", "site_booking", "site_speed", "site_tracking", "site_pages", "site_content", "services",
+                    "service_gap", "clients_niche", "case_study", "geography", "hiring", "team_size", "public_voice",
+                    "partner_badge", "agency_age", "founder_background"]
+AUDIT_WORDS = re.compile(r"\b(?:mini[- ]?audit|free audit|(?:quick|short|free|small) (?:review|check) of your|audit (?:of|for) your)\b", re.I)
+
+
+def direct_next_step(kind: str | None, seed: int) -> str:
+    """The shape of the small next step for a fact of this kind (the model words it in its own way)."""
+    return pick(DIRECT_NEXT_STEP.get(str(kind or ""), DIRECT_NEXT_STEP_DEFAULT), seed)
+
+
 WORDS_MAX = {"intro": 50, "close": 60, "li_hook": 90, "li_close": 50, "approach": 120}
 PARA_MAX = 45                 # P4d (METRO_PLAN 31): no paragraph over about 45 words; code splits longer ones at sentence ends
 PARA_FLAG = 60                # a paragraph still longer than this (one very long sentence, or a hand edit) is flagged
@@ -1312,7 +1363,55 @@ def _quote_example(t: str) -> str:
     return "\n".join("    | " + x for x in t.split("\n"))
 
 
-def style_rules_text(sender: str = "Artem") -> str:
+def style_rules_text(sender: str = "Artem", segment: str = "agency") -> str:
+    """The voice rules (P4d). P6 Part B: the DIRECT line keeps every voice rule but swaps the agency-only bullets (they are the
+    experts, our role behind agencies, the agency style models) for the business-owner ones (DIRECT_STYLE)."""
+    txt = _style_rules_agency(sender)
+    if segment == "agency":
+        return txt
+    for old, new in DIRECT_STYLE + [(_style_models(), "- STYLE MODELS: no approved direct example yet; keep the voice of these rules "
+                                                      "(the agency examples are not shown here: their offer is not this line's)")]:
+        assert old in txt, old[:60]
+        txt = txt.replace(old, new)
+    return txt
+
+
+def _style_models() -> str:
+    return f"""- STYLE MODELS (Oleh approved them; learn the voice, NEVER copy their sentences into this person's messages):
+  The approved hook email:
+{_quote_example(BRAD_EXAMPLE)}
+  An approach email in the right shape (the delivery facts in 1-2 sentences of its own words):
+{_quote_example(ERIC_APPROACH_EXAMPLE)}
+  The agency Email 3 with a second case (the case line itself is added under the signature by code):
+{_quote_example(ERIC_CASE2_EXAMPLE)}"""
+
+
+# P6 Part B: the bullets the DIRECT line swaps (old text of the agency rules -> the business-owner version). No direct example is
+# approved yet, so the direct prompt carries no style model (the agency ones would pull it back to the agency offer).
+DIRECT_STYLE = [
+    (ONE_ANGLE_RULE,
+     "One business = ONE angle (what we noticed and what it costs them in customers), carried through every message of the wave. "
+     "Each message states only the fact named for it, never a second angle. Check the premise against the facts: if a fact "
+     "contradicts the angle, say so in angle_check (verdict \"flag\")."),
+    ("""- THEY ARE THE EXPERTS. Never explain their own business or their clients' customers to them (an agency that serves plumbers knows
+  homeowners google plumbers; a PPC agency knows negative keywords). Say what WE see in our own work instead (OUR VIEW), as one
+  plain observation from running such accounts. A small honest admission is fine.""",
+     """- THEY ARE BUSINESS OWNERS, NOT MARKETERS. Say why the thing we noticed costs them customers in plain words (what a customer
+  does: searches, waits, leaves, calls someone else), never jargon (no CTR, ROAS, Quality Score, conversion rate, funnel) and never
+  a lesson. Never explain their own trade to them. A tip they can use is welcome where the message asks for one."""),
+    ("make it about THEIR CLIENTS or THEIR WORK, leading to the offer.",
+     "make it about what THEIR CUSTOMERS meet (their site, their Google listing, their ads, the search results), leading to the small "
+     "next step."),
+    ("""- Our role: "the behind-the-scenes Google Ads and SEO team for agencies, under your name"; "white-label" may be used instead (the
+  approach is a good place), never both words in one message.
+- Agency proof only VAGUE: "we already work behind a few agencies". No numbers, countries, durations or partner names.""",
+     """- Our role: we would run their Google Ads or SEO, or fix the site, for them (never "white-label", "behind the scenes" or "under
+  your name": that is the agency line). The proof is the matching case of ours named above; no numbers, countries, durations or
+  partner names."""),
+]
+
+
+def _style_rules_agency(sender: str) -> str:
     return f"""HUMAN WRITING STYLE (DevScout's rules, Oleh's FIREBELLY review of 28 Nov and his VOICE PASS of 1 Dec; code checks them afterwards):
 - {ONE_ANGLE_RULE}
 - THEY ARE THE EXPERTS. Never explain their own business or their clients' customers to them (an agency that serves plumbers knows
@@ -1337,13 +1436,7 @@ def style_rules_text(sender: str = "Artem") -> str:
   (their name or "your ...").
 - SHORT PARAGRAPHS with a blank line between them: the observation / what we see / the offer / the question, none over about 45
   words (code splits longer ones at sentence ends).
-- STYLE MODELS (Oleh approved them; learn the voice, NEVER copy their sentences into this person's messages):
-  The approved hook email:
-{_quote_example(BRAD_EXAMPLE)}
-  An approach email in the right shape (the delivery facts in 1-2 sentences of its own words):
-{_quote_example(ERIC_APPROACH_EXAMPLE)}
-  The agency Email 3 with a second case (the case line itself is added under the signature by code):
-{_quote_example(ERIC_CASE2_EXAMPLE)}
+{_style_models()}
 - Contractions always (we're, it's, don't, we've). "I" for the observation and the question, "we" for IT Force.
 - Never label the reader ("agency owners", "decision makers"); write to one person. Never ask for a call or a meeting.
 - Our role: "the behind-the-scenes Google Ads and SEO team for agencies, under your name"; "white-label" may be used instead (the
