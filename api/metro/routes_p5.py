@@ -372,8 +372,14 @@ def mail_linkedin_done(lead_id: int):
         if lead is None:
             raise HTTPException(404, "no such lead")
         n = 0
-        for t in s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle,
-                                            MetroTouch.channel == "linkedin", MetroTouch.status.in_(("draft", "scheduled"))).all():
+        open_ = s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle,
+                                           MetroTouch.channel == "linkedin", MetroTouch.status.in_(("draft", "scheduled"))).all()
+        # P6 Part D: only an APPROVED wave can have gone out through Linked Helper (its CSV export holds approved chains only)
+        if open_ and not any(t.approved_at or t.send_anyway_at for t in open_):
+            raise HTTPException(400, "approve the chain first: only an approved LinkedIn wave goes to Linked Helper")
+        for t in open_:
+            if not (t.approved_at or t.send_anyway_at):
+                continue
             t.status, t.sent_at = "sent", utcnow()
             t.thread_ref = "marked sent by hand (Linked Helper)"
             n += 1

@@ -13,11 +13,12 @@ import { CasePicker } from './LeadPanel.jsx'
 import { case2FarText, chainNotesText, channelsText, shortDate } from '../lib/chainView.js'
 import { EmailText } from './EmailWizard.jsx'
 import { emailChip } from '../lib/p4a.js'
+import LinkedInDoneButton from './LinkedInDoneButton.jsx'
 import { CHIPS, DEFAULT_CHIP, cardsOf, chipLabel, listFor, nextAfter, reviewKey } from '../lib/p4c.js'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
 
-export default function ReviewChains({ campaignId, startLead = null, refreshKey = 0, paused = false, onChanged, onOpenPanel }) {
+export default function ReviewChains({ campaignId, startLead = null, startChip = null, refreshKey = 0, paused = false, onChanged, onOpenPanel }) {
   const [data, setData] = useState(null)
   const [chip, setChip] = useState(DEFAULT_CHIP)
   const [sel, setSel] = useState(startLead?.id ?? null)
@@ -47,6 +48,8 @@ export default function ReviewChains({ campaignId, startLead = null, refreshKey 
     if (!sel) setSel(listFor(data.leads, chip)[0]?.id ?? null)
   }, [data, startLead])     // eslint-disable-line react-hooks/exhaustive-deps
   const pickChip = (k) => { setChip(k); setSel(listFor(data?.leads, k)[0]?.id ?? null) }
+  // P6 Part D: a count on the Write card opens its chip (startChip = { k, n }: n changes on every click)
+  useEffect(() => { if (startChip?.k) pickChip(startChip.k) }, [startChip])     // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadLead = useCallback(async (id) => {
     if (!id) { setLead(null); return }
@@ -64,7 +67,8 @@ export default function ReviewChains({ campaignId, startLead = null, refreshKey 
   const chain = lead?.chain
   const failing = !!chain && (chain.touches?.some((t) => !t.checks_passed) || (chain.notes?.chain_flags || []).length > 0)
   const approved = chain?.status?.state === 'approved'
-  const canApprove = !!chain?.touches?.length && lead?.lead?.account_role !== 'held' && lead?.lead?.status === 'new' && !approved
+  // P6: a wave whose messages are all out (resting, stopped) has nothing left to approve
+  const canApprove = !!chain?.touches?.some((t) => t.status === 'draft') && lead?.lead?.account_role !== 'held' && lead?.lead?.status === 'new' && !approved
     && !['sending', 'stopped'].includes(chain?.status?.state)
 
   const move = (dir) => {
@@ -163,6 +167,7 @@ export default function ReviewChains({ campaignId, startLead = null, refreshKey 
                     ? <Btn kind="secondary" onClick={() => setConfirm(true)} data-testid="review-send-anyway" title="The checks failed. Approve anyway: the date is stored on every failing message (A)">Send anyway and next</Btn>
                     : <Btn onClick={() => approveNext(false)} data-testid="review-approve" title="Approve this chain and open the next lead (A)">Approve and next</Btn>)}
                   {approved && <Btn kind="ghost" small onClick={unapprove} data-testid="review-unapprove">Take approval back</Btn>}
+                  <LinkedInDoneButton leadId={sel} chain={chain} onDone={async () => { await load(); await loadLead(sel); onChanged?.() }} />
                 </div>
               </div>
               {confirm && (

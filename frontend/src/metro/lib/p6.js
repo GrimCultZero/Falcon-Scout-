@@ -52,6 +52,30 @@ export function lineCheckLines(c) {
   return out
 }
 
+// Part D (item 1): "LinkedIn wave done (Linked Helper)". The LinkedIn wave of an APPROVED chain went out through Linked Helper
+// (outside Metro): mark its messages sent today, so the email wave ("only if no reply") gets its dates. Hidden when nothing is left.
+export function liDone(chain) {
+  const open = (chain?.touches || []).filter((t) => t.channel === 'linkedin' && ['draft', 'scheduled'].includes(t.status))
+  const approved = chain?.status?.state === 'approved'
+  if (!open.length || !approved) return { show: false }
+  const emails = (chain.touches || []).some((t) => t.channel === 'email')
+  return {
+    show: true, n: open.length, label: 'LinkedIn wave done (Linked Helper)',
+    confirm: `Mark the ${open.length} LinkedIn ${open.length === 1 ? 'message' : 'messages'} as sent today through Linked Helper?`
+      + (emails ? ' The email wave then follows on its dates, only if there is no reply.' : '')
+      + ' If they replied on LinkedIn, record the reply instead: it stops everything.',
+  }
+}
+
+// Part D (item 3, METRO_PLAN 28's leftover): the Write card's counts are clickable and open that Review chains chip. Same words as
+// chainStatesLine; `chip` = the Review chains chip it opens (null = no chip shows these leads: due / resting are on the Waves box).
+const STATE_PARTS = [['written', 'ready to review', 'review'], ['issues', 'flagged', 'flagged'], ['approved', 'approved', 'approved'],
+  ['held', 'held (same company)', 'held'], ['ready', 'ready to write', 'not_written'], ['waiting', 'waiting for a channel', 'waiting'],
+  ['none', 'not written yet', 'not_written'], ['due', 'due for a new wave', null], ['resting', 'resting after their wave', null]]
+export function stateParts(states = {}) {
+  return STATE_PARTS.filter(([k]) => (states[k] || 0) > 0).map(([k, words, chip]) => ({ key: k, text: `${states[k]} ${words}`, chip }))
+}
+
 // "Move N to <Direct campaign>" / the "Direct candidates" pool (made on the first move when no Direct campaign exists)
 export function moveTargets(c) {
   const t = (c?.targets || []).map((x) => ({ value: String(x.id), label: x.pool ? `${x.name} (pool)` : x.name }))
