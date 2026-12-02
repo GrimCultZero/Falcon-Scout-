@@ -233,6 +233,9 @@ def score_lead(s: Session, lead: MetroLead, campaign_type: str, *, rules: dict |
     lead.fit_score = l1["score"] if l1["coverage"] > 0 else None
     lead.deep_score = l2["score"] if l2["coverage"] > 0 else None
     lead.score_notes_json = json.dumps(notes, ensure_ascii=False)
+    if campaign_type == "agency":
+        from . import linecheck                 # P6 Part C: the two-line check, rule-based, right after the agency fit
+        linecheck.check_lead(s, lead, "agency", rules=rules)
     return {"fit": l1, "deep": l2}
 
 

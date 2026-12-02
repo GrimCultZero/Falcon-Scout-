@@ -1,0 +1,211 @@
+"""P6 Part C, the Niche check (METRO_PLAN 15): a lead that fails the AGENCY line is not dropped at once.
+
+The two-line check, rule-based (no model, ever), for the leads of an AGENCY campaign once their fit is scored:
+  * agency      - fit at or above the shortlist threshold and its site names a marketing service: the agency line keeps it.
+  * the agency line rejects it (fit under the threshold, or its site names no marketing service: clearly not a marketing agency)
+    -> "Check for the direct line": its company is scored with the NICHE line's layer-1 rules (is it a possible client itself?):
+      - direct_candidate   - direct fit 50 or more: offered to a Direct campaign, or the "Direct candidates" pool when none
+                             exists; a move keeps its LinkedIn state and its email (the same row changes campaign);
+      - direct_unmeasured  - under 50 so far, but the rules not measured yet (PageSpeed, the Business Profile ...) could still
+                             lift it to 50: never excluded on missing data;
+      - excluded_pending   - under 50 on BOTH lines even if every unmeasured rule matched: offered for a hard exclusion. The
+                             exclusion itself is a click ("Exclude N for good"): status "excluded", the person's profile URL and
+                             member id go to the HARD suppression list (never contacted, never re-imported).
+  * needs_company - no company, a placeholder ("Stealth Startup", "Self-employed"), no website found or a site that never
+                    answered: "Needs a company", never dropped.
+Stored on the lead as `line_json`; the Leads table says which line rejected it and why.
+"""
+from __future__ import annotations
+
+import json
+
+from sqlalchemy.orm import Session
+
+from . import scoring
+from .db import MetroCampaign, MetroCompany, MetroLead, get_setting, utcnow
+
+DIRECT_MIN = 50
+POOL_NAME = "Direct candidates"
+STATES = ("agency", "needs_company", "direct_candidate", "direct_unmeasured", "excluded_pending", "excluded", "moved")
+# The same list the importer uses ("two people with these names are not colleagues"), plus the obvious placeholders
+PLACEHOLDER_COMPANIES = {"self-employed", "self employed", "selfemployed", "freelance", "freelancer", "independent", "stealth",
+                         "stealth startup", "stealth mode", "confidential", "private", "n/a", "na", "none", "-", "--", "unemployed",
+                         "retired", "student", "own business", "my own company", "company", "consultant", "linkedin", "google", ""}
+
+
+def placeholder(name: str | None) -> bool:
+    return str(name or "").strip().lower() in PLACEHOLDER_COMPANIES
+
+
+def info(lead: MetroLead) -> dict:
+    try:
+        return json.loads(lead.line_json) if lead.line_json else {}
+    except ValueError:
+        return {}
+
+
+def _round(x) -> int | float:
+    return int(x) if float(x).is_integer() else round(float(x), 1)
+
+
+def evaluate(s: Session, lead: MetroLead, *, rules: dict | None = None, threshold: float | None = None) -> dict:
+    """The two-line check for one lead of an agency campaign. Pure on the stored snapshots; returns the state dict (not stored)."""
+    rules = rules or scoring.rules_of(s)
+    threshold = float(threshold if threshold is not None else get_setting(s, "shortlist_min_fit", 50))
+    company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
+    name = (company.name if company else None) or lead.company_name
+    if company is None or placeholder(name):
+        return {"state": "needs_company", "why": "no company on the profile" if not str(name or "").strip()
+                else f"\"{name}\" is not a readable company"}
+    ctx = scoring.context(company, lead)
+    if lead.fit_score is None and company.enrich_tried_at is None and ctx["website"] is None:
+        return {"state": None}                          # not enriched yet: nothing to say (the copy had 347 such leads)
+    if not company.domain:
+        return {"state": "needs_company", "why": "no website found for the company yet"}
+    if ctx["website"] is None:
+        return {"state": "needs_company", "why": "its website never answered, so neither line can read it"}
+    fit = lead.fit_score
+    terms = set(ctx["website"].get("marketing_terms") or [])
+    not_agency = not terms
+    if fit is not None and fit >= threshold and not not_agency:
+        return {"state": "agency", "agency_score": _round(fit)}
+    if fit is None:
+        return {"state": None}                          # not scored yet: nothing to say
+    agency_why = ("its site names no marketing service: not a marketing agency" if not_agency
+                  else f"agency fit {_round(fit)}, under {_round(threshold)}")
+    niche = scoring.evaluate(rules.get("niche") or [], ctx, 1)
+    unmeasured = [r for r in (rules.get("niche") or []) if r.get("layer") == 1 and any(u["id"] == r["id"] for u in niche["not_measured"])]
+    possible = min(100.0, niche["score"] + sum(max(0.0, float(r["points"])) for r in unmeasured))
+    out = {"agency_score": _round(fit), "agency_why": agency_why, "niche_score": _round(niche["score"]), "niche_possible": _round(possible),
+           "niche_matched": [m["label"] for m in niche["matched"]], "niche_missing": [u["label"] for u in niche["not_measured"]]}
+    if niche["score"] >= DIRECT_MIN:
+        out.update(state="direct_candidate", why=f"the agency line rejects it ({agency_why}); direct fit {out['niche_score']}: a possible client itself")
+    elif possible >= DIRECT_MIN:
+        out.update(state="direct_unmeasured", why=(f"the agency line rejects it ({agency_why}); direct fit {out['niche_score']} so far, "
+                                                   f"up to {out['niche_possible']} once measured: " + ", ".join(out["niche_missing"][:3])))
+    else:
+        out.update(state="excluded_pending", why=f"under {DIRECT_MIN} on both lines ({agency_why}; direct fit {out['niche_score']})")
+    return out
+
+
+def check_lead(s: Session, lead: MetroLead, campaign_type: str | None = None, *, rules: dict | None = None) -> dict | None:
+    """Store the check on the lead (agency campaigns, usable leads). A lead already moved or excluded keeps that state."""
+    if campaign_type is None:
+        c = s.get(MetroCampaign, lead.campaign_id) if lead.campaign_id else None
+        campaign_type = c.type if c else None
+    if campaign_type != "agency" or lead.status != "new":
+        return None
+    old = info(lead)
+    if old.get("state") in ("excluded", "moved"):
+        return old
+    r = evaluate(s, lead, rules=rules)
+    if r.get("state") is None:
+        if old:
+            lead.line_json = None
+        return None
+    r["at"] = utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    keep = {k: old[k] for k in ("moved_from",) if k in old}
+    lead.line_json = json.dumps({**r, **keep}, ensure_ascii=False)
+    return r
+
+
+def run(s: Session, cid: int) -> dict:
+    """Check every usable lead of an agency campaign again (after a rules change). No model call."""
+    camp = s.get(MetroCampaign, cid)
+    if camp is None or camp.type != "agency":
+        return {"checked": 0}
+    rules = scoring.rules_of(s)
+    n = 0
+    for l in s.query(MetroLead).filter(MetroLead.campaign_id == cid, MetroLead.status == "new").all():
+        if check_lead(s, l, "agency", rules=rules) is not None:
+            n += 1
+    s.commit()
+    return {"checked": n}
+
+
+def summary(s: Session, cid: int) -> dict:
+    """The Shortlist station's "Check for the direct line" box."""
+    groups: dict[str, list] = {k: [] for k in ("direct_candidate", "direct_unmeasured", "needs_company", "excluded_pending", "excluded")}
+    for l in s.query(MetroLead).filter(MetroLead.campaign_id == cid).all():
+        j = info(l)
+        st = j.get("state")
+        if st in groups and (l.status == "new" or st == "excluded"):
+            groups[st].append({"id": l.id, "name": l.full_name, "company": l.company_name, "why": j.get("why"),
+                               "agency_score": j.get("agency_score"), "niche_score": j.get("niche_score")})
+    for v in groups.values():
+        v.sort(key=lambda x: -(x.get("niche_score") or 0))
+    targets = [{"id": c.id, "name": c.name, "status": c.status, "pool": c.name == POOL_NAME}
+               for c in s.query(MetroCampaign).filter(MetroCampaign.type == "niche", MetroCampaign.status != "done").order_by(MetroCampaign.id).all()]
+    moved = sum(1 for l in s.query(MetroLead).filter(MetroLead.line_json.like('%"moved_from"%')).all() if info(l).get("moved_from") == cid)
+    return {"counts": {k: len(v) for k, v in groups.items()} | {"moved": moved}, **groups, "targets": targets, "direct_min": DIRECT_MIN}
+
+
+def pool(s: Session, source: MetroCampaign) -> MetroCampaign:
+    """The "Direct candidates" pool: a draft Direct (niche) campaign, made on the first move when no Direct campaign exists."""
+    c = s.query(MetroCampaign).filter(MetroCampaign.type == "niche", MetroCampaign.name == POOL_NAME).first()
+    if c is None:
+        c = MetroCampaign(name=POOL_NAME, type="niche", status="draft", region=source.region, brief_json="{}",
+                          offer="a free mini-audit")
+        s.add(c)
+        s.flush()
+    return c
+
+
+def move(s: Session, cid: int, target: int | str, lead_ids: list[int] | None = None) -> dict:
+    """Move direct candidates of agency campaign `cid` to a Direct campaign (`target` = its id) or the pool (`target` = "pool").
+    The same row changes campaign, so its LinkedIn state, email and history stay; it is scored again by the niche rules."""
+    src = s.get(MetroCampaign, cid)
+    if src is None:
+        raise ValueError("no such campaign")
+    if target == "pool":
+        dst = pool(s, src)
+    else:
+        dst = s.get(MetroCampaign, int(target))
+        if dst is None or dst.type != "niche":
+            raise ValueError("the target must be a Direct (niche) campaign")
+    q = s.query(MetroLead).filter(MetroLead.campaign_id == cid, MetroLead.status == "new")
+    if lead_ids:
+        q = q.filter(MetroLead.id.in_([int(x) for x in lead_ids]))
+    have = {k for (k,) in s.query(MetroLead.profile_key).filter(MetroLead.campaign_id == dst.id, MetroLead.profile_key.isnot(None)).all()}
+    moved = already = 0
+    rules = scoring.rules_of(s)
+    for l in q.all():
+        j = info(l)
+        if j.get("state") != "direct_candidate":
+            continue
+        if l.profile_key and l.profile_key in have:
+            already += 1
+            continue
+        l.campaign_id = dst.id
+        l.shortlisted = False
+        l.line_json = json.dumps({**j, "state": "moved", "moved_from": cid, "moved_to": dst.id, "moved_at": utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")},
+                                 ensure_ascii=False)
+        scoring.score_lead(s, l, "niche", rules=rules)
+        moved += 1
+    s.commit()
+    return {"moved": moved, "already": already, "target": {"id": dst.id, "name": dst.name}}
+
+
+def exclude(s: Session, cid: int, lead_ids: list[int] | None = None) -> dict:
+    """The click "Exclude N for good": leads under 50 on both lines get status "excluded" and their person goes to the HARD
+    suppression list (profile URL, member id): never contacted, never re-imported."""
+    from . import suppression
+    q = s.query(MetroLead).filter(MetroLead.campaign_id == cid, MetroLead.status == "new")
+    if lead_ids:
+        q = q.filter(MetroLead.id.in_([int(x) for x in lead_ids]))
+    leads = [l for l in q.all() if info(l).get("state") == "excluded_pending"]
+    entries = []
+    for l in leads:
+        j = info(l)
+        reason = f"under {DIRECT_MIN} on both lines (agency {j.get('agency_score')}, direct {j.get('niche_score')})"
+        l.status = "excluded"
+        l.suppressed_reason = reason
+        l.line_json = json.dumps({**j, "state": "excluded", "excluded_at": utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")}, ensure_ascii=False)
+        if l.profile_url:
+            entries.append({"kind": "profile_url", "value": l.profile_url, "reason": reason})
+        if l.member_id:
+            entries.append({"kind": "member_id", "value": l.member_id, "reason": reason})
+    s.flush()
+    res = suppression.add_entries(s, entries, source="line_check", strength="hard") if entries else None
+    s.commit()
+    return {"excluded": len(leads), "suppressed": res.added if res else 0}

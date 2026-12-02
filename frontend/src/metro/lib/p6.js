@@ -23,3 +23,38 @@ export function prepareLabel(w) {
 export function wavesEmptyText(w) {
   return `No wave is over yet. After its 3 messages a lead rests ${w?.rest_days || 75} days; a new wave comes only with new facts, at most ${w?.max_a_year || 3} a year.`
 }
+
+// Part C (METRO_PLAN 15): the two-line check. A lead the AGENCY line rejects is checked for the DIRECT line (rule-based) before
+// any drop. `lineNote` = the Leads table's line under the fit: which line rejected it and why.
+export function lineNote(line) {
+  const st = line?.state
+  if (!st || st === 'agency') return null
+  if (st === 'needs_company') return { text: `Needs a company: ${line.why}`, tone: 'grey' }
+  if (st === 'direct_candidate') return { text: `Agency line: no (${line.agency_why}) · direct fit ${line.niche_score}: a Direct candidate`, tone: 'cyan' }
+  if (st === 'direct_unmeasured') return { text: `Agency line: no (${line.agency_why}) · direct ${line.niche_score} so far, up to ${line.niche_possible} once measured`, tone: 'grey' }
+  if (st === 'excluded_pending') return { text: `Under 50 on both lines: agency (${line.agency_why}), direct fit ${line.niche_score}`, tone: 'brown' }
+  if (st === 'excluded') return { text: `Excluded for good: under 50 on both lines (agency ${line.agency_score}, direct ${line.niche_score})`, tone: 'brown' }
+  if (st === 'moved') return { text: `From the agency line (agency ${line.agency_score}; direct fit ${line.niche_score})`, tone: 'cyan' }
+  return null
+}
+export const LINE_TONE = { cyan: '#0a8fb0', grey: 'rgba(0,12,14,0.6)', brown: '#8a3c08' }
+
+// The Shortlist station's "Check for the direct line" box (GET /metro/campaigns/{cid}/line-check)
+export function lineCheckLines(c) {
+  const n = c?.counts || {}
+  const out = []
+  if (n.direct_candidate) out.push({ key: 'direct_candidate', text: `Direct candidates: ${n.direct_candidate}`, hint: `The agency line rejects them, the direct line scores them ${c.direct_min || 50} or more: a possible client itself` })
+  if (n.direct_unmeasured) out.push({ key: 'direct_unmeasured', text: `Could fit the direct line once measured: ${n.direct_unmeasured}`, hint: 'Under 50 on the direct line so far, but rules not measured yet (PageSpeed, the Business Profile ...) could lift them: never excluded on missing data' })
+  if (n.needs_company) out.push({ key: 'needs_company', text: `Needs a company: ${n.needs_company}`, hint: 'No company, a placeholder ("Stealth Startup"), no website or a site that never answered: neither line can read it, so it is not dropped' })
+  if (n.excluded_pending) out.push({ key: 'excluded_pending', text: `Under 50 on both lines: ${n.excluded_pending}`, hint: 'Even if every unmeasured rule matched, the direct line stays under 50. "Exclude for good" puts them on the hard suppression list' })
+  if (n.excluded) out.push({ key: 'excluded', text: `Excluded for good: ${n.excluded}`, hint: 'Never contacted, never re-imported' })
+  if (n.moved) out.push({ key: 'moved', text: `Moved to the direct line: ${n.moved}`, hint: 'They kept their LinkedIn state and email' })
+  return out
+}
+
+// "Move N to <Direct campaign>" / the "Direct candidates" pool (made on the first move when no Direct campaign exists)
+export function moveTargets(c) {
+  const t = (c?.targets || []).map((x) => ({ value: String(x.id), label: x.pool ? `${x.name} (pool)` : x.name }))
+  if (!(c?.targets || []).some((x) => x.pool)) t.push({ value: 'pool', label: 'Direct candidates (pool, made now)' })
+  return t
+}

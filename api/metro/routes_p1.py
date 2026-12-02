@@ -308,6 +308,10 @@ def lead_dict(l: MetroLead, comp: MetroCompany | None = None, last_run: datetime
                  "domain_why": en.domain_why(comp), "enrich_tried_at": comp.enrich_tried_at.isoformat() if comp.enrich_tried_at else None,
                  "just_enriched": bool(last_run and comp.enrich_tried_at and comp.enrich_tried_at >= last_run),
                  "site_failed": rescan.scan_failed(comp), "fit_note": rescan.fit_note(l, comp)}     # P4b (METRO_PLAN 23)
+    try:
+        extra["line"] = json.loads(l.line_json) if l.line_json else None      # P6 Part C: which line rejected it and why
+    except ValueError:
+        extra["line"] = None
     return {**extra, "id": l.id, "campaign_id": l.campaign_id, "full_name": l.full_name, "title": l.title,
             "company_name": l.company_name, "location": l.location, "profile_url": l.profile_url,
             "email": l.email, "email_source": l.email_source, "email_verified": bool(l.email_verified),

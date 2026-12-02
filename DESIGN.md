@@ -2412,3 +2412,19 @@ to L2's case (the approach); the card says which case was left out and why.
   line ("they are the experts" -> "business owners, not marketers"; "our role behind agencies" -> "we'd run it for them, the case is
   the proof"; the agency style models are not shown: no direct example is approved yet). The angle no longer opens on the audit; the
   pitched services are both Google Ads and SEO (a clinic's own service list is not a marketing gap).
+
+### How P6 built it, Part C (2026-12-02): the Niche check (METRO_PLAN 15)
+- `api/metro/linecheck.py`, stored as `MetroLead.line_json`. Runs by itself right after every AGENCY fit score
+  (`scoring.score_lead`), rule-based, never a model call. A lead the agency line rejects (fit under `shortlist_min_fit`, or its
+  site names no marketing service) is scored with the NICHE line's layer-1 rules:
+  direct_candidate (50+) / direct_unmeasured (under 50 so far, but the unmeasured rules could still lift it to 50: never excluded on
+  missing data) / excluded_pending (under 50 even if every unmeasured rule matched). needs_company = no company, a placeholder name,
+  no website found or a site that never answered (only after enrichment was tried; an unread company is simply not checked yet).
+- The Shortlist station's "Check for the direct line" box (`LineCheckBox.jsx`): "Move N to the direct line" moves the SAME row to a
+  Direct (niche) campaign or the "Direct candidates" pool (a draft niche campaign made on the first move), so the LinkedIn state and
+  email stay; it is rescored by the niche rules there and remembers `moved_from`. A person already in the target is skipped.
+- Hard exclusion is a CLICK ("Exclude N for good", with a confirm): status "excluded", the reason kept, profile URL and member id on
+  the HARD suppression list (source line_check): never contacted, never re-imported; a rescore never brings it back.
+- The Leads table shows the line note under the fit (which line rejected it and why); a status filter for "excluded".
+- Note from the copy: agency runs never measure PageSpeed, so most rejected agency leads are "could fit once measured" rather than
+  "under 50 on both lines"; on the copy 7 candidates, 34 could fit, 62 need a company, 0 excluded.
