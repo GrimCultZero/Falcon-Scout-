@@ -1272,3 +1272,36 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   checked 182 leads (7 / 34 / 62).
 - Decisions on my own: the button hides on draft chains rather than showing disabled (one less thing on screen).
 - What Oleh does by hand: after Linked Helper sends a lead's LinkedIn wave, click "LinkedIn wave done (Linked Helper)" on it.
+
+#### Part E - CRM and reminders (Phase 4 items 5 and 7) - DONE
+- Commit: metro/phase-6, 2dad193 feat(metro): P6 Part E - the CRM and the reminders
+- Done: the CRM tab has three views, Replied / Prospects / Archived. A row opens the full card: person, company, line, campaign,
+  fit, the conversation (what we sent and what they wrote, both channels, auto-replies dimmed), the temperature (Hot / Warm / Cold,
+  set by Oleh; the reply's suggestion with "Accept"), the next step with its due day, dated notes, and "Open lead".
+  One card per company; a reply moves the company's Prospect card to Replied. Prospect cards = each campaign's top 15% by fit
+  with 2+ usable hooks (on the copy: 15). An opt-out never gets a card and archives the company's card. No reply for 12 months
+  archives (hidden, never deleted; a new reply brings it back).
+  Reminders: a "due today" pop-up (next steps due, emails ready, waves due; Remind me later = 2 hours, Dismiss for today); a lime
+  dot on the CRM tab (a reply not opened, or a next step due); a desktop alert on a new reply; a daily reminder email to Oleh's
+  own address.
+- Acceptance: tests/metro/test_metro_p6e.py ALL PASS (fake mail transport; no SMTP, no model); full run: 83 JS ok, 61 of 62
+  Python ok (test_country_codes.py, live DB, as before).
+- Scratch check on a COPY (1440x900): 15 Prospect cards made; a next step due today on one card made the pop-up and the dot; the
+  pop-up's line opened that card; Dismiss for today held across a reload. One LinkedIn reply recorded ON THE COPY only made a
+  Replied card with "suggested: hot", the conversation and the unread dot; Accept set Hot; Open lead opened the lead panel.
+- Found by the check and fixed: two syncs at once raced on the unique card (500); the "unseen" rule compared a reply's local
+  Date-header time with our UTC clock (now a reply clears seen_at).
+- Decisions made on my own (need Oleh's OK):
+  a. One card per COMPANY, the person on it = whoever replied last (P5's card was per person). Matches "a reply from anyone
+     stops the company".
+  b. The top 15% is of the campaign's scored, usable leads, counted before the hook filter (so fewer than 15% may get a card).
+  c. A Prospect card stays when the lead drops out of the top 15% later (cards are never deleted); it archives after 12 months.
+  d. The daily reminder counts toward the mailbox's daily cap (it is a real email from that mailbox).
+  e. Desktop alerts: the page polls every 2 minutes; the inbox sweep itself stays every 15 minutes.
+- Questions for Oleh: should Prospect cards also get a next step by default ("look at them")? Should a temperature on a
+  Prospect be allowed (it is now)?
+- What Oleh does by hand:
+  1. CRM > Reminders > "Turn on desktop alerts" once (Chrome asks).
+  2. After a mailbox exists: type his own address (or keep the test address offered), pick the hour, Switch on; "Send a test
+     reminder now" checks it. With TEST MODE on it only goes to a test address of the mailbox.
+  3. Set the temperature and the next step on each replied card.
