@@ -31,13 +31,35 @@ function Defaults() {
   if (!s) return null
   return (
     <div style={card}>
-      <h3 style={{ margin: '0 0 8px', fontSize: 15, color: METRO.teal }}>Safe defaults (read only for now)</h3>
+      <h3 style={{ margin: '0 0 8px', fontSize: 15, color: METRO.teal }}>Safe defaults</h3>
       <div style={{ fontSize: 13, display: 'flex', gap: 18, flexWrap: 'wrap' }}>
         <span>Week mode: <b>{s.week_mode === 'linked_helper' ? 'Linked Helper week' : 'Metro week'}</b></span>
         <span>Scrape cap: <b>{s.scrape_cap_per_day}</b>/day (max {s.scrape_cap_max})</span>
         <span>Email test mode: <b>{s.email_test_mode ? 'on' : 'OFF'}</b></span>
         <span>LinkedIn test mode: <b>{s.linkedin_test_mode ? 'on' : 'OFF'}</b></span>
       </div>
+      <RestDays value={s.rest_days} onSaved={(v) => setS({ ...s, rest_days: v })} />
+    </div>
+  )
+}
+
+// P6 Part A: the rest between waves (60-90 days, default 75). After its 3 messages a lead gets nothing for this long.
+function RestDays({ value, onSaved }) {
+  const [v, setV] = useState(String(value ?? 75))
+  const [msg, setMsg] = useState('')
+  const n = Number(v)
+  const ok = Number.isInteger(n) && n >= 60 && n <= 90
+  const save = async () => {
+    try { await api('/settings', { method: 'PUT', json: { values: { rest_days: n } } }); onSaved?.(n); setMsg('Saved') }
+    catch (e) { setMsg(e.message) }
+  }
+  return (
+    <div style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }} data-testid="rest-days">
+      <span>Rest between waves:</span>
+      <input style={{ ...input, width: 70 }} type="number" min={60} max={90} value={v} onChange={(e) => { setV(e.target.value); setMsg('') }} aria-label="Rest between waves, days" />
+      <span>days (60-90). A lead gets nothing while it rests; a new wave only with new facts, at most 3 a year.</span>
+      <Btn small kind="secondary" onClick={save} disabled={!ok || n === value}>Save</Btn>
+      {msg && <span style={{ fontSize: 12 }}>{msg}</span>}
     </div>
   )
 }

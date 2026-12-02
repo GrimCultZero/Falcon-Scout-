@@ -2,110 +2,75 @@
 
 Written by the planning chat. Replaced for every new task (git history keeps the old ones).
 Model: Opus 5.5 · Effort: xhigh · New session: yes
-Task id: P5 (Email Wizard on IMAP/SMTP + LinkedIn Wizard on the Metro extension, both ported from DevScout; Part 0 small fixes first) · Written: 2026-11-30 22:00 Kyiv, Part 0 added 2026-12-01 16:00
+Task id: P6 (waves of 3 to match the story, the Direct line writer, Niche check, CRM and reminders, LinkedIn scraping, small fixes) · Written: 2026-12-02 19:50 Kyiv
 
 ## How to work
-Read CLAUDE.md, METRO_PLAN.md in full (the "Email" row, Phases 4 and 5, the week-mode rules, items 22 and 26), DESIGN.md, and the
-newest METRO_HANDOFF.md entry (P4b). Branch metro/phase-5 from main. Start right away, no plan approval. Decisions and questions go
-into the handoff. Stop and ask only if something would break a Hard rule. Browser checks ONLY through tools/scratch_check.py with a COPY.
-TIMING: Oleh presents on Wednesday 2 Dec. NOTE (1 Dec): the CLI bridge's Claude login has a payment past due, so model calls fail until Oleh renews it; this task needs no model call (tests use fakes). Work on the branch; merging to main is
-fine, but write in the handoff that Oleh restarts the app on the new code only AFTER Wednesday. Never touch the live DB.
-Do Part A first and finish it (tests, handoff section) before Part B. If the session runs short, stop after A with a full handoff:
-a solid Email Wizard beats two half wizards.
+Read CLAUDE.md, METRO_PLAN.md in full (items 15, 17, 22-33 and Phases 4-6), DESIGN.md's Metro sections, the newest
+METRO_HANDOFF.md entry (P5) and PLANNING_CHAT_HANDOFF.md (the deck's story, the approved Brad email). Branch metro/phase-6 from
+main. Start right away, no plan approval. Decisions and questions go into the handoff.
+This is a LARGE task: do the Parts IN ORDER, and after EACH Part commit, merge to main and push, and append a short section to
+the handoff entry. If the session runs short, stop after a finished Part with a full handoff saying exactly where the next session
+starts. A finished A-C beats six half Parts. Never touch the live DB; browser checks only via tools/scratch_check.py on a COPY.
+NOTE: the CLI bridge's Claude login has a payment past due, so model calls fail; nothing here may need a live model call (tests use
+fakes; a writer change is proved by prompt/plan inspection and tests, as in P4d).
+The presentation to IT Force's owners moved to next week; the deck (docs/presentation/metro-deck.html) tells this story, and
+Oleh decided Metro must MATCH it: "3 messages, then 60-90 days of quiet; LinkedIn first, email if not connected or quiet;
+a reply stops everything; nothing new = no message; a person approves every chain; opt-out = never again".
 
-DevScout is Oleh's code (C:\Users\syzov\baba-leada), copy freely. Study before porting:
-- Email: `gmail-sender.js` (safety model: TEST MODE, per-run limit, daily cap, gaps, stop at first error, fail-closed send log with
-  temp + fsync + .bak, idempotent per lead + step + action), `gmail-scheduler.js` + `src/utils/gmailSchedule.js` (scheduled sending,
-  Kyiv time, snapshot of rows), `src/utils/mailSweep.js` + `replyTriage.js` + `replyKeywords.js` (replies, bounces, auto-replies,
-  opt-outs), `src/components/GmailSenderPanel.jsx` and `CampaignTab.jsx` (front page of campaigns, campaign workspace, pre-flight,
-  SendProgress), docs/gmail-sender.md and docs/scheduled-sending.md (every rule and every past bug: read "Damaged send log",
-  "What counts as a reply", "Lost connection pauses a send", "Bounce report").
-- LinkedIn: `src/components/LinkedInWizard.jsx`, `src/utils/liCampaigns.js`, `extension/li-limits.js`, `li-sender.js`, `li-tally.js`,
-  `li-page-actions.js`, `li-cdp.js`, `src/components/LiBudget.jsx`, `ReplyCheck.jsx`, the CLAUDE.md section "LinkedIn sender, header
-  budget, LinkedIn Wizard", and docs/handoff-devscout.md entries on accounts, the monthly tally and the visit cap.
+## Part A - every wave is 3 messages (Oleh, 2 Dec: "make Metro match the story")
+1. A WAVE is exactly 3 messages on one channel, on working days 0 / 4 / 9 (Kyiv time, add_working_days).
+2. CONNECTED lead: wave 1 = LinkedIn L1 (intro, code-built as now), L2 (observation + offer), L3 (short close). If LinkedIn stays
+   quiet (no reply by L3 + 3 working days), the EMAIL wave of 3 starts right after (Oleh's answer): E1 (a new fact + the offer),
+   E2 (how it works: under their name / a free pilot audit; the matched case linked), E3 (short close; for the AGENCY line it
+   may carry the SECOND close case from P4d/P5 Part 0, else a short close on a fact). Different facts from the LinkedIn wave
+   (ledger). Then the REST.
+3. NOT CONNECTED lead (or invited, not accepted): the email wave of 3 alone, then the REST. If they accept during the email wave,
+   no LinkedIn wave starts while it runs.
+4. The REST: 60-90 days (setting, default 75). A resting lead gets nothing. When the rest is over, the lead is "due for a new
+   wave" ONLY if new usable facts exist after a re-read (re-enrich + hooks, by Oleh's click, never automatic); 0 new facts =
+   "nothing new, skipped", never padded. At most 3 waves a year (METRO_PLAN Phase 6). Build the states, the due list
+   ("Waves due: N" on the Chains station, a click lists them) and "Prepare next wave (N leads)" that only RE-READS (scrape +
+   hooks); writing the new wave is the normal Write chains click.
+5. "Nothing new = no message": a wave needs at least 2 usable facts (as now); with 1 or 0 the lead is not written and says why.
+6. Replace the old shapes (P4b's 3 LinkedIn + 4 emails; the 4-email wave) everywhere: writer, schedule, Review chains cards,
+   Linked Helper CSV, Email/LinkedIn Wizards, checks (lintChain roles). Old drafts: rewritten on the next Write chains click
+   (never an approved, sending or hand-edited chain: those keep their shape and say so). Tests for every rule above.
 
-## Part 0 - two small fixes from the P4d questions (Oleh accepted the planning chat's answers, 1 Dec) - do these FIRST
-1. Hooks that are not about the agency's clients or work are not usable facts, like the site-layout ones: directory / review-site
-   profiles ("showcase on Upwork, UpCity, Clutch, Dribbble"), street addresses and office locations ("a Chicago studio on N Michigan
-   Ave"), awards badges, follower counts. Drop them at the hook stage (stored with the reason, not shown as hooks to write from);
-   tests with Brian Dordevic's two examples.
-2. A second case for the agency Email 3 must be CLOSE to the client niche, not just share a tag: when the best second case is far
-   from it (FIREBELLY food-and-beverage brands -> "an Irish pub in Switzerland"; Brian law firms -> "Online service for masters
-   search"), Email 3 falls back to the short follow-up on the next unused fact. Define "close" in code (same niche tag AND a shared
-   service or client type), test with these two examples and with Brad's refrigerator repair case (kept).
-Commit Part 0 on its own before Part A.
+## Part B - the Direct line writer (Oleh, 1 Dec; PLANNING_CHAT_HANDOFF "Queued")
+For the NICHE (direct) line, each wave of 3 follows: (1) ONE thing we noticed on their site or in Google, (2) why it costs them
+customers in plain words, (3) a SMALL next step tied to that observation ("want the list of searches you're missing?", "should I
+send a screenshot of what a customer sees on mobile?"), a matching IT Force case as proof (same niche, linked by code), and the
+free mini-audit only LATER (E3 or the next wave, never the first message). Tips are allowed on this line (business owners, not
+marketers). The P4d voice rules apply. Tests on prompt/plan inspection with a fake model.
 
-## Part A - Email Wizard (Metro tab "Email Wizard"; Phase 4 items 1-4 and 7)
-Transport: IMAP/SMTP on the itforce.ua mailbox (hosting at Ukraine.com.ua; SPF/DKIM/DMARC pass). The mailbox password is entered by
-Oleh in Metro Settings and stored in `.env` (never typed by you, never logged, never committed, never in the DB or a response).
-Several mailboxes may exist (metro_senders, kind mailbox). Artem's new mailbox is not created yet: everything must be testable with
-any SMTP/IMAP account Oleh enters later, and with a local fake SMTP/IMAP server in tests.
-1. Sender (`api/metro/mail/`): DevScout's safety model ported to Python: TEST MODE ON by default and server-owned (only the test
-   addresses set in Settings are reachable; re-checked for every message), per-run limit, daily cap per mailbox (setting; new mailbox
-   default 5-10 a day for two weeks, then 20-30), random 60-180 s gaps, stop at the first real error, a send log that fails CLOSED,
-   idempotent per lead + step. Plain text. Own Message-ID per email; a follow-up in the same thread replies with In-Reply-To and
-   References to the stored Message-ID; a copy goes to Sent via IMAP APPEND. Signature from Settings.
-2. What can be sent: only APPROVED chains (or Send anyway with its date), only sendable addresses (verified or domain_ok; catch_all
-   only after "I verified it"), never a suppressed address, never a company with a reply (stop_company). Email waves marked
-   only_if_no_reply (P4b, connected leads) wait until the LinkedIn wave is over with no reply.
-3. Scheduler: dates from the chain (working days, Kyiv time); "Send due now" and "Schedule at <Kyiv time>"; runs only while the app
-   runs; a schedule keeps a snapshot and is skipped if the chain changed (DevScout's reconcile rule). Nothing ever sends by itself
-   without a schedule Oleh set.
-4. Inbox sweep (IMAP, while the app runs, every 15 minutes and on a button): replies (match by In-Reply-To / References, then by
-   address), hard bounces (suppress that ADDRESS only, never the company), auto-replies (not replies), opt-outs (hard suppression).
-   A real reply stops every channel for that company and creates / updates the CRM card. DevScout's keyword lists, five languages.
-5. UI, like DevScout: a front page of email campaigns (cards: name, mailbox, sent / due / replies / bounces, Sending now N/M with a
-   bar), a campaign workspace (rows = email touches with lead, step, subject, due date, status, reason for every skip), Preview,
-   pre-flight (test mode, cap left, replies found, sendable addresses), Send due now, Schedule, Stop (never disabled). A campaign is
-   made from the Leads page's approved chains ("Create email campaign (N approved)"). Progress in the header strip; every run ends
-   with a notice. Settings: mailboxes (host, ports, user, password field that writes to .env, test addresses, daily cap, signature),
-   Test connection (SMTP login + IMAP login, no send), TEST MODE switch with a confirm to turn it off.
-6. Accept when (tests with a fake server; nothing sent to a real address): a 3-email chain threads (Message-ID / In-Reply-To /
-   References right); test mode blocks a non-test address even if the client sends it; the daily cap and the gap hold; a damaged send
-   log refuses to send; a planted bounce, an out-of-office and a reply are classified right; a reply stops the rest for that company.
+## Part C - the Niche check (METRO_PLAN 15)
+A lead that fails the AGENCY line (fit under 50 points, or clearly not a marketing agency) is NOT dropped: it goes to "Check for
+the direct line", is scored with the NICHE rules (rule-based, no model), and with 50 points or more is offered to a Direct
+campaign (a "Direct candidates" pool when none exists), keeping its LinkedIn state and email. Under 50 on both lines = dropped for
+good (hard exclusion). No readable company = "Needs a company", not dropped. The Leads table says which line rejected it and why.
 
-7. Case links as HYPERLINKS (Oleh, 1 Dec; METRO_PLAN 32). Send each email as multipart/alternative: the plain-text part as today, plus
-   a minimal HTML part (no images, no styling, no tracking, no unsubscribe pixel) where the case is a link on natural words inside the
-   message instead of a bare URL under the signature: e.g. "Here's a similar case: <a href=url>Google Ads for a refrigerator repair
-   service</a>." The plain-text part shows the same sentence with the URL in brackets. The chain writer marks the anchor phrase; the URL
-   is still attached by code only, never written by the model. No PDFs. LinkedIn cannot carry hyperlinks: there the "<case title>:
-   <url>" line stays (P4d shape). The review card shows the email as it will look (anchor underlined). Test that Gmail renders it.
-8. [done in P4d, for the AGENCY line: Email 3 carries the second case, no tip email] A SECOND case in the wave when one exists (Oleh, 1 Dec): the approach email carries the best-matching case; Email 3 (the value /
-   tip email) carries a DIFFERENT matching case when the case list has one for the same client niche (e.g. HVAC / plumbing and
-   refrigerator repair for a home-services agency), never the same case twice in a wave, at most one case link per email. The email
-   wave after a LinkedIn wave keeps P4b's rule (its cases differ from the LinkedIn one). Applies to new chains; existing drafts get it
-   on the next Write chains click.
+## Part D - small fixes
+1. A "LinkedIn wave done (Linked Helper)" button in the lead panel and the Review chains header (P5 handoff: the endpoint exists),
+   so the email wave after a LinkedIn wave sent through Linked Helper gets its dates.
+2. The Metro header's right end is cut at 1440 px with 7 tabs: make it fit (wrap or compact the chips).
+3. Check METRO_PLAN 23 and 28 against the code and finish whatever is still missing (say what was already done).
 
-## Part B - LinkedIn Wizard (Metro tab "LinkedIn Wizard"; Phase 5)
-Decision #26: Linked Helper stays for connect campaigns and Data Enrichment. The LinkedIn Wizard sends the personalised LinkedIn
-waves (L1-L3 from P4b) to CONNECTED leads only, through Metro's own extension (metro-linkedin/, today "Metro LinkedIn Scraper"
-0.2.0; rename it "Metro LinkedIn" and bump the version). Expected volume about 100-150 messages a month.
-1. Port DevScout's sender into the Metro extension: caps (20 messages/day, 60/week, 3/hour, 9-18 weekdays in the account's local
-   time; settings with DevScout's hard maxima), never send if ANY earlier message exists in the thread, not 1st degree, the employer
-   does not match, or anything is unreadable; a crash mid-send = UNCONFIRMED and never retried; the first launch of a campaign sends to
-   ONE lead so one message can be watched; dry-run mode. One step per launch, one confirmation.
-2. Accounts (several, like DevScout): metro_senders rows of kind linkedin with role messenger or scraper. The extension detects which
-   LinkedIn account its Chrome profile is logged into and reports it; each account has its own counters (messages, visits, the monthly
-   tally by page kind, as DevScout's li-tally) and its own caps. Up to 3 messengers. Scraper accounts (2 more coming) have a daily VISIT
-   budget each, used only for scraping jobs; the backend hands a job only to an account with budget left. One Chrome profile per
-   account (DevScout's two-window model); the header shows each account's numbers ("this window" for the live one).
-3. Week mode per account (extend the existing global switch): an account is in a Linked Helper week or a Metro week; in a Linked
-   Helper week Metro issues no LinkedIn job and sends no LinkedIn message from that account. Never both on one account in one week.
-   A setting for the safe limits. Explain the rule in one plain line next to the switch.
-4. Reply check through the Messages page by name (0 profile visits, its own conversation cap, as DevScout's ReplyCheck). A reply on
-   LinkedIn stops the email wave for that company and vice versa (stop_company).
-5. UI, like DevScout's LinkedInWizard: campaign menu on the left that keeps campaigns after launch, a budget strip per account, a table
-   of leads with L1-L3, their dates and status, launch buttons with one confirmation, Check for replies. A campaign is made from the
-   Leads page's approved chains of connected leads. Linked Helper's CSV export stays as an alternative.
-6. Accept when: the extension's limit logic is unit-tested (DevScout's li-limits tests ported); the wizard is browser-checked on a COPY
-   with the extension in dry mode where possible; say plainly what could not be exercised (a real LinkedIn send needs Oleh's logged-in
-   Chrome). First live send = one watched message, done by Oleh after Wednesday.
+## Part E - CRM and reminders (Phase 4 items 5 and 7; P5 built only a "Replied" list)
+CRM card on a reply (person, company, line, the conversation, the next step, a note); temperature (hot / warm / cold, set by Oleh);
+Prospect cards for the top 15% of fit with 2+ hooks (no message needed); opt-outs go to hard suppression with no card; cards
+archived after 12 months. Reminders: a "due today" pop-up in Metro, a desktop notification on a new reply (Windows, through the
+browser Notification API while Metro is open), and a daily reminder email to Oleh's own address through the configured mailbox
+(off until a mailbox exists; TEST MODE rules apply). Copy DevScout's CRM rules where they fit (baba-leada docs/crm.md, crm.js).
 
-## Done means
-- Tests for every rule above (Python for the backend, the extension's pure modules under node). tools/scratch_check.py on a DB COPY for
-  both wizards' screens.
-- Handoff entry in METRO_HANDOFF.md: what was built, what was not and why, decisions made on your own, questions, and what Oleh does
-  by hand (after Wednesday: restart; enter the mailbox in Settings; Test connection; one test-mode send to his own address; reload the
-  extension; log each LinkedIn account into its own Chrome profile; the one watched LinkedIn message).
-- Commit on the branch, merge to main, push. `git add -u` plus new files BY NAME; never `git add -A`; never commit `.env`,
-  `*.local.json`, `u.db` or any DB.
+## Part F - LinkedIn scraping (METRO_PLAN 17)
+Port DevScout's scrapers into the Metro extension for: the company page (open jobs - a PPC / SEO / paid-media opening is a top hook,
+website, team size, specialties) and the person's last 2-3 posts. Only for SHORTLISTED leads that have a channel (or no website
+yet), at most 1-2 visits per company, never the same page twice in 30 days. Runs on SCRAPER accounts (metro_senders role scraper,
+2 more are coming), each with its own daily visit budget and DevScout's per-account monthly tally; Artem's account is a messenger,
+not a scraper, unless Oleh sets it. Week mode per account applies. A wall or limit pauses that account. Each result is a stored
+fact with source and date, usable by hooks. Static checks + unit tests; say plainly what needs Oleh's logged-in Chrome to verify.
+
+## Done means (per Part)
+Tests for the Part's rules; a scratch_check on a COPY where a screen changed; a handoff section with what Oleh does by hand.
+Commit, merge to main, push after each Part. `git add -u` plus new files BY NAME; never `git add -A`; never commit `.env`,
+`*.local.json`, `u.db`, `PLANNING_CHAT_HANDOFF.md` unless asked, or any DB.

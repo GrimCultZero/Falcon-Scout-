@@ -60,7 +60,7 @@ WED_20 = datetime(2026, 12, 2, 18, 0)           # 20:00 Kyiv
 
 
 def mk_chain(s, lead):
-    steps = writing.linkedin_first_steps(email=True, four=False)
+    steps = writing.linkedin_first_steps(email=True)
     lead.chain_json = json.dumps({"plan": {"steps": steps, "shape": "linkedin_first"}})
     for st in steps:
         s.add(mdb.MetroTouch(lead_id=lead.id, cycle=1, step=st["step"], channel=st["channel"],

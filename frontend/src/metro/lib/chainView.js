@@ -12,7 +12,8 @@ export function channelsText(ch) {
 
 export const CHAIN_COLORS = { none: '#7a8a8e', written: '#1a9d5c', issues: '#F2711C', approved: '#005669', sending: '#7a5af8',
   held: '#8a6d00', stopped: '#8a3c08',      // P3b #7: no red anywhere (issues and stopped are orange / brown)
-  waiting: '#9aa7ab', ready: '#0a8fb0' }     // P4a fix 14: no channel yet (grey) / a channel, not written yet (blue)
+  waiting: '#9aa7ab', ready: '#0a8fb0',      // P4a fix 14: no channel yet (grey) / a channel, not written yet (blue)
+  resting: '#5b7f8a', due: '#0a8fb0' }       // P6: the wave is over and the lead rests / a re-read found new facts
 
 export function chainPill(chain) {
   const state = chain?.state || 'none'
@@ -20,15 +21,16 @@ export function chainPill(chain) {
 }
 
 // P3b: what each message of a wave is FOR (DevScout's WAVE_JOBS; api/metro/writing.py)
+// P6: every wave is 3 messages: L1-L3 on LinkedIn, E1-E3 by email
 export const JOB_LABEL = {
-  intro: 'LinkedIn intro (built by code)', hook: 'Hook email (new thread)', approach: 'Approach (reply in the thread)',
-  value: 'Tip for their clients (new thread)', value4: 'Tip for their clients (new thread)', pointer: 'LinkedIn pointer to the email (built by code)',
-  close: 'Close (reply in the thread)',
+  intro: 'L1 · intro (LinkedIn, built by code)', hook: 'E1 · a new fact and the offer (new thread)', approach: 'E2 · how it works, the case (reply in the thread)',
+  value: 'E3 · short close (new thread)', value4: 'Tip for their clients (new thread, old shape)', pointer: 'LinkedIn pointer to the email (built by code, old shape)',
+  close: 'Close (reply in the thread, old shape)',
   li_hook: 'L2 · observation and offer (LinkedIn)', li_close: 'L3 · short close (LinkedIn)',
 }
 // P4d: the AGENCY line has no tip email; its Email 3 carries a second case (or a short follow-up when no second case exists)
 export const VALUE_VARIANT_LABEL = {
-  case2: 'Second case (new thread)', fact: 'Short follow-up on another fact (new thread)', callback: 'Short follow-up (new thread)',
+  case2: 'E3 · second case, short close (new thread)', fact: 'E3 · short close on another fact (new thread)', callback: 'E3 · short close (new thread)',
 }
 // P5 Part 0: the second case was left out because it is far from their clients; the card says which and why
 export function case2FarText(t) {
@@ -60,6 +62,12 @@ export function touchHead(t) {
 }
 // The panel's track line: what the wave is made of
 export function trackText(track, notes = {}) {
+  const p = notes?.plan || {}
+  if (p.version >= 4) {                                   // P6: waves of 3 (working days 0 / 4 / 9), then the rest
+    if (p.shape === 'linkedin_first') return p.email_part ? 'LinkedIn wave of 3, then the email wave of 3 only if no reply'
+      : `LinkedIn wave of 3; no email wave${p.email_blocked ? ' (no 2 facts left for it)' : ''}`
+    return 'Email wave of 3 (not connected on LinkedIn)'
+  }
   const four = notes?.plan?.four
   const emails = four ? '4 emails' : '3 emails'
   if (notes?.plan?.shape === 'linkedin_first') {          // P4b
@@ -86,11 +94,14 @@ export function sizeNote(channel, text, job) {
 export const WAVE_HEADING = { linkedin: 'LinkedIn first', email: 'Email, only if no reply on LinkedIn' }
 export function waveGroups(touches = []) {
   const out = []
+  const hasLi = touches.some((t) => t.wave === 'linkedin')
   for (const t of touches) {
     const w = t.wave || null
     const last = out[out.length - 1]
+    // P6: an email wave with no LinkedIn wave before it is just "the email wave"
+    const heading = w === 'email' && !hasLi ? 'Email wave' : (w ? WAVE_HEADING[w] : null)
     if (last && last.wave === w) last.touches.push(t)
-    else out.push({ wave: w, heading: w ? WAVE_HEADING[w] : null, touches: [t] })
+    else out.push({ wave: w, heading, touches: [t] })
   }
   for (const g of out) {
     const ds = g.touches.map((t) => t.date).filter(Boolean)
@@ -110,5 +121,7 @@ export function chainStatesLine(states = {}) {
   add(states.ready, 'ready to write')
   add(states.waiting, 'waiting for a channel')
   add(states.none, 'not written yet')
+  add(states.due, 'due for a new wave')
+  add(states.resting, 'resting after their wave')
   return parts.join(', ')
 }

@@ -27,6 +27,7 @@ import { SHORTLIST_TIP, chainsButton, emailChip, enrichButtons, hooksButton, ret
 import { retryLine } from '../lib/p4b.js'
 import ReviewChains from './ReviewChains.jsx'
 import MetroLine from './MetroLine.jsx'
+import WavesBox from './WavesBox.jsx'
 import { CHAIN_FILTER, readStep, runningSegments, stepCounts, stepNeeded, stepToOpen, writeStep } from '../lib/p4c.js'
 
 const store = typeof window !== 'undefined' ? window.localStorage : null
@@ -336,7 +337,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
             sub={(chainSum && chainStatesLine(chainSum.states)) || 'One chain per company: its best contact; colleagues are held'}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <Btn small onClick={writeChains} disabled={!ticked.size && chainsBtn.disabled} data-testid="write-chains"
-                title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. A lead connected on LinkedIn gets LinkedIn first (the built intro, then two messages), and the email wave only if there is no reply, on different facts. Never rewrites an approved wave or emails you edited. Nothing is sent.">
+                title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. Every wave is 3 messages (working days 0 / 4 / 9) and needs 2 new facts. A lead connected on LinkedIn gets LinkedIn first (the LinkedIn wave of 3), and the email wave of 3 only if there is no reply, on different facts. After that the lead rests. Never rewrites an approved wave or emails you edited. Nothing is sent.">
                 {chainsBtn.label}</Btn>
               <MoreMenu testid="write-more">
                 <Btn small kind="ghost" onClick={importCases} data-testid="import-cases" title="Read itforce.ua/en/cases and store every English case with its industry tags. The chain attaches one, chosen by code.">
@@ -344,6 +345,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
               </MoreMenu>
             </div>
             {cases === 0 && <div style={{ fontSize: 11, color: METRO.errorText, marginTop: 4 }} data-testid="no-cases">No case pages yet: import them first (More), or chains go out without a case link.</div>}
+            <WavesBox campaignId={campaignId} refreshKey={tick} onOpenLead={(id) => openPanel(id, 'chain', null)} />
           </Stage>}
           {cur === 'send' && <Stage n="5" title="Send" line={`${pipe.send.ready} approved`} sub="Email: an email campaign in the Email Wizard (test mode on until you turn it off). LinkedIn: Linked Helper CSV.">
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -461,23 +461,18 @@ with S() as s:
     check(ch.chain_status(s, l_)["label"] == "ready to write", "connected = a channel: 'ready to write'")
     r = ch.write_chain(s, l_, s.get(mdb.MetroCampaign, CID), ask=model)
     ts = s.query(mdb.MetroTouch).filter_by(lead_id=NOB).all()
-    check(r["written"] and r["linkedin_only"] and not calls and len(ts) == 1 and ts[0].channel == "linkedin" and ts[0].step == 1,
-          "connected without an email: the LinkedIn part only (the intro, built by code, no model call)")
-    check("thanks for connecting" not in ts[0].body.lower(), "the built intro (DevScout's blank-invite rule)")
-    INTRO_ID = ts[0].id
-    ts[0].body = ts[0].body + " Edited by Oleh."
-    ts[0].edited_at = mdb.utcnow()
-    l_.email, l_.email_status, l_.email_type = "nob@mike.example", "verified", "business"
-    s.commit()
-    st = ch.chain_status(s, l_)
-    check(st["state"] == "ready" and "emails" in st["label"], f"an email arrives: 'ready to write the emails' ({st['label']})")
-    view = ch.chain_view(s, l_)
-    check(view["notes"]["plan"]["waiting"] is None, "the panel's waiting line is today's, not the one stored at writing time")
+    # P6 rule 5 (nothing new = no message): P4a's intro-only draft is gone; with no fact the lead is not written and says why
+    check(not r["written"] and r.get("too_few") and not calls and len(ts) == 0 and "2 usable facts" in r["reason"],
+          f"connected, no fact: not written, no model call, the reason says why ({r['reason'][:80]})")
 with S() as s:
     hk_ = [mdb.MetroHook(company_id=MID, fact="Their clients are mostly dental practices.", kind="clients_niche", source_field="website.niches",
                          seen_at=DAY, scope="company", campaign_id=CID),
            mdb.MetroHook(company_id=MID, fact="They sell Local SEO, Web Design and Branding, and nothing in paid search.", kind="service_gap",
-                         source_field="website.services", seen_at=DAY, scope="company", campaign_id=CID)]
+                         source_field="website.services", seen_at=DAY, scope="company", campaign_id=CID),
+           mdb.MetroHook(company_id=MID, fact="They publish a case study for an orthodontist.", kind="case_study",
+                         source_field="website.case_studies", seen_at=DAY, scope="company", campaign_id=CID),
+           mdb.MetroHook(company_id=MID, fact="They are a Google Partner.", kind="partner_badge",
+                         source_field="website.partners", seen_at=DAY, scope="company", campaign_id=CID)]
     s.add_all(hk_)
     s.commit()
 
@@ -486,9 +481,13 @@ def wave(prompt, **kw):
     import re as _re
     calls.append(prompt)
     first = _re.search(r"THE PERSON: (\w+)", prompt).group(1)
-    jobs = _re.findall(r"^  (hook|approach|value|close) \(", prompt, _re.M)
+    jobs = _re.findall(r"^  (?:L[23] \(job \"(li_hook|li_close)\"|(hook|approach|value|close) \()", prompt, _re.M)
     out = []
-    for j in jobs:
+    for a, b in jobs:
+        j = a or b
+        if j.startswith("li_"):
+            out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nYour clients are mostly dental practices.\n\nWe could take search on under your name."})
+            continue
         out.append({"job": j, "subject": "Google Ads for Mike Agency clients" if j in ("hook", "value") else None,
                     "body": f"Hi {first},\n\nNoticed your clients are mostly dental practices. We can be your behind-the-scenes Google Ads and SEO team, under your name.\n\nJust curious, how do you handle paid search today?\n\nArtem"})
     return json.dumps({"angle_check": {"verdict": "ok"}, "touches": out})
@@ -498,9 +497,26 @@ with S() as s:
     l_ = s.get(mdb.MetroLead, NOB)
     r = ch.write_chain(s, l_, s.get(mdb.MetroCampaign, CID), ask=wave)
     ts = s.query(mdb.MetroTouch).filter_by(lead_id=NOB).order_by(mdb.MetroTouch.step).all()
-    intro = [t for t in ts if t.channel == "linkedin" and t.step == 1]
-    check(r["written"] and len(calls) == 1 and any(t.channel == "email" for t in ts), "the next Write chains click adds the email part (one model call)")
-    check(len(intro) == 1 and intro[0].id == INTRO_ID and intro[0].body.endswith("Edited by Oleh."), "the wave keeps its LinkedIn part (the edited intro, untouched)")
+    check(r["written"] and len(calls) == 1 and [t.channel for t in ts] == ["linkedin"] * 3,
+          "connected without an email, 4 facts: the LinkedIn wave of 3 (one model call), no email wave yet")
+    check("thanks for connecting" not in ts[0].body.lower(), "the built intro (DevScout's blank-invite rule)")
+    L2_ID = ts[1].id
+    ts[1].body = ts[1].body + " Edited by Oleh."
+    ts[1].edited_at = mdb.utcnow()
+    l_.email, l_.email_status, l_.email_type = "nob@mike.example", "verified", "business"
+    s.commit()
+    st = ch.chain_status(s, l_)
+    check(st["state"] == "ready" and "emails" in st["label"], f"an email arrives: 'ready to write the emails' ({st['label']})")
+    view = ch.chain_view(s, l_)
+    check(view["notes"]["plan"]["waiting"] is None, "the panel's waiting line is today's, not the one stored at writing time")
+with S() as s:
+    l_ = s.get(mdb.MetroLead, NOB)
+    calls.clear()
+    r = ch.write_chain(s, l_, s.get(mdb.MetroCampaign, CID), ask=wave)
+    ts = s.query(mdb.MetroTouch).filter_by(lead_id=NOB).order_by(mdb.MetroTouch.step).all()
+    l2 = [t for t in ts if t.channel == "linkedin" and t.step == 2]
+    check(r["written"] and len(calls) == 1 and [t.channel for t in ts].count("email") == 3, "the next Write chains click adds the email wave of 3 (one model call)")
+    check(len(l2) == 1 and l2[0].id == L2_ID and l2[0].body.endswith("Edited by Oleh."), "the wave keeps its LinkedIn part (the edited L2, untouched)")
     check(json.loads(l_.chain_json)["plan"]["email_part"] is True, "the plan now has its email part")
     em = next(t for t in ts if t.channel == "email")
     em.body, em.edited_at = em.body + " Oleh's edit.", mdb.utcnow()

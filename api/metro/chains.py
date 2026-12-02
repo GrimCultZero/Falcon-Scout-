@@ -30,6 +30,14 @@ days after L3 and only if there is no reply, on DIFFERENT facts (`allocate`: the
 is reused across the two waves). A connected lead with no sendable email gets the LinkedIn wave alone. Not connected and invited
 leads keep P3b's email wave (for invited, the intro joins on acceptance). Plans are version 3 (`WAVE_VERSION`); a version-2 chain
 that is approved, sending or hand-edited keeps its shape and the panel says so; a plain version-2 draft is rewritten.
+
+P6 Part A (Oleh, 2 Dec: "make Metro match the story"): every WAVE is exactly 3 messages on one channel, on working days 0 / 4 / 9.
+Connected: the LinkedIn wave (L1 built, L2, L3), then, only if LinkedIn stays quiet, the email wave of 3 (E1 a new fact + the
+offer, E2 how it works + the case, E3 a short close) from L3 + 3 working days. Not connected / invited: the email wave of 3 alone.
+"Nothing new = no message": a wave needs at least 2 usable facts of its own (L2 + L3; E1 + E2; E3 = the agency's second case, a
+third fact or a callback); with fewer the lead is not written and says why. Then the REST (waves.py): 60-90 days, a new wave only
+after a re-read finds 2+ new facts, at most 3 waves a year. Plans are version 4; every older plan is an "old shape": a plain draft
+is rewritten by the next Write chains click, an approved, sending or hand-edited one keeps its shape and says so.
 """
 from __future__ import annotations
 
@@ -47,16 +55,18 @@ from . import hooks as hk
 from .db import MetroCampaign, MetroCaseLink, MetroCompany, MetroHook, MetroLead, MetroTouch, get_engine, get_setting, utcnow
 from .emailfinder import email_sendable
 
-FOUR_EMAILS_FROM = 4          # usable facts for a 4-email wave (3 emails with 2-3)
-WAVE_VERSION = 3              # P4b: LinkedIn first for connected leads (P3b's wave shape was 2, P3's chains 1)
-WAVE_SHAPES = (2, 3)          # the versions the wave checks (writing.lint_wave) apply to
-FOUR_EMAILS_AFTER_LI = 6      # P4b: usable facts for a 4-email wave after the LinkedIn wave (L2, L3 and 3 email facts, plus one spare)
-# The order in which the wave's slots get a fact (P4b): the LinkedIn message first (the warmer channel), then the email wave's hook
-# and approach, then the anchors of the two closes. A slot with no fact left: L3 calls back to L2's fact, the approach opens on the
-# angle in new words, a 4-email wave is not planned.
-SLOT_ORDER = ["li_hook", "hook", "approach", "li_close", "close"]
+WAVE_VERSION = 4              # P6: every wave = 3 messages on one channel (P4b LinkedIn first was 3, P3b's wave shape 2, P3's chains 1)
+WAVE_SHAPES = (2, 3, 4)       # the versions the wave checks (writing.lint_wave) apply to
+OLD_SHAPES = (1, 2, 3)        # P6: written before the waves of 3 (rewritten as a plain draft; kept when approved, sending or edited)
+MIN_FACTS = 2                 # P6 rule 5: "nothing new = no message": a wave needs at least 2 usable facts of its own
+# The order in which the slots get a fact (P6): the LinkedIn wave first (L2, then L3's anchor: the warmer channel goes first), then
+# the email wave's E1 and E2. Each wave needs 2 of its own; E3 takes what is left (FACT_ORDER), else the agency's second case or a
+# callback.
+SLOT_ORDER = ["li_hook", "li_close", "hook", "approach"]
 # P4d: the agency Email 3 with no second case left takes the next unused fact (a soft follow-up on it); it comes after every slot
 FACT_ORDER = SLOT_ORDER + ["value"]
+LI_SLOTS = ("li_hook", "li_close")
+EMAIL_SLOTS = ("hook", "approach")
 
 
 def is_wave(notes: dict) -> bool:
@@ -122,35 +132,48 @@ def track_of(lead: MetroLead) -> tuple[str, str | None]:
     return "email_first", "needs an email address (none found yet) or a LinkedIn connection"
 
 
+def too_few_text(n: int, what: str = "a wave") -> str:
+    """P6 rule 5, the reason a lead is not written: 'nothing new = no message'."""
+    return (f"not written: {what} needs at least {MIN_FACTS} usable facts of its own and {'none is' if n == 0 else 'only 1 is'} "
+            f"left (nothing new = no message). Write hooks first, or Prepare next wave after the rest")
+
+
 def plan(lead: MetroLead, n_facts: int, kept_jobs: set[str] | frozenset = frozenset()) -> dict:
-    """The touches (step, job, channel, day ...) of this lead's waves. Pure. P4b: connected = the LinkedIn wave (L1-L3, working
-    days 0 / 4 / 9) and, with a sendable email AND a fact the LinkedIn wave does not use, the email wave (only if no reply, from
-    L3 + 3 working days). `kept_jobs`: LinkedIn messages a rewrite keeps (approved, sent or edited): they need no new fact."""
+    """The touches (step, job, channel, day ...) of this lead's waves. Pure. P6: every wave is 3 messages on one channel, working
+    days 0 / 4 / 9. Connected = the LinkedIn wave and, with a sendable email AND 2 more facts the LinkedIn wave does not use, the
+    email wave (only if no reply, from L3 + 3 working days). Not connected = the email wave of 3. A wave needs MIN_FACTS facts of its
+    own (`too_few` when the first wave cannot have them: the lead is not written). `kept_jobs`: LinkedIn messages a rewrite keeps
+    (approved, sent or edited): their facts stay theirs, so they need no new fact."""
     track, waiting = track_of(lead)
     if track == "linkedin_first":
         email_ok = email_sendable(lead)
-        li_need = 0 if "li_hook" in kept_jobs else 1
-        email_part = email_ok and n_facts - li_need >= 1
-        four = email_part and n_facts >= FOUR_EMAILS_AFTER_LI
-        blocked = "no_fact" if email_ok and not email_part else None
+        li_need = len([j for j in LI_SLOTS if j not in kept_jobs])
+        too_few = n_facts < li_need
+        email_part = email_ok and not too_few and n_facts - li_need >= MIN_FACTS
+        blocked = "no_fact" if email_ok and not email_part and not too_few else None
         if blocked:
-            waiting = ("no fact is left for an email wave after the LinkedIn wave (nothing is reused across the two): the LinkedIn "
-                       "wave goes alone; Write hooks again later for more facts")
-        steps = writing.linkedin_first_steps(email=email_part, four=four)
+            left = max(0, n_facts - li_need)
+            waiting = (f"the email wave needs {MIN_FACTS} facts the LinkedIn wave does not use and {'none is' if left == 0 else 'only 1 is'} "
+                       "left (nothing is reused across the two): the LinkedIn wave goes alone; Write hooks again later for more facts")
+        steps = writing.linkedin_first_steps(email=email_part)
         approach = next((s["step"] for s in steps if s["job"] == "approach"), None)
         li_hook = next(s["step"] for s in steps if s["job"] == "li_hook")
-        return {"track": track, "waiting": waiting, "four": four, "steps": steps, "case_step": approach,
-                "case_steps": [li_hook] + ([approach] if approach else []), "version": WAVE_VERSION, "shape": "linkedin_first",
-                "intro_on_accept": False, "email_part": email_part, "email_blocked": blocked}
-    four = n_facts >= FOUR_EMAILS_FROM
-    steps = writing.wave_steps(linkedin=False, four=four)
+        return {"track": track, "waiting": too_few_text(n_facts, "the LinkedIn wave") if too_few else waiting, "four": False,
+                "steps": steps, "case_step": approach, "case_steps": [li_hook] + ([approach] if approach else []),
+                "version": WAVE_VERSION, "shape": "linkedin_first", "intro_on_accept": False, "email_part": email_part,
+                "email_blocked": blocked, "too_few": too_few, "facts_usable": n_facts}
+    too_few = n_facts < MIN_FACTS
+    steps = writing.email_wave_steps()
     approach = next(s["step"] for s in steps if s["job"] == "approach")
-    return {"track": track, "waiting": waiting, "four": four, "steps": steps, "case_step": approach, "case_steps": [approach],
-            "version": WAVE_VERSION, "shape": "email", "intro_on_accept": lead.invite_status == "invited", "email_part": True}
+    # P6: invited and not accepted = the email wave alone; an acceptance while it runs starts no LinkedIn wave (no intro on accept)
+    return {"track": track, "waiting": too_few_text(n_facts, "the email wave") if too_few else waiting, "four": False, "steps": steps,
+            "case_step": approach, "case_steps": [approach], "version": WAVE_VERSION, "shape": "email", "intro_on_accept": False,
+            "email_part": True, "too_few": too_few, "facts_usable": n_facts}
 
 
 def allocate(ordered: list[MetroHook], steps: list[dict], kept_jobs: set[str] | frozenset = frozenset()) -> dict[str, MetroHook]:
-    """P4b: {job: the fact it carries}, in SLOT_ORDER, each fact once (nothing reused across the LinkedIn and the email wave)."""
+    """P4b: {job: the fact it carries}, in SLOT_ORDER, each fact once (nothing reused across the LinkedIn and the email wave).
+    P6: the LinkedIn wave's two slots (L2, L3) first, then the email wave's (E1, E2)."""
     jobs = {st["job"] for st in steps}
     out: dict[str, MetroHook] = {}
     it = iter(ordered)
@@ -161,14 +184,6 @@ def allocate(ordered: list[MetroHook], steps: list[dict], kept_jobs: set[str] | 
                 break
             out[j] = h
     return out
-
-
-def intro_plan(lead: MetroLead) -> dict:
-    """P4a: connected, no usable fact (P4b; before: no sendable email): the intro only, built by code (step 1, as in the wave)."""
-    return {"track": "linkedin_first", "waiting": "L2 and L3 need a fact: Write hooks first (the intro is built by code and can go now)",
-            "four": False, "steps": [{"step": 1, "job": "intro", "channel": "linkedin", "wave": "linkedin", "wd": 0, "day": 0,
-                                      "day_unit": "working"}], "case_step": None, "case_steps": [],
-            "version": WAVE_VERSION, "shape": "linkedin_first", "intro_on_accept": False, "email_part": False, "no_facts": True}
 
 
 def available_hooks(s: Session, lead: MetroLead, segment: str, exclude_touch_ids: set[int] | None = None) -> list[MetroHook]:
@@ -712,37 +727,18 @@ def _clear_drafts_except(s: Session, lead: MetroLead, keep_ids: set[int]) -> int
     return len(ids)
 
 
-def write_intro_only(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
-    """P4a: a connected lead with no sendable email gets the LinkedIn part of its wave now: the intro, built by code (no model
-    call). The emails follow on a later Write chains click, once an email address is there."""
-    jobs = _jobs_of(json.loads(lead.chain_json or "{}") if lead.chain_json else {})
+def _not_written(s: Session, lead: MetroLead, reason: str, kept: dict[str, MetroTouch]) -> dict:
+    """P6 rule 5: too few facts for a wave. The lead is not written; a PLAIN draft of it (an old shape, or one written before its
+    facts were taken by a colleague) is removed so it cannot be sent as it is; kept messages (approved, sent, edited) stay."""
+    removed = 0
     cur = _current(s, lead)
-    if any(_job_of(t, jobs) == "intro" for t in cur):
-        s.commit()
-        return {"lead_id": lead.id, "written": False, "reason": "its LinkedIn intro is written; L2 and L3 need hooks (Write hooks first)"}
-    company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
-    first = lead.first_name or (lead.full_name or "").split(" ")[0]
-    fams = evm.service_families([str(x) for x in _scan(company).get("services") or []])
-    b = writing.build_intro(first=first, title=lead.title, company=(company.name if company else lead.company_name) or "", families=fams,
-                            seed=lead.id or 0, segment=hk.segment_of(campaign))
-    if not b["text"]:
-        s.commit()
-        return {"lead_id": lead.id, "written": False, "reason": f"the LinkedIn intro could not be built (no {', '.join(b['missing'])})"}
-    _clear_drafts_except(s, lead, set())
-    s.flush()
-    s.expire_all()
-    p = intro_plan(lead)
-    s.add(MetroTouch(lead_id=lead.id, cycle=lead.current_cycle, step=1, channel="linkedin", body=b["text"], model_body=b["text"], day=0,
-                     status="draft", hook_ids_json="[]"))
-    now = utcnow()
-    lead.chain_track, lead.chain_written_at, lead.chain_approved_at = "linkedin_first", now, None
-    lead.chain_json = json.dumps({"plan": p, "angle": None, "facts": [], "case": None, "missing_steps": [], "issues": [],
-                                  "written_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "linkedin_only": True}, ensure_ascii=False)
-    s.flush()
-    res = recheck(s, lead, campaign)
+    if cur and not any(t.status != "draft" or t.approved_at or t.send_anyway_at or t.edited_at for t in cur if t.id not in {x.id for x in kept.values()}):
+        removed = _clear_drafts_except(s, lead, {x.id for x in kept.values()})
+        if removed and not kept:
+            lead.chain_written_at, lead.chain_json, lead.chain_track = None, None, None
     s.commit()
-    return {"lead_id": lead.id, "written": True, "touches": 1, "ok": res["ok"], "track": "linkedin_first", "waiting": p["waiting"],
-            "emails": 0, "linkedin_only": True}
+    return {"lead_id": lead.id, "written": False, "too_few": True,
+            "reason": reason + (f"; its old draft ({removed} {'message' if removed == 1 else 'messages'}) was removed" if removed else "")}
 
 
 def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Callable[..., str] | None = None,
@@ -762,6 +758,15 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
     if not has_channel(lead):
         s.commit()
         return {"lead_id": lead.id, "written": False, "waiting": True, "reason": waiting_reason(lead)}
+    # P6 Part A (item 4): a lead whose wave is over rests 60-90 days; a new wave only when a re-read found 2+ new facts (then this
+    # click starts it as the next cycle); resting, "re-read needed", "nothing new" and the yearly limit are not written
+    from . import waves
+    ws = waves.cycle_state(s, lead)
+    if ws["state"] == "due":
+        waves.start_next_cycle(s, lead)
+    elif ws["state"] in waves.REST_STATES:
+        s.commit()
+        return {"lead_id": lead.id, "written": False, "resting": True, "reason": ws["label"]}
     cur = _current(s, lead)
     old_notes = json.loads(lead.chain_json or "{}") if lead.chain_json else {}
     old_jobs = _jobs_of(old_notes)
@@ -769,6 +774,12 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
         s.commit()
         return {"lead_id": lead.id, "written": False, "reason": "its chain is already sending"}
     old_plan = old_notes.get("plan") or {}
+    # P6 item 6: an OLD shape (before the waves of 3) that Oleh edited keeps its shape on the batch click (the panel's Rewrite
+    # rewrites it); an approved or sending one is kept by the rules below
+    if protect_edits and cur and old_plan.get("version") in OLD_SHAPES and any(t.edited_at for t in cur):
+        s.commit()
+        return {"lead_id": lead.id, "written": False, "kept_edits": True,
+                "reason": "kept in its old shape: you edited it (Rewrite in the panel writes it as waves of 3)"}
     linkedin_only_before = old_plan.get("email_part") is False and not old_plan.get("email_blocked")
     if lead.chain_approved_at is not None and not (linkedin_only_before and email_sendable(lead)):
         s.commit()
@@ -782,14 +793,8 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
         kept = {j: t for j, t in kept.items() if j in ("intro", "pointer")}
     ctx = wave_context(s, lead, campaign, kept_jobs=set(kept), exclude_touch_ids={t.id for t in kept.values()})
     p = ctx["plan"]
-    if connected and not ctx["fact_for"] and not ({"li_hook", "li_close"} & set(kept)):
-        return write_intro_only(s, lead, campaign)            # P4a / P4b: no usable fact: the built intro only (no model call)
-    if not connected and not ctx["facts"]:
-        old = old_plan.get("version") if lead.chain_json else None
-        removed = clear_chain(s, lead) if lead.chain_written_at and old not in WAVE_SHAPES else 0
-        s.commit()
-        return {"lead_id": lead.id, "written": False, "reason": "no usable hooks for one angle (write hooks first)"
-                + (f"; its old P3 draft ({removed} touches) was removed" if removed else "")}
+    if p.get("too_few"):                                  # P6 rule 5: nothing new = no message (P4a's intro-only draft is gone)
+        return _not_written(s, lead, p["waiting"], kept)
     steps = p["steps"]
     to_write = [st for st in steps if st["job"] not in ("intro", "pointer") and st["job"] not in kept]
     if not to_write:
@@ -1070,11 +1075,25 @@ def chain_status(s: Session, lead: MetroLead, touches: list[MetroTouch] | None =
             return {"state": "waiting", "label": waiting_reason(lead)}
         return {"state": "ready", "label": "ready to write"}
     notes = json.loads(lead.chain_json or "{}") if lead.chain_json else {}
+    # P6 Part A (item 4): the wave is over: resting / re-read needed / nothing new / the yearly limit, or due for a new wave
+    from . import waves
+    ws = waves.cycle_state(s, lead, ts)
+    if ws["state"] in waves.REST_STATES:
+        return {"state": "resting", "label": ws["label"], "wave_state": ws["state"]}
+    if ws["state"] == "due":
+        return {"state": "due", "label": ws["label"], "wave_state": "due"}
     sent = [t for t in ts if t.status in ("sent", "scheduled", "unconfirmed")]
     if sent and any(t.channel == "email" for t in sent):
         return {"state": "sending", "label": f"sending step {max(t.step for t in sent)}"}
     p = notes.get("plan") or {}
     li_shape = p.get("shape") == "linkedin_first"
+    # P6 item 6: a plain draft of an OLD shape (before the waves of 3), or an email wave whose lead got connected before it went
+    # out, is rewritten by the next Write chains click ("ready"); an approved, sending or edited one keeps its shape (below)
+    plain = not sent and not lead.chain_approved_at and not any(t.edited_at or t.approved_at or t.send_anyway_at for t in ts)
+    if plain and channel and p.get("version") in OLD_SHAPES:
+        return {"state": "ready", "label": f"old shape ({len(ts)} messages): Write chains rewrites it as waves of 3", "touches": len(ts), "old_shape": True}
+    if plain and p.get("version") == WAVE_VERSION and p.get("shape") == "email" and lead.invite_status == "connected":
+        return {"state": "ready", "label": "connected since it was written: Write chains rewrites it LinkedIn first", "touches": len(ts)}
     if p.get("email_part") is False and not p.get("email_blocked") and email_sendable(lead):
         kept = "the LinkedIn messages are kept" if li_shape and not p.get("no_facts") else "the LinkedIn intro is kept"
         return {"state": "ready", "label": f"ready to write the emails ({kept})", "touches": len(ts)}
@@ -1089,10 +1108,10 @@ def chain_status(s: Session, lead: MetroLead, touches: list[MetroTouch] | None =
         return {"state": "written", "label": "LinkedIn intro written · L2 and L3 need hooks" if p.get("no_facts")
                 else "LinkedIn intro written · the emails wait for an email", "touches": len(ts)}
     if not all(t.checks_passed for t in ts) or notes.get("chain_flags"):
-        return {"state": "issues", "label": f"Do not send as is ({len(ts)} touches)", "touches": len(ts)}
-    if old_mixed_shape(lead, notes):
-        return {"state": "written", "label": f"written {len(ts)} touches (the old mixed shape; Write chains rewrites it LinkedIn first)",
+        return {"state": "issues", "label": f"Do not send as is ({len(ts)} touches)" + (" · old shape, kept: you edited it" if p.get("version") in OLD_SHAPES else ""),
                 "touches": len(ts)}
+    if p.get("version") in OLD_SHAPES:
+        return {"state": "written", "label": f"written {len(ts)} messages (old shape, kept: you edited it; Rewrite makes waves of 3)", "touches": len(ts)}
     if li_shape:
         n_li = len([t for t in ts if t.channel == "linkedin"])
         n_em = len(ts) - n_li
@@ -1103,7 +1122,8 @@ def chain_status(s: Session, lead: MetroLead, touches: list[MetroTouch] | None =
 
 
 def old_mixed_shape(lead: MetroLead, notes: dict) -> bool:
-    """P4b: a connected lead whose wave is still P3b's mixed shape (intro + emails + pointer, plan version 2)."""
+    """P4b: a connected lead whose wave is still P3b's mixed shape (intro + emails + pointer, plan version 2). P6: one of the
+    OLD_SHAPES (old_shape_note says what happens to it)."""
     p = notes.get("plan") or {}
     return lead.invite_status == "connected" and p.get("version") == 2 and p.get("track") == "linkedin_first" and p.get("email_part") is not False
 
@@ -1170,15 +1190,24 @@ def chain_view(s: Session, lead: MetroLead) -> dict:
         out.append(d)
     if dates:
         notes["dates_from"] = start
-    if old_mixed_shape(lead, notes):
-        why = ("it is sending" if any(t.status in ("scheduled", "sent", "unconfirmed") for t in ts) else
-               "it is approved" if lead.chain_approved_at else
-               "you edited its emails" if any(t.edited_at for t in ts if t.channel == "email") else None)
-        notes["shape_note"] = (f"Written in the earlier mixed shape (intro + emails + pointer). It keeps that shape because {why}; "
-                               "take the approval back or Rewrite to get LinkedIn first." if why else
-                               "Written in the earlier mixed shape (intro + emails + pointer): the next Write chains click rewrites it "
-                               "LinkedIn first.")
+    if ts and (notes.get("plan") or {}).get("version") in OLD_SHAPES:
+        notes["shape_note"] = old_shape_note(lead, notes, ts)
+    from . import waves
+    notes["wave_state"] = waves.cycle_state(s, lead, ts)
     return {"status": chain_status(s, lead, ts), "track": lead.chain_track, "notes": notes, "touches": out}
+
+
+def old_shape_note(lead: MetroLead, notes: dict, ts: list[MetroTouch]) -> str:
+    """P6 item 6: why a chain written before the waves of 3 keeps its shape, or that the next Write chains click rewrites it."""
+    n_li = len([t for t in ts if t.channel == "linkedin"])
+    shape = f"{n_li} LinkedIn + {len(ts) - n_li} email messages" if n_li else f"{len(ts)} emails"
+    why = ("it is sending" if any(t.status in ("scheduled", "sent", "unconfirmed") for t in ts) else
+           "it is approved" if lead.chain_approved_at else
+           "you edited it" if any(t.edited_at for t in ts) else None)
+    if why:
+        return (f"Written in the old shape ({shape}), before every wave became 3 messages. It keeps that shape because {why}; take "
+                "the approval back or Rewrite to get waves of 3.")
+    return f"Written in the old shape ({shape}): the next Write chains click rewrites it as waves of 3."
 
 
 # ───────────────────────── a batch (background; one at a time) ─────────────────────────
@@ -1241,7 +1270,8 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
         progress.update(rid, queue_id=qid)
         ChainsRun.state = {"running": True, "campaign_id": campaign_id, "total": len(ids), "done": 0, "failed": 0, "ok": 0,
                            "issues": 0, "skipped": 0, "held": len(tg["held"]), "log": [], "progress_id": rid,
-                           "waiting": len(waiting), "kept_edits": 0, "linkedin_only": 0}
+                           "waiting": len(waiting), "kept_edits": 0, "linkedin_only": 0,
+                           "resting": 0, "too_few": 0}
 
     def work():
         st = ChainsRun.state
@@ -1257,6 +1287,10 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
                         r = write_chain(s, lead, camp, ask=ask, protect_edits=batch)
                         if r.get("kept_edits"):
                             st["kept_edits"] += 1
+                        elif r.get("resting"):
+                            st["resting"] += 1
+                        elif r.get("too_few"):
+                            st["too_few"] += 1
                         elif r.get("waiting"):
                             st["waiting"] += 1
                         elif not r.get("written"):
@@ -1284,6 +1318,8 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
                                              _lines.part(st["held"], "colleague held", "colleagues held", "(same company)"),
                                              _lines.part(st["waiting"], "waiting for a channel", "waiting for a channel"),
                                              _lines.part(st["kept_edits"], "kept as you edited it", "kept as you edited them"),
+                                             _lines.part(st["too_few"], "not written", "not written", "(fewer than 2 new facts: nothing new = no message)"),
+                                             _lines.part(st["resting"], "resting", "resting", "(their wave is over)"),
                                              _lines.part(st["skipped"], "skipped", "skipped"),
                                              _lines.part(st["failed"], "failed", "failed")),
                             "stopped" if st.get("stopped") else "done")

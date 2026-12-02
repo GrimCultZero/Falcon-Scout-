@@ -118,7 +118,7 @@ check(triage.classify({"from": "a@b.test", "subject": "Re: Hi", "text": "Sounds 
 
 # ═════════════ synthetic campaign, leads, chains ═════════════
 def mk_chain(s, lead, *, linkedin=False, four=True, approve=True):
-    steps = writing.linkedin_first_steps(email=True, four=four) if linkedin else writing.wave_steps(linkedin=False, four=four)
+    steps = writing.linkedin_first_steps(email=True) if linkedin else writing.email_wave_steps()     # P6: waves of 3
     lead.chain_json = json.dumps({"plan": {"steps": steps, "shape": "linkedin_first" if linkedin else "wave"}})
     for st in steps:
         subj = None if (st.get("reply") or st["channel"] == "linkedin") else f"{st['job'].title()} for {lead.company_name}"
@@ -238,23 +238,22 @@ try:
 except sender.Refused:
     check(True, "a test send to a non-test address is refused (even if the page asks for it)")
 
-# ═════════════ a 4-email chain threads (test send to Oleh's own address) ═════════════
+# ═════════════ a 3-email wave threads (test send to Oleh's own address; P6: every wave is 3 messages) ═════════════
 ST.sent.clear()
 ST.appended.clear()
 with S() as s:
     ids = [t.id for t in s.query(mdb.MetroTouch).filter_by(lead_id=leads["Cat"], channel="email").order_by(mdb.MetroTouch.step).all()]
 gaps.clear()
 res = run(touch_ids=ids, test_to=TEST_ADDR, max_per_run=4)
-check(res["sent"] == 4 and len(ST.sent) == 4 and all(x["to"] == [TEST_ADDR] for x in ST.sent), f"test send: all 4 emails to the test address ({res['line']})")
+check(res["sent"] == 3 and len(ST.sent) == 3 and all(x["to"] == [TEST_ADDR] for x in ST.sent), f"test send: all 3 emails to the test address ({res['line']})")
 msgs = [email.message_from_bytes(x["data"], policy=policy.default) for x in ST.sent]
 mid = [mm["Message-ID"] for mm in msgs]
-check(len(set(mid)) == 4 and all(x and x.endswith("@itforce.test>") for x in mid), "own Message-ID per email (the mailbox's domain)")
+check(len(set(mid)) == 3 and all(x and x.endswith("@itforce.test>") for x in mid), "own Message-ID per email (the mailbox's domain)")
 check(msgs[0]["In-Reply-To"] is None and msgs[1]["In-Reply-To"] == mid[0] and mid[0] in msgs[1]["References"],
       "the approach replies in the hook's thread: In-Reply-To and References = the hook's Message-ID")
 check(msgs[1]["Subject"] == "Re: " + msgs[0]["Subject"], f"the reply's subject is 'Re: <the first subject>' ({msgs[1]['Subject']})")
-check(msgs[2]["In-Reply-To"] is None and msgs[3]["In-Reply-To"] == mid[2] and msgs[3]["Subject"] == "Re: " + msgs[2]["Subject"],
-      "Email 3 starts the second thread; the close replies in it")
-check(len(ST.appended) == 4 and all(a["folder"] == "INBOX.Sent" for a in ST.appended), "a copy of each went to Sent (IMAP APPEND)")
+check(msgs[2]["In-Reply-To"] is None and msgs[2]["Subject"] != msgs[0]["Subject"], "E3 (the short close) starts a second thread")
+check(len(ST.appended) == 3 and all(a["folder"] == "INBOX.Sent" for a in ST.appended), "a copy of each went to Sent (IMAP APPEND)")
 check([g for g in gaps] == [1.0] * len([g for g in gaps]) and len(gaps) > 0, "test sends still wait between emails")
 with S() as s:
     real = s.query(mdb.MetroTouch).filter_by(lead_id=leads["Cat"], channel="email").all()

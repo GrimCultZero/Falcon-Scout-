@@ -118,7 +118,8 @@ POINTER_WORKING_DAYS = 2
 
 
 def wave_steps(*, linkedin: bool, four: bool) -> list[dict]:
-    """The touches of one wave, in send order. linkedin = connected on LinkedIn (intro + pointer); four = 4 emails."""
+    """LEGACY (P3b, kept only to read chains written before P6 and for their tests; never planned since P6): the touches of one
+    wave, in send order. linkedin = connected on LinkedIn (intro + pointer); four = 4 emails."""
     jobs = (["intro"] if linkedin else []) + ["hook", "approach", "value4" if four else "value"]
     if linkedin:
         jobs.append("pointer")
@@ -139,28 +140,46 @@ def wave_steps(*, linkedin: bool, four: bool) -> list[dict]:
     return out
 
 
-# P4b, LinkedIn first (Oleh, 28 Nov): about 10 working days on LinkedIn, then the email wave only if there is no reply, starting 3
-# working days after L3. Offsets are WORKING days from L1 (`add_working_days`); the email wave keeps P3b's rhythm in working days.
-LI_WD = {"intro": 0, "li_hook": 4, "li_close": 9}
+# P6 Part A (Oleh, 2 Dec: "make Metro match the story"): a WAVE is exactly 3 messages on ONE channel, on working days 0 / 4 / 9
+# (Kyiv, `add_working_days`). Connected: the LinkedIn wave (L1 intro, L2, L3); if LinkedIn stays quiet (no reply by L3 + 3 working
+# days) the email wave of 3 (E1, E2, E3) follows right after. Not connected (or invited, not accepted): the email wave of 3 alone.
+# Then the REST (60-90 days, waves.py). Replaces P4b's 3 LinkedIn + 3-4 emails and P3b's 4-email wave.
+WAVE_WD = (0, 4, 9)
+LI_JOBS_WAVE = ("intro", "li_hook", "li_close")
+EMAIL_JOBS_WAVE = ("hook", "approach", "value")      # E1 a new fact + the offer; E2 how it works + the case; E3 a short close
+LI_WD = dict(zip(LI_JOBS_WAVE, WAVE_WD))
 EMAIL_AFTER_LI_WD = 3
-EMAIL_WD = {"hook": 0, "approach": 4, "value": 10, "value4": 10, "close": 15}
+EMAIL_WD = dict(zip(EMAIL_JOBS_WAVE, WAVE_WD))
+EMAIL_THREAD = {"hook": "A", "approach": "A", "value": "B"}
 
 
-def linkedin_first_steps(*, email: bool, four: bool) -> list[dict]:
-    """A connected lead's waves, in send order: the LinkedIn wave (L1 intro, L2, L3), then (email = a sendable address) the email
-    wave, only if no reply. Every step carries `wave`, `wd` (working days after L1) and `day` = wd (`day_unit` "working")."""
-    out: list[dict] = []
-    for j in ("intro", "li_hook", "li_close"):
-        out.append({"step": len(out) + 1, "job": j, "channel": "linkedin", "wave": "linkedin", "wd": LI_WD[j], "day": LI_WD[j],
-                    "day_unit": "working"})
+def email_wave_steps(*, start_wd: int = 0, first_step: int = 1, after_linkedin: bool = False) -> list[dict]:
+    """P6: the email wave of 3 (E1 hook, a new thread; E2 approach, a reply in it; E3 a short close, a new thread) on working days
+    start + 0 / 4 / 9. after_linkedin = it follows a LinkedIn wave and goes only if there was no reply there."""
+    out = []
+    for n, j in enumerate(EMAIL_JOBS_WAVE):
+        wd = start_wd + EMAIL_WD[j]
+        st = {"step": first_step + n, "job": j, "channel": "email", "wave": "email", "wd": wd, "day": wd, "day_unit": "working",
+              "thread": EMAIL_THREAD[j], "reply": j == "approach"}
+        if after_linkedin:
+            st["only_if_no_reply"] = True
+        out.append(st)
+    return out
+
+
+def linkedin_wave_steps() -> list[dict]:
+    """P6: the LinkedIn wave of 3: L1 the built intro, L2 the observation + offer, L3 a short close (working days 0 / 4 / 9)."""
+    return [{"step": n + 1, "job": j, "channel": "linkedin", "wave": "linkedin", "wd": LI_WD[j], "day": LI_WD[j], "day_unit": "working"}
+            for n, j in enumerate(LI_JOBS_WAVE)]
+
+
+def linkedin_first_steps(*, email: bool) -> list[dict]:
+    """A connected lead's waves, in send order: the LinkedIn wave (L1 intro, L2, L3), then (email = a sendable address and facts
+    for it) the email wave of 3, only if no reply, from L3 + 3 working days. Every step carries `wave`, `wd` (working days after
+    L1) and `day` = wd (`day_unit` "working")."""
+    out = linkedin_wave_steps()
     if email:
-        start = LI_WD["li_close"] + EMAIL_AFTER_LI_WD
-        jobs = ["hook", "approach", "value4" if four else "value"] + (["close"] if four else [])
-        thread_of = {"hook": "A", "approach": "A", "value": "B", "value4": "B", "close": "B"}
-        for j in jobs:
-            wd = start + EMAIL_WD[j]
-            out.append({"step": len(out) + 1, "job": j, "channel": "email", "wave": "email", "wd": wd, "day": wd, "day_unit": "working",
-                        "thread": thread_of[j], "reply": j in ("approach", "close"), "only_if_no_reply": True})
+        out += email_wave_steps(start_wd=LI_WD["li_close"] + EMAIL_AFTER_LI_WD, first_step=len(out) + 1, after_linkedin=True)
     return out
 
 

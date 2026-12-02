@@ -205,7 +205,8 @@ with S() as s:
         for fact, kind, path in [("Their service pages cover SEO, web design and social, and none is about paid search.", "service_gap", "derived.service_gap"),
                                  ("Most of their clients are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.niches"),
                                  ("They publish a case study for a regional roofing company.", "case_study", "website.case_studies"),
-                                 ("They carry the HubSpot Solutions Partner badge.", "partner_badge", "website.partners")][:n]:
+                                 ("They carry the HubSpot Solutions Partner badge.", "partner_badge", "website.partners"),
+                                 ("They have run their agency since 2009.", "agency_age", "website.founded_year")][:n]:
             s.add(mdb.MetroHook(company_id=comp.id, fact=fact, kind=kind, source_field=path, seen_at=DAY, scope="company", campaign_id=cid,
                                 evidence_json=json.dumps([{"id": "E1", "path": path, "value": "x", "at": "2026-11-30"}])))
     a1, a2, a3, a4 = company("Roofline"), company("Pipework"), company("Ductly"), company("Nicheco")
@@ -214,7 +215,7 @@ with S() as s:
     cat = lead("Cat Duct", a3, camp.id)
     nik = lead("Nik Niche", a4, niche.id)
     hooks(a1, camp.id, 3)
-    hooks(a2, camp.id, 4)
+    hooks(a2, camp.id, 5)                                            # P6: both waves need 2 facts each (L2, L3; E1, E2)
     hooks(a3, camp.id, 4)
     hooks(a4, niche.id, 3)
     for url, title in [("https://itforce.ua/en/cases/hvac-ppc/", "Google Ads for an HVAC and plumbing company"),
