@@ -78,7 +78,10 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
   return (
     <div data-testid="metro-app" style={{ display: 'flex', flexDirection: 'column', height: '100%',
       background: METRO.ice, color: METRO.ink, fontFamily: METRO.font, overflow: 'hidden' }}>
-      <header className="mt-header" style={{ display: 'flex', alignItems: 'center', gap: 14, height: 66, boxSizing: 'border-box', padding: '0 20px 0 22px', flexShrink: 0,
+      {/* P6 Part D (item 2): with 7 tabs the right end (week, visits, backend, the lines) was cut at 1440 px: the header now wraps
+          that group onto a second row when the row is too narrow, instead of clipping it */}
+      <header className="mt-header" data-testid="metro-header" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 14, rowGap: 6, minHeight: 66,
+        boxSizing: 'border-box', padding: '6px 20px 6px 22px', flexShrink: 0,
         background: `linear-gradient(90deg, ${METRO.ink} 0%, ${METRO.teal} 55%, ${METRO.ink} 100%)`,
         borderTop: `3px solid ${METRO.cyan}`, borderBottom: '1px solid rgba(55,187,213,0.35)' }}>
         <MetroMark running={anyRunning} height={52} />
@@ -103,8 +106,8 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
             )
           })}
         </nav>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, fontSize: 11, color: 'rgba(234,246,249,0.75)',
-          minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+        <div data-testid="metro-header-right" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end',
+          gap: 12, fontSize: 11, color: 'rgba(234,246,249,0.75)', flexShrink: 0, maxWidth: '100%', whiteSpace: 'nowrap' }}>
           <WeekSwitch week={week} onChanged={() => loadWeekRef.current()} />
           <Chip testid="visits-chip" title="LinkedIn profile and company visits today against the daily cap, summed over active accounts. Counted before a visit is handed out, so it can never pass the cap.">
             Visits {week?.visits ?? 0} of {week?.cap ?? 60}

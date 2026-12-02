@@ -11612,3 +11612,10 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Browser check on a COPY found two bugs, both fixed: the box sent its POST body with fetch's `body` (Metro's api() takes `json`,
   so the server got none), and 347 not-yet-enriched leads showed "Needs a company". After the fix: 7 candidates moved to the pool
   ON THE COPY, kept their LinkedIn state and emails, rescored 51-53 on the niche rules.
+
+## 2026-12-02 - Metro P6 Part D: small fixes (branch metro/phase-6)
+- "LinkedIn wave done (Linked Helper)" button in the lead panel and the Review chains header (approved chains only, asks first);
+  the endpoint now refuses an unapproved wave. The header wraps instead of clipping at 1440 px. METRO_PLAN 23 was done in P4b;
+  28's leftover (clickable Write-card counts) is built. See DESIGN.md 25 "Part D".
+- The browser check on a COPY found and fixed: "Send anyway" offered on a resting chain, a stale Waves box, no way to run the
+  line check by hand. Tests: tests/metro/test_metro_p6d.py; the P3 header padding pin follows the new padding.

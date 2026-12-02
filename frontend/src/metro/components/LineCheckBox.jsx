@@ -34,6 +34,13 @@ export default function LineCheckBox({ campaign, refreshKey, onChanged, onOpenLe
     } catch (e) { setMsg(String(e.message || e)) }
     setTick((x) => x + 1); onChanged?.()
   }
+  const runCheck = async () => {
+    try {
+      const r = await api(`/campaigns/${cid}/line-check/run`, { method: 'POST' })
+      setMsg(`Checked ${r.checked} ${r.checked === 1 ? 'lead' : 'leads'}`)
+    } catch (e) { setMsg(String(e.message || e)) }
+    setTick((x) => x + 1); onChanged?.()
+  }
   const exclude = async () => {
     try {
       const r = await api(`/campaigns/${cid}/line-check/exclude`, { method: 'POST', json: {} })
@@ -45,7 +52,9 @@ export default function LineCheckBox({ campaign, refreshKey, onChanged, onOpenLe
     <div style={{ background: '#fff', borderRadius: 12, padding: '10px 14px', fontSize: 12, maxWidth: 640, border: '1px solid rgba(0,86,105,0.12)' }} data-testid="line-check">
       <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 0.4, color: METRO.teal, textTransform: 'uppercase' }}>Check for the direct line</div>
       {!lines.length && <div style={{ color: 'rgba(0,12,14,0.6)', marginTop: 4 }} data-testid="line-check-empty">
-        No lead is rejected by the agency line yet. A rejected lead is scored with the direct line&apos;s rules (no model) before anything is dropped.</div>}
+        No lead is rejected by the agency line yet. A rejected lead is scored with the direct line&apos;s rules (no model) before anything is dropped.
+        {' '}<button type="button" className="mt-linkish" style={{ fontSize: 12 }} data-testid="line-check-run" onClick={runCheck}
+          title="Run the two-line check now over every scored lead (rule-based, no model). It also runs by itself after every fit score.">Check now</button></div>}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 4 }}>
         {lines.map((l) => (
           <button key={l.key} type="button" className="mt-linkish" title={l.hint} data-testid={`line-${l.key}`}

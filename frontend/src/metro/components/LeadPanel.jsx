@@ -16,6 +16,7 @@ import { Btn, Err, Logo, Pill, input } from './ui.jsx'
 import { Empty } from './Marks.jsx'
 import { case2FarText, chainNotesText, chainPill, channelsText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
 import { canMarkVerified, emailChip, neighbours, panelKey } from '../lib/p4a.js'
+import LinkedInDoneButton from './LinkedInDoneButton.jsx'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
 // P4b: where each fact of the wave goes (one fact per message, nothing reused across the LinkedIn and the email wave)
@@ -221,10 +222,11 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
             ))}
             {lead.account_role !== 'held' && lead.status === 'new' && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(0,86,105,0.15)' }}>
-                {chain?.touches?.length > 0 && !chain.status.state.startsWith('approved') && chain.status.state !== 'approved' && (failing
+                {chain?.touches?.some((t) => t.status === 'draft') && !chain.status.state.startsWith('approved') && chain.status.state !== 'approved' && (failing
                   ? <Btn kind="secondary" onClick={() => approve(true)} data-testid="send-anyway" title="The checks failed. Approve anyway: the date is stored on every failing touch.">Send anyway</Btn>
                   : <Btn onClick={() => approve(false)} data-testid="approve">Approve</Btn>)}
                 {chain?.status?.state === 'approved' && <Btn kind="ghost" onClick={unapprove} data-testid="unapprove">Take approval back</Btn>}
+                <LinkedInDoneButton leadId={leadId} chain={chain} onDone={() => load()} />
                 {chain?.status?.state !== 'approved' && <Btn kind="ghost" onClick={rewrite} data-testid="rewrite" title="Write this lead's wave again (one call through /claude): one angle, 2-3 facts; a hand-picked case is kept">{chain?.touches?.length ? 'Rewrite chain' : 'Write chain'}</Btn>}
               </div>
             )}

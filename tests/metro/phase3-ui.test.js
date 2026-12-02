@@ -89,7 +89,7 @@ function memStore() {
   assert(/Case link added under the text by code/.test(panel) && !/<textarea[^>]*case/.test(panel), 'the case link is shown as code-attached, never in the editable text')
   const css = read('metro.css')
   assert(/\.mt-chip-wagon \.mt-wagon svg \{ filter: drop-shadow/.test(css), 'the wagon on the dark chip gets a light outline by CSS')
-  assert(/padding: '0 20px 0 22px'/.test(read('MetroApp.jsx')), 'the Metro header has left padding for the badge')
+  assert(/padding: '\d+px 20px \d+px 22px'/.test(read('MetroApp.jsx')), 'the Metro header has left padding for the badge (P6 D: rows wrap, so top/bottom padding too)')
   const wagonPublic = fs.readFileSync(path.join(ROOT, 'frontend', 'public', 'metro-wagon.svg'), 'utf8')
   assert(wagonPublic === read('assets', 'metro-wagon.svg') && !/drop-shadow|filter/.test(wagonPublic), 'the wagon SVG itself is unchanged')
 

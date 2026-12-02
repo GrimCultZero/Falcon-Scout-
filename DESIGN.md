@@ -2428,3 +2428,16 @@ to L2's case (the approach); the card says which case was left out and why.
 - The Leads table shows the line note under the fit (which line rejected it and why); a status filter for "excluded".
 - Note from the copy: agency runs never measure PageSpeed, so most rejected agency leads are "could fit once measured" rather than
   "under 50 on both lines"; on the copy 7 candidates, 34 could fit, 62 need a company, 0 excluded.
+
+### How P6 built it, Part D (2026-12-02): small fixes
+- "LinkedIn wave done (Linked Helper)" (`LinkedInDoneButton.jsx`, helper `liDone` in `lib/p6.js`) sits in the lead panel and the
+  Review chains header. It shows only for an APPROVED chain with LinkedIn messages still draft/scheduled, asks first, then calls the
+  existing `POST /metro/mail/leads/{id}/linkedin-done`. The endpoint now refuses (400) when no open LinkedIn message is approved:
+  only an approved wave can have gone to Linked Helper. It marks approved (or send-anyway) LinkedIn messages sent today; the email
+  wave after them then gets its dates from the normal sender rules.
+- Approve / Send anyway show only while a draft message is left (a resting chain offered "Send anyway" before).
+- The Metro header wraps: the right group (tabs, Settings) goes onto a second row instead of being clipped (`overflow: hidden`
+  removed, `flexWrap: 'wrap'`, a min height). At 1440 px it now takes 2 rows; nothing is cut.
+- METRO_PLAN 23 was already built in P4b (checked against the code). METRO_PLAN 28's one leftover is built: the Write card's
+  counts are buttons (`stateParts`) that open their Review chains chip; due/resting have no chip (they live on the Waves box). The
+  Waves box refreshes when the chain counts change; the line-check box has a "Check now" link.

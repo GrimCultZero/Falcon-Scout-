@@ -21,7 +21,7 @@ import { Empty } from './Marks.jsx'
 import { useProgress } from '../lib/progressStore.js'
 import { join, part, plural } from '../lib/resultLines.js'
 import { campaignToShow, readLeadsView, writeLeadsView } from '../lib/metroState.js'
-import { chainPill, chainStatesLine, channelsText } from '../lib/chainView.js'
+import { chainPill, channelsText } from '../lib/chainView.js'
 import { companiesOf, scopeLabel } from '../lib/scopeLabels.js'
 import { SHORTLIST_TIP, chainsButton, emailChip, enrichButtons, hooksButton, retryDelay } from '../lib/p4a.js'
 import { retryLine } from '../lib/p4b.js'
@@ -29,7 +29,7 @@ import ReviewChains from './ReviewChains.jsx'
 import MetroLine from './MetroLine.jsx'
 import WavesBox from './WavesBox.jsx'
 import LineCheckBox from './LineCheckBox.jsx'
-import { LINE_TONE, lineNote } from '../lib/p6.js'
+import { LINE_TONE, lineNote, stateParts } from '../lib/p6.js'
 import { CHAIN_FILTER, readStep, runningSegments, stepCounts, stepNeeded, stepToOpen, writeStep } from '../lib/p4c.js'
 
 const store = typeof window !== 'undefined' ? window.localStorage : null
@@ -66,6 +66,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   const [sc, setSc] = useState(null)               // P3b #5: what the buttons will really process among the rows shown
   // P4c Part C: one step's screen at a time (remembered per campaign; a campaign with none remembered opens on the step that needs Oleh)
   const [step, setStep] = useState(() => readStep(store, pickedId))
+  const [reviewChip, setReviewChip] = useState(null)   // P6 Part D: a Write-card count opens its Review chains chip ({ k, n })
   const [reviewAt, setReviewAt] = useState(null)   // { id, n }: Review chains opened at a lead (a Chain pill, the lead panel)
 
   // The campaign list is read again every time this tab is shown and after any campaign change (create, delete, edit).
@@ -336,7 +337,11 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
             )}
           </Stage>}
           {cur === 'chains' && <Stage n="4" title="Write chains" line={chainSum ? `${chainSum.shortlisted} shortlisted · ${plural(chainSum.companies, 'company', 'companies')}` : `${pipe.write.ready} shortlisted`}
-            sub={(chainSum && chainStatesLine(chainSum.states)) || 'One chain per company: its best contact; colleagues are held'}>
+            sub={(chainSum && stateParts(chainSum.states).length) ? <span data-testid="write-counts">{stateParts(chainSum.states).map((x, i) => (
+              <span key={x.key}>{i ? ', ' : ''}{x.chip
+                ? <button type="button" className="mt-linkish" style={{ fontSize: 11 }} data-testid={`write-count-${x.key}`} title="Show these leads in Review chains below"
+                  onClick={() => setReviewChip((c) => ({ k: x.chip, n: (c?.n || 0) + 1 }))}>{x.text}</button> : x.text}</span>))}</span>
+              : 'One chain per company: its best contact; colleagues are held'}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <Btn small onClick={writeChains} disabled={!ticked.size && chainsBtn.disabled} data-testid="write-chains"
                 title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. Every wave is 3 messages (working days 0 / 4 / 9) and needs 2 new facts. A lead connected on LinkedIn gets LinkedIn first (the LinkedIn wave of 3), and the email wave of 3 only if there is no reply, on different facts. After that the lead rests. Never rewrites an approved wave or emails you edited. Nothing is sent.">
@@ -347,7 +352,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
               </MoreMenu>
             </div>
             {cases === 0 && <div style={{ fontSize: 11, color: METRO.errorText, marginTop: 4 }} data-testid="no-cases">No case pages yet: import them first (More), or chains go out without a case link.</div>}
-            <WavesBox campaignId={campaignId} refreshKey={tick} onOpenLead={(id) => openPanel(id, 'chain', null)} />
+            <WavesBox campaignId={campaignId} refreshKey={`${tick}-${JSON.stringify(chainSum?.states || {})}`} onOpenLead={(id) => openPanel(id, 'chain', null)} />
           </Stage>}
           {cur === 'send' && <Stage n="5" title="Send" line={`${pipe.send.ready} approved`} sub="Email: an email campaign in the Email Wizard (test mode on until you turn it off). LinkedIn: Linked Helper CSV.">
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -369,7 +374,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
         scope={scope} ticked={ticked.size > 0} hooksBtn={hooksBtn} deepLabel={deepLabel} logosMissing={chainSum?.logos_missing || 0} onReadLogos={readLogos}
         onOpenLead={openPanel} onOpenChain={openReview} />}
 
-      {campaignId && campaign && cur === 'chains' && <ReviewChains campaignId={campaignId} startLead={reviewAt} refreshKey={tick} paused={!!panel}
+      {campaignId && campaign && cur === 'chains' && <ReviewChains campaignId={campaignId} startLead={reviewAt} startChip={reviewChip} refreshKey={tick} paused={!!panel}
         onChanged={load} onOpenPanel={(id) => openPanel(id, 'summary', null)} />}
 
       {campaignId && ['import', 'enrich', 'send'].includes(cur) && (
