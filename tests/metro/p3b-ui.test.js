@@ -105,7 +105,7 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
 
   // ── the wave in the panel ──
   const cv = await imp('lib', 'chainView.js')
-  assert(cv.touchHead({ step: 2, channel: 'email', day: 0, job: 'hook' }) === 'Step 2 · Email · day 0 · Hook email (new thread)', 'each message says its job')
+  assert(cv.touchHead({ step: 2, channel: 'email', day: 0, job: 'hook' }) === 'Step 2 · Email · day 0 · E1 · a new fact and the offer (new thread)', 'each message says its job')
   assert(cv.touchHead({ step: 5, channel: 'linkedin', day: 16, job: 'pointer', after_step: 4, working_days_after: 2 }).includes('2 working days after step 4'), 'the pointer says when it goes')
   assert(cv.touchHead({ step: 0, channel: 'linkedin', job: 'intro', on_accept: true }).includes('on acceptance'), 'a late intro goes on acceptance')
   assert(cv.trackText('linkedin_first', { plan: { four: true } }) === 'LinkedIn intro + 4 emails + LinkedIn pointer (the earlier mixed shape)', 'the track line of an old mixed wave (P4b: connected leads now get LinkedIn first)')

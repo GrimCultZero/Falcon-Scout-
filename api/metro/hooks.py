@@ -412,6 +412,11 @@ def write_company_hooks(s: Session, company: MetroCompany | None, leads: list[Me
     brief_txt = json.dumps({k: brief.get(k) for k in ("who", "pains") if brief.get(k)}, ensure_ascii=False)
     if getattr(campaign, "offer", None):
         brief_txt += f" Offer: {campaign.offer}"
+    # P6 (METRO_PLAN Phase 6, "a reused fact is refused by the ledger"): facts an earlier message already told them
+    told = told_facts(s, company, leads)
+    if told:
+        brief_txt += (" ALREADY TOLD THEM in an earlier wave (never write these, or the same fact in other words, again; find NEW "
+                      "facts): " + " | ".join(h.fact for h in told[:12]))
     kinds = ", ".join(f"{k} ({d})" for k, (d, segs) in KINDS.items() if seg in segs)
     prompt = PROMPT.format(segment_brief=AGENCY_BRIEF if seg == "agency" else NICHE_BRIEF, brief=brief_txt or "none",
                            company=(company.name if company else (leads[0].company_name or "unknown")),
@@ -434,6 +439,8 @@ def write_company_hooks(s: Session, company: MetroCompany | None, leads: list[Me
             key = re.sub(r"\W+", " ", str(h.get("fact") or "").lower()).strip()
             if ok and key in seen:
                 ok, why = False, "duplicate"
+            if ok and any(same_fact(str(h.get("fact") or ""), x.fact) for x in told):
+                ok, why = False, "already told them in an earlier message (the ledger: a fact is never used twice)"
             if not ok:
                 rejected.append({"fact": str(h.get("fact"))[:160], "why": why})
                 dropped.setdefault(into, []).append({"fact": str(h.get("fact"))[:240], "why": why})
@@ -511,6 +518,37 @@ def write_company_hooks(s: Session, company: MetroCompany | None, leads: list[Me
             "drafts_cleared": cleared}
 
 
+_FACT_STOP = set("a an the and or of to in on at for with by from as is are was were be it its their they them this that these those "
+                 "has have had our we you your who which what".split())
+
+
+def _fact_words(t: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", str(t or "").lower()) if w not in _FACT_STOP and len(w) > 1}
+
+
+def same_fact(a: str, b: str) -> bool:
+    """P6: the same fact in other words (most of the content words shared), for the ledger across waves."""
+    wa, wb = _fact_words(a), _fact_words(b)
+    if not wa or not wb:
+        return False
+    small = wa if len(wa) <= len(wb) else wb
+    return len(wa & wb) / len(wa | wb) >= 0.6 or (len(small) >= 3 and small <= (wa | wb) and (wa <= wb or wb <= wa))
+
+
+def told_facts(s: Session, company: MetroCompany | None, leads: list[MetroLead]) -> list[MetroHook]:
+    """Hooks an approved, scheduled or sent message holds (the ledger), for this company and these leads."""
+    q = s.query(MetroHook).filter(MetroHook.used_touch_id.isnot(None))
+    conds = [MetroHook.lead_id.in_([l.id for l in leads])]
+    if company is not None:
+        conds.append(MetroHook.company_id == company.id)
+    out = []
+    for h in q.filter(or_(*conds)).all():
+        t = s.get(MetroTouch, h.used_touch_id)
+        if t is not None and (t.status != "draft" or t.approved_at is not None or t.send_anyway_at is not None):
+            out.append(h)
+    return out
+
+
 def extract_hooks(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Callable[..., str] | None = None) -> dict:
     """One lead (the Phase 2 entry point): its company's hooks and its own."""
     company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
@@ -551,13 +589,15 @@ def group_by_company(s: Session, lead_ids: list[int]) -> list[tuple[int | None, 
     return [(k if isinstance(k, int) else None, groups[k]) for k in order]
 
 
-def refresh_scan(s: Session, company: MetroCompany | None, fetch=None, sleep=None) -> bool:
+def refresh_scan(s: Session, company: MetroCompany | None, fetch=None, sleep=None, force: bool = False) -> bool:
     """Phase 3: a company whose stored website scan was made by the older scanner (no services, industries, partners ...) is
     re-read before its hooks are written, so one "Write hooks" click is enough after the upgrade. Paced like any scan; a failed
     read never replaces the good older one. True when it re-read."""
     from . import webscan
     from .db import get_setting
-    if company is None or not company.domain or not company.website_scan_json or webscan.scan_current(company.website_scan_json):
+    if company is None or not company.domain:
+        return False
+    if not force and (not company.website_scan_json or webscan.scan_current(company.website_scan_json)):
         return False
     import time as _time
     pace = float((get_setting(s, "pace_seconds", {}) or {}).get("web", 3))
@@ -569,7 +609,10 @@ def refresh_scan(s: Session, company: MetroCompany | None, fetch=None, sleep=Non
     return False
 
 
-def start_hooks_run(campaign_id: int, lead_ids: list[int], *, ask=None, background: bool = True, fetch=None, sleep=None) -> dict:
+def start_hooks_run(campaign_id: int, lead_ids: list[int], *, ask=None, background: bool = True, fetch=None, sleep=None,
+                    reread: bool = False) -> dict:
+    """`reread` (P6, "Prepare next wave"): the site is read again first (always, not only after a scanner upgrade), then the hooks;
+    each lead is marked re-read (waves.mark_reread) so the Chains station can say "due" or "nothing new"."""
     from . import progress
     with Session(get_engine()) as s:
         groups = group_by_company(s, lead_ids)
@@ -577,7 +620,8 @@ def start_hooks_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgrou
         if HooksRun.state.get("running"):
             return {"started": False, "reason": "a run is already going", **HooksRun.state}
         HooksRun.stop_flag.clear()
-        rid = progress.start("hooks", "Writing hooks", total=len(groups), campaign_id=campaign_id, stop=stop_hooks, by_click=True)
+        rid = progress.start("hooks", "Preparing the next wave" if reread else "Writing hooks", total=len(groups), campaign_id=campaign_id,
+                             stop=stop_hooks, by_click=True)
         from . import runqueue
         qid = runqueue.begin("hooks", campaign_id, [[str(cid if cid else f"lead-{ids[0]}"), ids] for cid, ids in groups],
                              label="Writing hooks", progress_id=rid)
@@ -598,7 +642,12 @@ def start_hooks_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgrou
                     label = (comp.name if comp else leads[0].company_name or leads[0].full_name) or str(ids[0])
                     progress.update(rid, current=f"{label} ({len(ids)} lead{'s' if len(ids) != 1 else ''})", step="writing hooks")
                     try:
-                        if comp is not None and comp.domain and comp.website_scan_json:
+                        if reread and comp is not None and comp.domain:
+                            progress.update(rid, step="re-reading the site")
+                            if refresh_scan(s, comp, fetch=fetch, sleep=sleep, force=True):
+                                HooksRun.state["rescanned"] = HooksRun.state.get("rescanned", 0) + 1
+                            progress.update(rid, step="writing hooks")
+                        elif comp is not None and comp.domain and comp.website_scan_json:
                             from . import webscan as _ws
                             if not _ws.scan_current(comp.website_scan_json):
                                 progress.update(rid, step="re-reading the site (new scanner)")
@@ -606,6 +655,12 @@ def start_hooks_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgrou
                                     HooksRun.state["rescanned"] = HooksRun.state.get("rescanned", 0) + 1
                                 progress.update(rid, step="writing hooks")
                         r = write_company_hooks(s, comp, leads, camp, ask=ask)
+                        if reread:
+                            from . import waves as _wv
+                            for l in leads:
+                                _wv.mark_reread(l, _wv.new_facts(s, l))
+                                HooksRun.state["due"] = HooksRun.state.get("due", 0) + int(_wv.cycle_state(s, l)["state"] == "due")
+                            s.commit()
                         HooksRun.state["hooks"] += r["hooks"]
                         HooksRun.state["rejected"] += len(r.get("rejected", []))
                         HooksRun.state["leads_done"] += len(ids)
@@ -627,6 +682,8 @@ def start_hooks_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgrou
                                              _lines.part(st["hooks"], "hook", tail="kept") or "no hook could be written",
                                              (f"{st['rejected']} thrown away by the checks" if st["rejected"] else None),
                                              _lines.part(st.get("rescanned"), "site", "sites", "re-read"),
+                                             (_lines.part(st.get("due"), "lead", "leads", "due for a new wave (Write chains writes it)")
+                                              or "no lead has 2 new facts: nothing new, skipped") if reread else None,
                                              _lines.part(st["failed"], "company", "companies", "failed")),
                             "stopped" if st.get("stopped") else "done")
             runqueue.end(qid, "stopped" if st.get("stopped") else "done")

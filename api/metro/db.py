@@ -142,6 +142,7 @@ class MetroLead(MetroBase):
     chain_json = Column(Text, nullable=True)                     # the writer's notes: summary, plan, chain-level check flags
     stopped_reason = Column(String, nullable=True)               # a reply (from this lead or a colleague) stopped every channel
     case_choice_id = Column(Integer, nullable=True)              # P3b: the case Oleh picked with "Change case" (kept across rewrites)
+    wave_json = Column(Text, nullable=True)                      # P6: the rest between waves (waves.py): re-read date, finished cycles
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -479,6 +480,8 @@ DEFAULT_SETTINGS = {
     "cache_days": {"website": 30, "pagespeed": 14, "ads": 14, "gbp": 30, "ahrefs": 30, "linkedin_company": 30},
     "pace_seconds": {"web": 3, "pagespeed": 2},               # minimum gap between two requests to the same kind of source
     "shortlist_min_fit": 50,
+    # P6 Part A: the rest between waves (60-90 days) and the yearly limit (METRO_PLAN Phase 6)
+    "rest_days": 75,
     "schema_version": SCHEMA_VERSION,
 }
 SECRET_SETTINGS = ("pagespeed_api_key",)                      # entered by Oleh in Settings; never returned by GET /metro/settings

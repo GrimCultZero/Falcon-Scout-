@@ -8,8 +8,8 @@ Pinned:
      line), working days, contractions, sentence-case subjects, and the checks: call asks, delivery details outside the approach,
      "from Ukraine", vague agency proof only, more than two names, vanity numbers, the tagline read back, both role words,
      generalisations about their clients' money, a lead-in twice, the pointer on its email's day;
-  P. the plan: connected = intro + 3-4 emails + pointer (2 working days after the value email); not connected = emails only;
-     invited = emails now and the intro after the acceptance; 3 emails with 2-3 usable facts, 4 with 4+;
+  P. the plan: P3b's legacy shapes (wave_steps) still read; P6 plans: connected = LinkedIn wave of 3, then the email wave of 3;
+     not connected / invited = the email wave of 3 alone (working days 0 / 4 / 9); no intro on acceptance;
   F. one angle and 2-3 facts: F1 = the service gap, F2 = the client niche, F3 = another kind; no vanity or role fact;
   C. the case: matched on the client niche AND the service we pitch; no match = no case; the picker lists matching cases first;
   E. the writer end to end: intro and pointer built by code (the model's are never used), the voice enforced, delivery details
@@ -201,12 +201,14 @@ check(ptr["after_step"] == val["step"] and ptr["working_days_after"] == 2 and pt
 p = {"steps": w.wave_steps(linkedin=True, four=False)}
 check([x["job"] for x in p["steps"]] == ["intro", "hook", "approach", "value", "pointer"], "P3b mixed shape, 3 emails: intro + 3 emails + pointer")
 p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 3)
-check([x["job"] for x in p["steps"]] == ["intro", "li_hook", "li_close", "hook", "approach", "value"], "P4b: connected = LinkedIn first, then the email wave")
+check([x["job"] for x in p["steps"]] == ["intro", "li_hook", "li_close"], "P6: connected with 3 facts = the LinkedIn wave of 3 (the email wave needs 2 more)")
+p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 4)
+check([x["job"] for x in p["steps"]] == ["intro", "li_hook", "li_close", "hook", "approach", "value"], "P6: connected with 4 facts = LinkedIn wave of 3, then the email wave of 3")
 p = ch.plan(L(invite_status="none", email="a@b.example", email_status="domain_ok"), 3)
 check(all(x["channel"] == "email" for x in p["steps"]) and len(p["steps"]) == 3, "not connected: the same wave by email, no LinkedIn touch")
 p = ch.plan(L(invite_status="invited", email="a@b.example", email_status="domain_ok"), 4)
-check(all(x["channel"] == "email" for x in p["steps"]) and p["intro_on_accept"], "invited, not accepted: the email wave now, the intro after the acceptance")
-check([x["day"] for x in p["steps"]] == [0, 5, 14, 21], "DevScout's day offsets (0 / 5 / 14 / 21)")
+check(all(x["channel"] == "email" for x in p["steps"]) and not p["intro_on_accept"], "invited, not accepted: the email wave of 3 alone (P6: no intro on acceptance)")
+check([x["wd"] for x in p["steps"]] == [0, 4, 9] and all(x["day_unit"] == "working" for x in p["steps"]), "P6: working days 0 / 4 / 9")
 check(all(not x.get("reply") for x in p["steps"] if x["job"] in ("hook", "value4")) and all(x.get("reply") for x in p["steps"] if x["job"] in ("approach", "close")),
       "threads: the approach replies to the hook, the close to the value email")
 
@@ -215,10 +217,10 @@ with S() as s:
     la = s.get(mdb.MetroLead, ann)
     ctx = ch.wave_context(s, la, s.get(mdb.MetroCampaign, AG))
 kinds = [h.kind for h in ctx["facts"]]
-check(kinds[:2] == ["service_gap", "clients_niche"] and len(ctx["facts"]) == 4 and ctx["value_kind"] == "fact" and ctx["fact_for"]["value"].kind == "agency_age",
-      f"F1 = the service gap, F2 = the client niche, F3 another kind; P4d: no second dental case, so the agency Email 3 takes the 4th fact ({kinds})")
+check(kinds[:2] == ["service_gap", "clients_niche"] and len(ctx["facts"]) == 3 and ctx["value_kind"] == "fact" and ctx["fact_for"]["value"].kind == "partner_badge",
+      f"F1 = the service gap, F2 = the client niche; P4d: no second dental case, so the agency Email 3 (P6: the short close) takes the 3rd fact ({kinds})")
 check(not any("followers" in h.fact for h in ctx["facts"]) and "role" not in kinds, "no vanity number and no bare role is ever a fact")
-check(ctx["plan"]["four"] and ctx["angle"]["service"] == "Google Ads" and ctx["angle"]["niche"] == "dental", f"4 usable facts = 4 emails; the angle pitches Google Ads to a dental SEO shop ({ctx['angle']})")
+check(not ctx["plan"]["four"] and len(ctx["plan"]["steps"]) == 3 and ctx["angle"]["service"] == "Google Ads" and ctx["angle"]["niche"] == "dental", f"P6: 4 usable facts = still 3 emails; the angle pitches Google Ads to a dental SEO shop ({ctx['angle']})")
 check(len(set(x.split(" ")[0] for x in ctx["leadins"])) == len(ctx["leadins"]), f"one lead-in per fact, never the same word twice ({ctx['leadins']})")
 
 # ═════════════ C. the case ═════════════
@@ -277,9 +279,9 @@ with S() as s:
     la = s.get(mdb.MetroLead, ann)
     r = ch.write_chain(s, la, s.get(mdb.MetroCampaign, AG), ask=wave_model(calls=calls))
     v = ch.chain_view(s, la)
-check(r["written"] and r["emails"] == 4 and len(calls) == 1, f"ann (not connected, 4 facts): ONE model call, a 4-email wave ({r})")
+check(r["written"] and r["emails"] == 3 and len(calls) == 1, f"ann (not connected, 4 facts): ONE model call, an email wave of 3 ({r})")
 jobs = [t["job"] for t in v["touches"]]
-check(jobs == ["hook", "approach", "value4", "close"], f"the wave in send order ({jobs})")
+check(jobs == ["hook", "approach", "value"], f"the wave in send order ({jobs})")
 intro = w.build_intro(first="Ann", title="Founder at Bright Pixel", company="Bright Pixel", families=["SEO"], seed=3)["text"]
 check("thanks for connecting" not in intro.lower() and "?" not in intro and "the founder of Bright Pixel" in intro, "the intro is BUILT by code (never 'thanks for connecting')")
 pointer = w.build_pointer(first="Ann", subject="A Google Ads tip for dental clients", company="Bright Pixel")["text"]
@@ -298,12 +300,12 @@ others = [t for t in v["touches"] if t["job"] != "approach"]
 check(not any(d in t["text"].lower() for t in others for d in w.DELIVERY_TERMS), "delivery details live in the approach email only")
 with S() as s:
     held = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).all()
-check(len(held) == 4 and {h.kind for h in held} == {"service_gap", "clients_niche", "partner_badge", "agency_age"},
-      f"the ledger holds exactly the facts the wave uses ({[h.kind for h in held]}; P4d: the agency Email 3 holds the 4th)")
+check(len(held) == 3 and {h.kind for h in held} == {"service_gap", "clients_niche", "partner_badge"},
+      f"the ledger holds exactly the facts the wave uses ({[h.kind for h in held]}; P6: the agency E3 holds the 3rd)")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in v["touches"] if t["checks"]], v["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in v["touches"]) and v["notes"]["ok"] and v["status"]["state"] == "written", "the good wave passes every check")
 prompt = calls[0]
-check("F1 (service_gap)" in prompt and "F2 (clients_niche)" in prompt and "F3 (partner_badge)" in prompt and "F4 (agency_age)" in prompt
+check("F1 (service_gap)" in prompt and "F2 (clients_niche)" in prompt and "F3 (partner_badge)" in prompt and "F4 (" not in prompt
       and "Email 3 (a short soft follow-up on it)" in prompt and "practical Google Ads or SEO tip" not in prompt,
       "the prompt gives the model the facts the wave uses (P4d: the 4th for Email 3), and no tip job on the agency line")
 check("from ukraine" not in prompt.lower().replace('"from ukraine"', "") and "white-label" in prompt.lower(), "IT Force is never 'from Ukraine' in the prompt")
@@ -327,7 +329,7 @@ check(refused, "a failing wave cannot be approved without Send anyway")
 with S() as s:
     held2 = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).count()
 print("   held after the rewrite:", held2)
-check(held2 == 4, "a rewrite frees the old draft's facts and holds the new ones (no pile-up)")
+check(held2 == 3, "a rewrite frees the old draft's facts and holds the new ones (no pile-up)")
 
 with S() as s:                                   # Cara: not connected, 2 facts -> 3 emails, no LinkedIn
     lc = s.get(mdb.MetroLead, cara)
@@ -343,8 +345,10 @@ with S() as s:                                   # Dan: invited -> email wave no
     ld.invite_status = "connected"
     s.commit()
 pan = client.get(f"/metro/leads/{dan}/panel").json()
-check(set(before) == {"email"} and pan["chain"]["touches"][0]["job"] == "intro" and pan["chain"]["touches"][0]["step"] == 0
-      and pan["chain"]["touches"][0]["on_accept"], "invited: emails only; once he accepts, the built intro joins the wave (step 0, on acceptance)")
+check(set(before) == {"email"} and all(x["channel"] == "email" for x in pan["chain"]["touches"]),
+      "invited: emails only; P6: an acceptance adds no LinkedIn message to the email wave")
+check(pan["chain"]["status"]["state"] == "ready" and "LinkedIn first" in pan["chain"]["status"]["label"],
+      f"P6: a plain email-wave draft of a lead connected since: Write chains rewrites it LinkedIn first ({pan['chain']['status']['label']})")
 check("thanks for connecting" not in pan["chain"]["touches"][0]["body"].lower(), "the late intro is the built one too")
 
 # "Change case"
@@ -415,7 +419,7 @@ with S() as s:                                    # an old-shape (P3) draft of a
     s.commit()
     r = ch.write_chain(s, l0, s.get(mdb.MetroCampaign, AG), ask=lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not ask")))
     left = s.query(mdb.MetroTouch).filter_by(lead_id=l0.id).count()
-check(not r["written"] and "old P3 draft" in r["reason"] and left == 0, f"no usable facts: no wave, and the old P3 draft is removed ({r['reason']})")
+check(not r["written"] and "old draft" in r["reason"] and left == 0, f"no usable facts: no wave, and the old P3 draft is removed ({r['reason']})")
 with S() as s:
     s.add(mdb.MetroCaseLink(url="https://itforce.ua/en/cases/pub/", title="Promotion of a pub", industry_tags="Alcohol-related topics, Local business",
                             service_tags="PPC contextual advertising", country="Switzerland"))

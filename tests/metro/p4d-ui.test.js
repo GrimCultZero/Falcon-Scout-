@@ -40,10 +40,10 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   assert(failingLine && !failingLine.includes('chain_notes'), 'a note never makes the chain "failing" (Send anyway is not asked for it)')
 
   // ── B: the agency Email 3 label ──
-  assert(cv.jobLabel({ job: 'value', variant: 'case2' }) === 'Second case (new thread)', 'agency Email 3 with a second case: "Second case"')
-  assert(cv.jobLabel({ job: 'value4', variant: 'fact' }).startsWith('Short follow-up'), 'agency Email 3 with no second case: "Short follow-up"')
-  assert(cv.jobLabel({ job: 'value' }) === 'Tip for their clients (new thread)', 'the niche line keeps "Tip for their clients"')
-  assert(cv.touchHead({ step: 3, channel: 'email', day: 14, job: 'value', variant: 'case2' }).endsWith('Second case (new thread)'), 'the panel heading uses it')
+  assert(cv.jobLabel({ job: 'value', variant: 'case2' }) === 'E3 · second case, short close (new thread)', 'agency Email 3 with a second case: "second case" (P6: E3)')
+  assert(cv.jobLabel({ job: 'value4', variant: 'fact' }).startsWith('E3 · short close'), 'agency Email 3 with no second case: "short close" (P6: E3)')
+  assert(cv.jobLabel({ job: 'value' }) === 'E3 · short close (new thread)', 'P6: E3 is the short close')
+  assert(cv.touchHead({ step: 3, channel: 'email', day: 14, job: 'value', variant: 'case2' }).endsWith('E3 · second case, short close (new thread)'), 'the panel heading uses it')
 
   console.log(bad ? `\n${bad} FAILED` : '\nall passed')
   process.exit(bad ? 1 : 0)

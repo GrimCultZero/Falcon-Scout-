@@ -33,6 +33,7 @@ EDITABLE = {
     "linked_helper_process_names": lambda v: isinstance(v, list) and v and all(isinstance(x, str) and x.strip() for x in v),
     "cache_days": lambda v: isinstance(v, dict) and all(isinstance(x, int) and 1 <= x <= 365 for x in v.values()),
     "pagespeed_api_key": lambda v: v is None or (isinstance(v, str) and len(v) <= 200),
+    "rest_days": lambda v: isinstance(v, int) and not isinstance(v, bool) and 60 <= v <= 90,     # P6: the rest between waves
 }
 
 

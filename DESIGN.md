@@ -2367,3 +2367,31 @@ to L2's case (the approach); the card says which case was left out and why.
   `mail.sweep.record_inbound(channel="linkedin")` (DevScout's triage decides reply vs opt-out) -> stop_company (the email wave too) +
   CRM card. An email reply stops the LinkedIn wave the same way. Messages sent through Linked Helper instead can be marked "done" for
   the email wave's timing (`POST /metro/mail/leads/{id}/linkedin-done`).
+
+### How P6 built it, Part A (2026-12-02): every wave is 3 messages, then a rest
+- Shapes (`api/metro/writing.py`): a wave = 3 messages on ONE channel, working days 0 / 4 / 9 (Kyiv, `add_working_days`).
+  Connected = the LinkedIn wave L1 (intro, code) / L2 (observation + offer) / L3 (short close), then the email wave E1 / E2 / E3
+  from L3 + 3 working days (12 / 16 / 21), only if no reply. Not connected or invited = the email wave of 3 alone; no LinkedIn intro
+  on acceptance any more. Email threads: E1 new thread A, E2 a reply in A, E3 a new thread B (the short close; the agency's
+  case2 / fact / callback variants are unchanged). The old shapes (4 emails, the LinkedIn pointer, the intro-only draft) are gone
+  from the writer; `wave_steps` stays only for old chains and tests. Plan version 4.
+- "Nothing new = no message" (`chains.plan`, MIN_FACTS = 2): a wave needs 2 usable facts of its OWN. The LinkedIn wave takes L2 + L3
+  first, the email wave E1 + E2 (E3 a spare fact, the second case or a callback). A connected lead needs 4 facts for both waves; with
+  3 the LinkedIn wave goes alone and the plan says why. With fewer than 2 for the first wave the lead is NOT written, no model call
+  (`too_few`), and a plain old draft of it is removed (it cannot go as it is).
+- Old shapes (plan version < 4): a plain draft shows "ready" ("old shape (N messages): Write chains rewrites it as waves of 3") and
+  the batch click rewrites it; an approved one keeps its shape and the lead panel says why; an edited one is kept by the batch click
+  (the panel's Rewrite rewrites it). A plain v4 email-wave draft of a lead that connected since is "ready" to be rewritten LinkedIn
+  first.
+- The rest (`api/metro/waves.py`, `MetroLead.wave_json`, setting `rest_days` 60-90, default 75): a cycle (`current_cycle`) ends when
+  every live message of it is sent or unconfirmed; the rest counts from the last one. States: in_wave / resting (until) /
+  reread_needed / due (2+ new facts after a re-read) / nothing_new (re-read again after 30 days) / year_limit (3 waves started
+  within 365 days) / stopped (a reply or an opt-out: never a next wave). Nothing is written while a lead rests or before its re-read.
+- "Prepare next wave (N leads)" (`POST /metro/campaigns/{cid}/waves/prepare`) ONLY re-reads: the site again (forced, not only after
+  a scanner upgrade) + hooks, then marks each lead (`waves.mark_reread`). Writing the next wave is the normal Write chains click:
+  `write_chain` on a due lead starts the next cycle (old messages and the facts they hold stay as they were). Never automatic.
+- The ledger across waves (`hooks.told_facts`, `same_fact`): the re-read prompt lists the facts already told; a new hook that says
+  the same fact in other words (word-set Jaccard 0.6, or a subset of 3+ words) is refused.
+- UI: the Chains station's Waves box (`WavesBox.jsx`, `lib/p6.js`): "Waves due: N", "Rest over: N leads need a re-read" + Prepare
+  next wave, "Resting: N (the first rest ends ...)", "Nothing new, skipped: N". Chain cell states "resting until ..." / "due for
+  wave N". Settings > Safe defaults: Rest between waves.

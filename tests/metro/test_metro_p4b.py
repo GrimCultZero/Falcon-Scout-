@@ -77,14 +77,14 @@ S = lambda: Session(mdb.get_engine())           # noqa: E731
 DAY = datetime(2026, 11, 30, 12, 0, 0)
 
 # ═════════════ S. the schedule ═════════════
-st = w.linkedin_first_steps(email=True, four=False)
+st = w.linkedin_first_steps(email=True)
 check([x["job"] for x in st] == ["intro", "li_hook", "li_close", "hook", "approach", "value"], f"LinkedIn first, then the email wave ({[x['job'] for x in st]})")
 check([x["wd"] for x in st[:3]] == [0, 4, 9], "L1 / L2 / L3 on working days 0 / 4 / 9 (about two weeks)")
 check(st[3]["wd"] == 9 + 3, "the email wave starts 3 working days after L3")
 check(all(x["only_if_no_reply"] and x["wave"] == "email" for x in st[3:]) and all(x["wave"] == "linkedin" for x in st[:3]),
       "every email is 'only if no reply'; the waves are named")
-check([x["job"] for x in w.linkedin_first_steps(email=False, four=False)] == ["intro", "li_hook", "li_close"], "no email: the LinkedIn wave alone")
-check([x["job"] for x in w.linkedin_first_steps(email=True, four=True)][-1] == "close", "a 4-email wave after LinkedIn ends with the close")
+check([x["job"] for x in w.linkedin_first_steps(email=False)] == ["intro", "li_hook", "li_close"], "no email: the LinkedIn wave alone")
+check([x["job"] for x in w.linkedin_first_steps(email=True)][-3:] == ["hook", "approach", "value"], "P6: the email wave after LinkedIn is 3 emails")
 d = w.step_dates(st, "2026-11-30")              # a Monday
 check([d[1], d[2], d[3]] == ["2026-11-30", "2026-12-04", "2026-12-11"], f"dates: Mon 30 Nov, Fri 4 Dec, Fri 11 Dec ({[d[1], d[2], d[3]]})")
 check(d[4] == w.add_working_days(d[3], 3) == "2026-12-16", f"the first email: L3 + 3 working days = Wed 16 Dec ({d[4]})")
@@ -94,16 +94,16 @@ check(all(date.fromisoformat(x).weekday() < 5 for x in d.values()) if (date := _
 L = lambda **kw: mdb.MetroLead(status="new", **kw)  # noqa: E731
 p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 4)
 check(p["shape"] == "linkedin_first" and p["email_part"] and not p["four"] and p["case_steps"] == [2, 5], f"connected + email: both waves, the case under L2 and the approach ({p['case_steps']})")
-p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 1)
+p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 3)
 check(not p["email_part"] and p["email_blocked"] == "no_fact" and "nothing is reused" in p["waiting"],
-      "connected + email but ONE fact: the LinkedIn wave alone (the email wave would need a different fact)")
+      "connected + email but 3 facts: the LinkedIn wave alone (P6: the email wave needs 2 facts of its own)")
 p = ch.plan(L(invite_status="connected"), 3)
 check(not p["email_part"] and not p.get("email_blocked") and [x["job"] for x in p["steps"]] == ["intro", "li_hook", "li_close"]
       and "email address" in p["waiting"], "connected, no sendable email: the LinkedIn wave alone (it does not wait for an email)")
 p = ch.plan(L(invite_status="none", email="a@b.example", email_status="domain_ok"), 3)
 check(p["shape"] == "email" and [x["job"] for x in p["steps"]] == ["hook", "approach", "value"], "not connected: P3b's email wave, unchanged")
 p = ch.plan(L(invite_status="invited", email="a@b.example", email_status="domain_ok"), 3)
-check(p["shape"] == "email" and p["intro_on_accept"] and all(x["channel"] == "email" for x in p["steps"]), "invited: the email wave now (unchanged)")
+check(p["shape"] == "email" and not p["intro_on_accept"] and all(x["channel"] == "email" for x in p["steps"]), "invited: the email wave now (P6: no intro on acceptance)")
 
 
 class _H:
@@ -112,14 +112,14 @@ class _H:
 
 
 facts = [_H(i, k) for i, k in enumerate(["service_gap", "clients_niche", "case_study", "services", "partner_badge"], 1)]
-a = ch.allocate(facts, w.linkedin_first_steps(email=True, four=False))
+a = ch.allocate(facts, w.linkedin_first_steps(email=True))
 check(set(a) == {"li_hook", "hook", "approach", "li_close"} and len({h.id for h in a.values()}) == 4,
-      f"allocate: L2, the hook, the approach, L3, each a DIFFERENT fact ({ {k: v.id for k, v in a.items()} })")
+      f"allocate: L2, L3, the hook, the approach, each a DIFFERENT fact ({ {k: v.id for k, v in a.items()} })")
 check(a["li_hook"].id == 1, "the best fact goes to the LinkedIn message (the warmer channel goes first)")
-a2 = ch.allocate(facts[:3], w.linkedin_first_steps(email=True, four=False))
-check(set(a2) == {"li_hook", "hook", "approach"}, "three facts: L3 calls back to L2 (no fact of its own); the email wave keeps two")
-a3 = ch.allocate(facts, w.linkedin_first_steps(email=True, four=False), kept_jobs={"li_hook"})
-check("li_hook" not in a3 and a3["hook"].id == 1, "a kept (edited) L2 needs no new fact: the email wave takes the next ones")
+a2 = ch.allocate(facts[:3], w.linkedin_first_steps(email=True))
+check(set(a2) == {"li_hook", "li_close", "hook"}, "P6: three facts go L2, L3 first (the LinkedIn wave needs 2 of its own)")
+a3 = ch.allocate(facts, w.linkedin_first_steps(email=True), kept_jobs={"li_hook"})
+check("li_hook" not in a3 and a3["li_close"].id == 1 and a3["hook"].id == 2, "a kept (edited) L2 needs no new fact: L3 and the email wave take the next ones")
 
 # ═════════════ L. the lint rules (Oleh's FIREBELLY review, METRO_PLAN 22 / 24) ═════════════
 
@@ -274,7 +274,7 @@ check(held == 5, f"P4d: the agency Email 3 (no third matching case) takes the 5t
 check(by["li_hook"]["case"] and by["approach"]["case"] and by["li_hook"]["case"]["id"] != by["approach"]["case"]["id"]
       and by["li_hook"]["body"].rstrip().endswith(by["li_hook"]["case"]["url"]) and "itforce.ua" not in by["li_hook"]["text"],
       "a direct-fit case goes under L2 (the link only), a second matching case under the approach email")
-check([t.get("wd") for t in v["touches"]] == [0, 4, 9, 12, 16, 22] and all(t.get("date") for t in v["touches"]) and v["notes"]["dates_from"],
+check([t.get("wd") for t in v["touches"]] == [0, 4, 9, 12, 16, 21] and all(t.get("date") for t in v["touches"]) and v["notes"]["dates_from"],
       "the panel: every message with its working day and its date (if L1 goes today)")
 check([t["wave"] for t in v["touches"]] == ["linkedin"] * 3 + ["email"] * 3 and all(t["only_if_no_reply"] for t in v["touches"][3:]),
       "the panel: the two waves, the emails only if no reply")
@@ -331,12 +331,12 @@ with S() as s:
     s.commit()
     ch.approve(s, s.get(mdb.MetroLead, kim), send_anyway=True)
     vo = ch.chain_view(s, s.get(mdb.MetroLead, olga))
-check("mixed shape" in (vo["notes"].get("shape_note") or "") and "rewrites it" in vo["notes"]["shape_note"], "a plain old draft: the panel says Write chains rewrites it")
+check("old shape" in (vo["notes"].get("shape_note") or "") and "rewrites it" in vo["notes"]["shape_note"], "a plain old draft: the panel says Write chains rewrites it")
 res = ch.start_chains_run(CAMP, [olga, kim], ask=stand_in(), background=False, batch=True)
 with S() as s:
     vo = ch.chain_view(s, s.get(mdb.MetroLead, olga))
     vk = ch.chain_view(s, s.get(mdb.MetroLead, kim))
-check([t["job"] for t in vo["touches"]][:3] == ["intro", "li_hook", "li_close"] and (vo["notes"]["plan"]["version"] == 3)
+check([t["job"] for t in vo["touches"]][:3] == ["intro", "li_hook", "li_close"] and (vo["notes"]["plan"]["version"] == 4)
       and not any("agenda" in t["body"].lower() for t in vo["touches"]), "the batch click rewrites the old mixed draft LinkedIn first (and the old intro close is gone)")
 check(vk["notes"]["plan"]["version"] == 2 and len(vk["touches"]) == 3 and "it is approved" in (vk["notes"].get("shape_note") or ""),
       f"an approved old chain keeps its shape and the panel says why ({vk['notes'].get('shape_note')})")

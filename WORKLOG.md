@@ -11585,3 +11585,15 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   /li/report) since no LinkedIn is reachable from a scratch run; the rows showed WOULD_SEND / HOLD_THREAD. Found there: every
   connected lead's profile URL is a Sales Navigator link -> public_profile_url from Linked Helper's public_id (tested, not re-run in
   the browser). NOT exercised: the engine on real LinkedIn pages (needs Oleh's logged-in Chrome).
+
+## 2026-12-02 - Metro P6 Part A: every wave is 3 messages, then a 60-90 day rest (branch metro/phase-6)
+- The planning chat's P6 (METRO_TASK.md, Oleh: "make Metro match the story"). Part A: the writer's shapes are now waves of 3
+  (LinkedIn L1-L3 at working days 0/4/9, the email wave E1-E3 from L3 + 3 working days; not connected = the email wave alone),
+  a wave needs 2 facts of its own (else not written, no model call), old 4-email drafts are rewritten by the next Write chains
+  click unless approved or edited, and a finished wave rests 75 days (setting 60-90) before "Prepare next wave" re-reads the site
+  and the hooks; 2+ new facts = due, fewer = "nothing new, skipped"; at most 3 waves a year; told facts are never written again.
+- New: api/metro/waves.py, routes_p6.py, frontend WavesBox.jsx + lib/p6.js, tests/metro/test_metro_p6a.py. Old tests moved to the
+  new shapes (P3, P3b, P4a, P4b, P4d, P5).
+- Scratch check on a COPY (tools/scratch_check.py --copy-live, 1440x900): the Chains station shows the Waves box ("No wave is over
+  yet ..."), 55 old drafts show "old shape (4 messages): Write chains rewrites it as waves of 3", Settings shows Rest between waves
+  75. No Write chains click was made (the model bridge is unpaid; the tests use stand-ins).

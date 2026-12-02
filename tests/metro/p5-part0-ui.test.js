@@ -27,7 +27,7 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   const txt = cv.case2FarText(t)
   assert(txt.includes('Irish pub') && txt.includes('their clients are brands') && txt.startsWith('Second case left out'), `the left-out case and why: "${txt}"`)
   assert(cv.case2FarText({ job: 'value', variant: 'case2' }) === '', 'nothing is said when no case was left out')
-  assert(cv.jobLabel(t) === 'Short follow-up on another fact (new thread)', 'Email 3 is labelled as the short follow-up')
+  assert(cv.jobLabel(t) === 'E3 · short close on another fact (new thread)', 'Email 3 is labelled as the short follow-up')
   assert(/t\.case2_far &&/.test(panel) && /t\.case2_far &&/.test(review), 'both the lead panel and Review chains show it')
 
   console.log(bad ? `\n${bad} FAILED` : '\nALL PASSED')

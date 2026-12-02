@@ -1171,3 +1171,42 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
      (untracked) is not mine; left uncommitted.
 - Suggested next task: Oleh's first watched sends (one email to himself, one LinkedIn message), then the CRM and reminders (Phase 4
   items 5-7) and a "LinkedIn wave done (Linked Helper)" button.
+
+---
+
+### 2026-12-02 20:14 Kyiv - P6, waves of 3 + Direct writer + Niche check + small fixes + CRM + LinkedIn scraping (Parts A-F) - IN PROGRESS (sections below are added Part by Part)
+- Model and effort used: Claude Opus 5.5 (Claude Code), default effort.
+- Rules kept: no live model call (the bridge is unpaid: every test uses stand-ins); the live DB was never opened for writing; browser
+  checks only through tools/scratch_check.py --copy-live.
+
+#### Part A - every wave is 3 messages, then the rest - DONE
+- Commit: metro/phase-6, 35d3665 feat(metro): P6 Part A - every wave is 3 messages, then a 60-90 day rest
+- Done:
+  1. Shapes: a wave = 3 messages on one channel at working days 0 / 4 / 9. Connected = LinkedIn L1 (intro, code) / L2 / L3, then the
+     email wave E1 / E2 / E3 from L3 + 3 working days (12 / 16 / 21), only if no reply. Not connected or invited = the email wave of 3
+     alone. E1 new thread, E2 reply in it, E3 new thread (the short close; the agency's second-case / fact / callback variants kept).
+     The 4-email shape, the LinkedIn pointer and the intro-only draft are gone from the writer (plan version 4).
+  2. "Nothing new = no message": each wave needs 2 usable facts of its own; fewer = the lead is not written, no model call, the run
+     line says "not written (fewer than 2 new facts)". Connected + email + 3 facts = the LinkedIn wave alone, saying why.
+  3. Old shapes: a plain old draft shows "ready - old shape (N messages): Write chains rewrites it as waves of 3" and the next batch
+     click rewrites it; an approved old chain keeps its shape (the lead panel says why); an edited one is kept by the batch click.
+  4. The rest (api/metro/waves.py): after a wave's last message is out the lead rests 75 days (Settings > Safe defaults > Rest
+     between waves, 60-90); nothing is written while it rests; then "re-read needed"; the Chains station's Waves box has "Prepare
+     next wave (N leads)", which ONLY re-reads (the site again + hooks); 2+ new facts = "due for wave N" (the normal Write chains click
+     writes it as the next cycle), fewer = "nothing new, skipped" (re-read again after 30 days); at most 3 waves a year; a reply or an
+     opt-out stops everything. The re-read lists the facts already told and refuses a new hook that says one of them again.
+- Acceptance: tests/metro/test_metro_p6a.py (shapes, dates, facts rule, old shapes, rest, re-read, ledger, yearly limit, routes, UI
+  words): ALL PASS. Full run `node tests/run_all.mjs --python`: 83 JS suites ok; 57 of 58 Python suites ok; the one failure is
+  test_country_codes.py (it reads the live DB and a new 3-letter country appeared; not Metro, failing before this task).
+- Scratch check on a COPY (scratch_check --copy-live, 1440x900): the Waves box shows "No wave is over yet ..."; 55 old drafts read
+  "old shape (4 messages): Write chains rewrites it as waves of 3"; Settings shows Rest between waves = 75. No Write chains click
+  (no model).
+- Decisions made on my own (need Oleh's OK):
+  a. L3 carries a fact of its own (2 per wave), so a connected lead needs 4 facts for both waves (before: 3 + a callback).
+  b. The intro-only draft (P4a) is gone: under 2 facts = not written; a plain old draft of such a lead is removed.
+  c. No LinkedIn intro on acceptance for an email wave; a plain email draft of a lead that connected since is rewritten LinkedIn first.
+  d. A wave ends when all its messages are sent or unconfirmed; the rest counts from the last one.
+  e. "Nothing new" is re-read again after 30 days, not right away.
+  f. Old plain drafts (55 on the copy) are rewritten by the next Write chains click: that spends one model call per lead.
+- What Oleh does by hand: nothing for Part A beyond restarting Metro on the new code when he chooses; the next Write chains click
+  rewrites the old 4-email drafts (approve the ones he wants to keep in the old shape first).

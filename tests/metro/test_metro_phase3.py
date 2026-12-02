@@ -238,7 +238,7 @@ with S() as s:
     calls.clear()
     hk.write_company_hooks(s, s.get(mdb.MetroCompany, CO), [s.get(mdb.MetroLead, ann)], s.get(mdb.MetroCampaign, AG), ask=hooks_model)
     rows = s.query(mdb.MetroHook).filter_by(company_id=CO, scope="company").all()
-check(len(rows) == 5 and sum(1 for h in rows if h.fact == kept_fact) == 2, "a rewrite: the sent-used hook stays, the unused ones are replaced (no pile-up)")
+check(len(rows) == 4 and sum(1 for h in rows if h.fact == kept_fact) == 1, "a rewrite: the sent-used hook stays, the unused ones are replaced (no pile-up); P6: the ledger refuses the same fact written again")
 with S() as s:
     s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id == t_id).update({mdb.MetroHook.used_touch_id: None})
     s.query(mdb.MetroTouch).filter_by(id=t_id).delete()
@@ -340,12 +340,12 @@ check([x["wd"] for x in p["steps"]][:4] == [0, 4, 9, 12], "working days 0 / 4 / 
 p = ch.plan(L(invite_status="invited", email="a@b.example", email_status="domain_ok"), 4)
 check(all(x["channel"] == "email" for x in p["steps"]) and p["waiting"] is None, "not connected with a sendable address: email only")
 p = ch.plan(L(invite_status="invited"), 4)
-check(p["track"] == "email_first" and p["waiting"] and "acceptance" in p["waiting"] and p["intro_on_accept"],
-      "invited, no address: the email wave waits for an address, the intro for the acceptance")
+check(p["track"] == "email_first" and p["waiting"] and "acceptance" in p["waiting"] and not p["intro_on_accept"],
+      "invited, no address: the email wave waits for an address (P6: no intro joins an email wave on acceptance)")
 p = ch.plan(L(invite_status="none"), 4)
 check(p["track"] == "email_first" and "email address" in p["waiting"], "neither: the email plan, waiting for an address")
-check(len(ch.plan(L(invite_status="none"), 2)["steps"]) == 3 and len(ch.plan(L(invite_status="none"), 9)["steps"]) == 4,
-      "3 emails with 2-3 usable facts, 4 with 4 or more (never more)")
+check(len(ch.plan(L(invite_status="none"), 2)["steps"]) == 3 and len(ch.plan(L(invite_status="none"), 9)["steps"]) == 3
+      and ch.plan(L(invite_status="none"), 1)["too_few"], "P6: always 3 emails (2 usable facts at least; 1 = not written)")
 
 # ═════════════ G. one primary per company ═════════════
 # P4a (fix 14): a lead WITH a channel is primary before one without (tests/metro/test_metro_p4a.py pins that). Ann gets a sendable
@@ -429,8 +429,12 @@ check(len(case_t) == 2 and all("https://itforce.ua/en/cases/" in t["body"] and "
       "the case link is attached BY CODE (under the text); the model's text carries none")
 check([t["job"] for t in case_t] == ["li_hook", "approach"], "P4b: the case goes under L2 (a direct fit) and the approach email")
 with S() as s:
-    used = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).count()
-check(used == 5, f"the ledger: L2, L3, the hook, the approach and (P4d) the agency Email 3 hold 5 facts; the rest stay for the next wave ({used})")
+    drafts = {t.id: t for t in s.query(mdb.MetroTouch).filter_by(lead_id=lead_a.id, status="draft").all()}
+    used = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.in_(list(drafts))).count()
+    jobs_used = sorted({json.loads(lead_a.chain_json)["plan"]["steps"][drafts[h.used_touch_id].step - 1]["job"]
+                        for h in s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.in_(list(drafts))).all()})
+check(used >= 4 and {"li_hook", "li_close", "hook", "approach"} <= set(jobs_used),
+      f"the ledger (P6): L2, L3, E1 and E2 each hold a fact of their own (and E3 a spare one when there is one) ({jobs_used})")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in view["touches"] if t["checks"]], view["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in view["touches"]) and view["notes"]["ok"], "a clean stand-in wave passes every check")
 with S() as s:
