@@ -11604,3 +11604,11 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   Facts ranked by cost to the business. The style rules swap their agency-only bullets on this line. See DESIGN.md 25 "Part B".
 - Tests: tests/metro/test_metro_p6b.py (prompt/plan inspection with a stand-in model); two older pins (P4b, P4d) moved to the new
   wording. No screen changed, so no browser check; no live model call (the bridge is unpaid).
+
+## 2026-12-02 - Metro P6 Part C: the Niche check (branch metro/phase-6)
+- Leads the agency line rejects are scored with the direct line's rules (no model) and shown as Direct candidates / could fit once
+  measured / needs a company / under 50 on both lines; Move to the direct line (a Direct campaign or the "Direct candidates" pool,
+  same row, LinkedIn state and email kept); Exclude for good is a click onto the hard suppression list. See DESIGN.md 25 "Part C".
+- Browser check on a COPY found two bugs, both fixed: the box sent its POST body with fetch's `body` (Metro's api() takes `json`,
+  so the server got none), and 347 not-yet-enriched leads showed "Needs a company". After the fix: 7 candidates moved to the pool
+  ON THE COPY, kept their LinkedIn state and emails, rescored 51-53 on the niche rules.

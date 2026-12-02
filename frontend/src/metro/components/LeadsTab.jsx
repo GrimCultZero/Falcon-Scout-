@@ -28,12 +28,14 @@ import { retryLine } from '../lib/p4b.js'
 import ReviewChains from './ReviewChains.jsx'
 import MetroLine from './MetroLine.jsx'
 import WavesBox from './WavesBox.jsx'
+import LineCheckBox from './LineCheckBox.jsx'
+import { LINE_TONE, lineNote } from '../lib/p6.js'
 import { CHAIN_FILTER, readStep, runningSegments, stepCounts, stepNeeded, stepToOpen, writeStep } from '../lib/p4c.js'
 
 const store = typeof window !== 'undefined' ? window.localStorage : null
 
 const PAGE = 100
-const STATUS_COLOR = { new: METRO.teal, junk: '#b36b00', suppressed: METRO.errorText, previously_contacted: '#7a5af8' }
+const STATUS_COLOR = { new: METRO.teal, junk: '#b36b00', suppressed: METRO.errorText, previously_contacted: '#7a5af8', excluded: '#8a3c08' }
 
 export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null, active = true, rev = 0, onCreateCampaign, onOpenBrief, onOpenEmail, onOpenLi }) {
   const [campaigns, setCampaigns] = useState(null)       // null while loading: the remembered campaign is kept, the picker never flashes
@@ -360,6 +362,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
         </div>
       )}
 
+      {campaignId && campaign && cur === 'shortlist' && campaign.type === 'agency' && <LineCheckBox campaign={campaign} refreshKey={tick} onChanged={load}
+        onOpenLead={(id) => openPanel(id, 'summary', null)} />}
+
       {campaignId && campaign && cur === 'shortlist' && <EnrichPanel campaign={campaign} refreshKey={tick} onChanged={load} targetIds={targetIds}
         scope={scope} ticked={ticked.size > 0} hooksBtn={hooksBtn} deepLabel={deepLabel} logosMissing={chainSum?.logos_missing || 0} onReadLogos={readLogos}
         onOpenLead={openPanel} onOpenChain={openReview} />}
@@ -373,7 +378,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
             <input style={{ ...sel, minWidth: 200 }} placeholder="Search name, title, company, place" value={f.q} onChange={setFilter('q')} />
             <select style={sel} value={f.status} onChange={setFilter('status')} aria-label="Status">
               <option value="">All statuses</option>
-              {['new', 'junk', 'suppressed', 'previously_contacted'].map((s) => <option key={s} value={s}>{s} ({data.counts[s] || 0})</option>)}
+              {['new', 'junk', 'suppressed', 'previously_contacted', 'excluded'].map((s) => <option key={s} value={s}>{s} ({data.counts[s] || 0})</option>)}
             </select>
             <select style={sel} value={f.verdict} onChange={setFilter('verdict')} aria-label="Persona">
               <option value="">Any persona</option><option value="keep">keep</option><option value="review">review</option><option value="junk">junk</option>
@@ -454,6 +459,8 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                           ? <div style={{ fontSize: 10.5, color: METRO.errorText, maxWidth: 110 }} data-testid="fit-note">{l.fit_note}</div> : <b>-</b>}
                         <div style={{ fontSize: 10.5, color: l.persona_verdict === 'keep' ? '#1a9d5c' : l.persona_verdict === 'junk' ? '#b36b00' : 'rgba(0,12,14,0.55)' }}>
                           persona {l.persona_score ?? '-'}</div>
+                        {lineNote(l.line) && <div style={{ fontSize: 10, color: LINE_TONE[lineNote(l.line).tone], maxWidth: 150 }} data-testid="line-note"
+                          title="P6: a lead the agency line rejects is checked for the direct line before any drop">{lineNote(l.line).text}</div>}
                       </td>
                       <td style={{ fontSize: 11.5, whiteSpace: 'nowrap' }} data-testid="channels-cell">
                         <div style={{ color: l.channels?.email_sendable ? '#1a9d5c' : l.channels?.email_status === 'catch_all' ? chip.color : 'rgba(0,12,14,0.6)' }}

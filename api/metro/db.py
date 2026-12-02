@@ -142,7 +142,9 @@ class MetroLead(MetroBase):
     chain_json = Column(Text, nullable=True)                     # the writer's notes: summary, plan, chain-level check flags
     stopped_reason = Column(String, nullable=True)               # a reply (from this lead or a colleague) stopped every channel
     case_choice_id = Column(Integer, nullable=True)              # P3b: the case Oleh picked with "Change case" (kept across rewrites)
-    wave_json = Column(Text, nullable=True)                      # P6: the rest between waves (waves.py): re-read date, finished cycles
+    wave_json = Column(Text, nullable=True)
+    # P6 Part C: the two-line check (agency, then direct) for a lead the agency line rejects (linecheck.py)
+    line_json = Column(Text, nullable=True)                      # P6: the rest between waves (waves.py): re-read date, finished cycles
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
