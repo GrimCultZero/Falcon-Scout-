@@ -2395,3 +2395,20 @@ to L2's case (the approach); the card says which case was left out and why.
 - UI: the Chains station's Waves box (`WavesBox.jsx`, `lib/p6.js`): "Waves due: N", "Rest over: N leads need a re-read" + Prepare
   next wave, "Resting: N (the first rest ends ...)", "Nothing new, skipped: N". Chain cell states "resting until ..." / "due for
   wave N". Settings > Safe defaults: Rest between waves.
+
+### How P6 built it, Part B (2026-12-02): the Direct (niche) line writer
+- The DIRECT line (campaign type "niche") writes to business owners, not marketers. Its jobs (`writing.DIRECT_JOBS`): L2 / E1 / E2 =
+  ONE thing we noticed on their site or in Google, why it costs them customers in plain words (the niche's `NICHE_WHY` as background,
+  "WHY IT COSTS THEM CUSTOMERS" in the prompt), and a SMALL next step tied to that observation, asked as one question (a hint by the
+  kind of fact, `DIRECT_NEXT_STEP`, worded by the model; no digits so the number check stays honest). L2 and E2 carry our matching
+  case as the PROOF (same niche, `cases.best_match`; with none, no claim of having worked for businesses like theirs). L3 = a short
+  close on its own fact. E3 = a practical tip for their business (tips are allowed on this line) + the free mini-audit.
+- The mini-audit only LATER: the plan marks ONE step `audit` (`wave_context`): E3 when the cycle has an email wave; L3 when a LinkedIn
+  wave goes alone in a LATER cycle (the next wave); none in a first-cycle LinkedIn-only wave. The prompt marks it [AUDIT] and the
+  offer rule says "only there, never first"; `chaincheck` flags `audit_early` when any other message offers it.
+- Facts on the direct line are ranked by what they cost the business (`writing.DIRECT_KIND_RANK`: no ads, reviews, booking, speed,
+  tracking, pages, content ...); the agency order (KIND_RANK) is unchanged.
+- The voice rules (P4d) apply to both lines; `style_rules_text(sender, segment)` swaps only the agency-only bullets for the direct
+  line ("they are the experts" -> "business owners, not marketers"; "our role behind agencies" -> "we'd run it for them, the case is
+  the proof"; the agency style models are not shown: no direct example is approved yet). The angle no longer opens on the audit; the
+  pitched services are both Google Ads and SEO (a clinic's own service list is not a marketing gap).

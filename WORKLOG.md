@@ -11597,3 +11597,10 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Scratch check on a COPY (tools/scratch_check.py --copy-live, 1440x900): the Chains station shows the Waves box ("No wave is over
   yet ..."), 55 old drafts show "old shape (4 messages): Write chains rewrites it as waves of 3", Settings shows Rest between waves
   75. No Write chains click was made (the model bridge is unpaid; the tests use stand-ins).
+
+## 2026-12-02 - Metro P6 Part B: the Direct line writer (branch metro/phase-6)
+- Niche (direct) campaigns now write: observation -> why it costs them customers -> a small next step tied to it, the matching case
+  as proof, the free mini-audit only in Email 3 (or L3 of a later LinkedIn-only wave), a tip allowed in E3. `audit_early` check.
+  Facts ranked by cost to the business. The style rules swap their agency-only bullets on this line. See DESIGN.md 25 "Part B".
+- Tests: tests/metro/test_metro_p6b.py (prompt/plan inspection with a stand-in model); two older pins (P4b, P4d) moved to the new
+  wording. No screen changed, so no browser check; no live model call (the bridge is unpaid).

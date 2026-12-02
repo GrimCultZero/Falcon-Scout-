@@ -173,7 +173,9 @@ check(any(c["rule"] == "fact_reused" for c in lw["chain"]), "a fact of the Linke
 
 check(w.humanize("If it fits, a one-line reply here is enough.") == "If it fits, a one-line reply here is enough." and w.humanize("Here is a tip.") == "Here's a tip.",
       "'reply here is enough' stays (the copy's L3 said 'here's enough'); 'Here is a tip' still contracts")
-check("OUR VIEW" in ch.PROMPT and "THE WHY" not in ch.PROMPT, "P4d: the prompt carries OUR VIEW (what we see), not the niche's WHY lecture")
+# P6 Part B: the OUR VIEW header is chosen per line ({view_rule}); the agency one is pinned in test_metro_p6b.py, and only the DIRECT
+# line gets a WHY block (business owners are told what it costs them; agencies never get the lecture)
+check("{view_rule}" in ch.PROMPT and "THE WHY" not in ch.PROMPT, "P4d: the prompt carries OUR VIEW (what we see), not the niche's WHY lecture")
 
 # ═════════════ C. the intro close (METRO_PLAN 24) ═════════════
 check("Just glad to be in touch." in w.INTRO_CLOSES and not any("agenda" in x.lower() for x in w.INTRO_CLOSES), "INTRO_CLOSES: 'Just glad to be in touch.'")

@@ -1210,3 +1210,23 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   f. Old plain drafts (55 on the copy) are rewritten by the next Write chains click: that spends one model call per lead.
 - What Oleh does by hand: nothing for Part A beyond restarting Metro on the new code when he chooses; the next Write chains click
   rewrites the old 4-email drafts (approve the ones he wants to keep in the old shape first).
+
+#### Part B - the Direct line writer - DONE
+- Commit: metro/phase-6, 37e42ea feat(metro): P6 Part B - the Direct line writer (observation, cost, small next step; the audit later)
+- Done: for niche (direct) campaigns, L2 / E1 / E2 = ONE thing we noticed + why it costs them customers (the niche's reason as
+  background) + a SMALL next step tied to that observation (a hint by the kind of fact: "want the searches you're missing?", "should
+  I send a screenshot of what a customer sees on mobile?" ...); our matching case (same niche) under L2 and E2 as the proof; L3 a
+  short close on its own fact; E3 = a practical tip + the free mini-audit, offered there for the first time. The P4d voice rules
+  apply; only the agency-only bullets are swapped for business owners. Facts are ranked by what they cost the business.
+- The mini-audit is never first: the plan marks one message [AUDIT] (E3; or L3 of a LinkedIn-only wave in a later cycle; none in
+  a first-cycle LinkedIn-only wave); a message that offers it elsewhere is flagged "audit_early".
+- Tests: tests/metro/test_metro_p6b.py (prompt and plan inspection, a stand-in model, the check): ALL PASS. Full run: 83 JS ok; 58
+  of 59 Python ok (test_country_codes.py, the live-DB one, as before). P4b / P4d pins moved to the new wording.
+- Not verified: no direct chain was written by a real model (the bridge is unpaid), and the copy has no niche campaign. The first
+  real direct chains should be read by Oleh before any is approved.
+- Decisions made on my own (need Oleh's OK):
+  a. The audit goes in E3; a LinkedIn-only wave offers it only in a later cycle (its L3).
+  b. No style model is shown on the direct line (no direct example is approved yet; the agency ones pull toward the agency offer).
+     An approved direct example from Oleh would be the next improvement.
+  c. The direct line pitches Google Ads AND SEO by default (the business's own service list is not a gap).
+- What Oleh does by hand: nothing; when a Direct campaign exists, write a few chains and read them first.

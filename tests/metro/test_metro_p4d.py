@@ -327,7 +327,7 @@ check([h.id for h in ch.usable_facts([lay, okh])] == [902], "a site-layout fact 
 with S() as s:
     ctx = ch.wave_context(s, s.get(mdb.MetroLead, nik), s.get(mdb.MetroCampaign, NICHE))
     prompt_n = ch.build_prompt(s, s.get(mdb.MetroLead, nik), s.get(mdb.MetroCampaign, NICHE), ctx)
-check(ctx["value_kind"] is None and "practical Google Ads or SEO tip" in prompt_n, "the NICHE line keeps its tip email")
+check(ctx["value_kind"] is None and "One practical tip for THEIR business" in prompt_n, "the NICHE line keeps its tip email (P6 Part B: a tip + the mini-audit)")
 check("lesson" in rules(mail("One tip: add negatives like jobs and salary to every campaign."), job="value", segment="agency")
       and "lesson" not in rules(mail("One tip: add negatives like jobs and salary to every campaign."), job="value", segment="niche"),
       "a lesson in the AGENCY Email 3 is caught; the niche tip is allowed")
