@@ -441,6 +441,10 @@ with new_session() as s:
     s.commit()
     gate.set_week_mode(s, "metro", confirmed=True, lister=lambda: [])
 
+    # P6 Part F: A is a messenger; LinkedIn pages go to scraper accounts, a messenger only when Oleh switches it on
+    r = gate.next_job(s, A, ["linkedin_profile"], now=datetime(2026, 11, 24, 7, 0, 0))
+    check(r["job"] is None and "messenger" in r["reason"], "P6 F: a messenger gets no LinkedIn page by default")
+    gate.update_account(s, A, scrapes=True)
     # the cap can never be passed, however often the extension asks
     rng = random.Random(1)
     t = datetime(2026, 11, 24, 8, 0, 0)
@@ -798,8 +802,14 @@ with new_session() as s:
     n_short = sum(1 for l in s.query(mdb.MetroLead).filter_by(campaign_id=sample_id).all() if sc.shortlist_filter(l, 15))
     check(n_short >= 10, f"the shortlist forms from stored readings ({n_short} of 20)")
     q = en.queue_deep(s, camp_s)
-    check(q["shortlisted_considered"] == n_short and q["queued"]["linkedin_profile"] == n_short and q["queued"]["ahrefs"] == n_short,
-          "layer 2 jobs (LinkedIn profile, Ahrefs for a NICHE campaign) are queued for the shortlist only")
+    check(q["shortlisted_considered"] == n_short and q["queued"]["linkedin_profile"] == 0 and q["queued"]["ahrefs"] == n_short,
+          "layer 2 jobs: Ahrefs for a NICHE campaign's shortlist; P6 F: no LinkedIn reading for a lead with no channel yet")
+    for l in s.query(mdb.MetroLead).filter_by(campaign_id=sample_id).all():
+        l.invite_status = "connected"                     # a channel: a LinkedIn connection
+    s.commit()
+    q = en.queue_deep(s, camp_s)
+    check(q["queued"]["linkedin_profile"] == n_short and q["queued"]["ahrefs"] == 0,
+          "with a channel the shortlisted leads get their LinkedIn profile reading (Ahrefs already waiting)")
     ag = camp.create(s, name="Agency no ahrefs", type="agency", region="US/CA", month=None, offer=None)
     check(en.queue_deep(s, ag)["queued"]["ahrefs"] == 0, "Ahrefs is never queued for an agency campaign")
     mdb.put_setting(s, "week_mode", "linked_helper")

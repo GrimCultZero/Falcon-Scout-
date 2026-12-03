@@ -457,7 +457,7 @@ try:
 except Exception as e:                           # pragma: no cover
     check(False, f"node could not run the extension check ({e})")
 man = json.loads((ROOT / "metro-linkedin" / "manifest.json").read_text(encoding="utf-8"))
-check(man["version"] in ("0.2.0", "0.3.0") and "https://*/*" in man.get("optional_host_permissions", []) and "https://*/*" not in man["host_permissions"],
+check(man["version"] in ("0.2.0", "0.3.0", "0.4.0") and "https://*/*" in man.get("optional_host_permissions", []) and "https://*/*" not in man["host_permissions"],
       "the extension's manifest: version 0.2.0 (0.3.0 since P5); reading company sites is an OPTIONAL permission (never granted at install)")
 bg = (ROOT / "metro-linkedin" / "background.js").read_text(encoding="utf-8")
 pop = (ROOT / "metro-linkedin" / "popup.js").read_text(encoding="utf-8")

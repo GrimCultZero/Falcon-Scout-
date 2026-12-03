@@ -11628,3 +11628,11 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   address (off by default; no mailbox = off; TEST MODE rules).
 - The browser check on a COPY found 2 bugs, fixed and pinned: two CRM syncs at once (a double effect) raced on the unique card
   (now under a lock), and "unseen" compared a reply's local Date-header time with our UTC clock (now cleared by the reply).
+
+## 2026-12-03 - Metro P6 Part F: LinkedIn scraping, DevScout's scrapers ported (branch metro/phase-6)
+- The extension now reads a company's Jobs page (an open PPC / SEO / paid-media role becomes a "hiring" hook at once, the agency
+  line's top hook) and the person's last posts from the profile it already opens. Only for shortlisted leads with a channel (or a
+  company with no website yet); 2 visits per company at most; never the same page twice in 30 days.
+- Scraper accounts only; a messenger only with "Also reads LinkedIn pages" on. Per account: daily cap, week mode, the monthly
+  tally (Pacific month). A wall pauses the account until Resume; LinkedIn's limit until the 1st (Pacific). See DESIGN.md 25
+  "Part F". Tests: tests/metro/test_metro_p6f.py. Nothing run in Oleh's Chrome: the live pages need his logged-in check.

@@ -50,6 +50,6 @@ assert(/status: it\.status, detail: it\.detail/.test(bridge) && !/text: it\.text
 assert(/campaignType: 'new'/.test(bridge) && /confirm: b\.mode === 'send'/.test(bridge), 'the bridge starts only "new" runs; a send carries the confirm Oleh gave on the page')
 assert(/importScripts\('limits\.js', 'parsers\.js', 'li-limits\.js', 'li-tally\.js', 'li-cdp\.js', 'li-sender\.js', 'li-bridge\.js'\)/.test(bg) && /metroLiTick\(\)/.test(bg) && /LIMS_ALARM/.test(bg),
   'background.js imports the engine, asks for launches first, and wakes the engine on its alarm')
-assert(man.name === 'Metro LinkedIn' && man.version === '0.3.0', 'renamed "Metro LinkedIn", version 0.3.0')
+assert(man.name === 'Metro LinkedIn' && ['0.3.0', '0.4.0'].includes(man.version), 'renamed "Metro LinkedIn", version 0.3.0 (0.4.0 since P6 Part F: the Jobs page and posts)')
 console.log(bad ? `\n${bad} FAILED` : '\nALL PASSED')
 process.exit(bad ? 1 : 0)

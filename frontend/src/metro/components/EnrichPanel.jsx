@@ -87,7 +87,7 @@ export default function EnrichPanel({ campaign, refreshKey, onChanged, targetIds
         </span>
         <Btn kind="secondary" small onClick={() => setEmailDlg(true)} data-testid="emails-btn" title="The Linked Helper email-finder list for the ticked rows, or the shown rows that are shortlisted">Emails (Linked Helper)</Btn>
         <MoreMenu testid="panel-more" align="right">
-          <Btn kind="secondary" small onClick={deep} title="Queue the LinkedIn pages and (niche) Ahrefs for the shortlisted leads among the ticked or shown rows. LinkedIn pages run only in a Metro week." data-testid="deep-btn">{deepLabel || 'Queue deep readings'}</Btn>
+          <Btn kind="secondary" small onClick={deep} title="Queue the LinkedIn pages (company About and Jobs, the person's profile and last posts) for shortlisted leads that have a channel, and (niche) Ahrefs for the shortlisted leads, among the ticked or shown rows. LinkedIn pages run only in a Metro week, on scraper accounts, never the same page twice in 30 days." data-testid="deep-btn">{deepLabel || 'Queue deep readings'}</Btn>
           <Btn kind="secondary" small onClick={rescore} title="The fit score is worked out by itself after every enrich run and every browser reading. Use this only after you changed the fit rules in Settings. Runs on the ticked rows, or on every row the filters show." data-testid="score-btn">Rescore fit ({scope.n} {scope.what})</Btn>
           <Btn kind="secondary" small onClick={() => setImportHunter(true)} data-testid="hunter-import-btn"
             title="A Hunter results CSV (First, Last, Company, Website, Hunter email, Score, Verification): matched by first + last name and the company's website, through the one import">Import Hunter results (CSV)</Btn>

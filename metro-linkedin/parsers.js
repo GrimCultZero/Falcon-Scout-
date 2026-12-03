@@ -139,12 +139,103 @@
     return out
   }
 
+  // ── P6 Part F: the company's Jobs page (ported from DevScout extension/content-linkedin-jobs.js) ──
+  // LinkedIn re-renders this page often; the reliable signal is the visible TEXT: a job card reads "<Title> / <Company> /
+  // <Location> / <N> days ago". `anchors` = the page's /jobs/view/ links as [{ href, text }] (the titles' links).
+  const JOB_UI_PREFIXES = ['interested in working', 'recommended for you', 'recommended jobs', 'view employees', 'see all employees',
+    'pages people also viewed', 'people also follow', 'people also view', 'other companies', 'other pages', 'other jobs',
+    'similar companies', 'similar jobs', 'similar pages', 'talent solutions', 'marketing solutions', 'sales solutions',
+    'recruiting solutions', 'professional community', 'privacy & terms', 'privacy and terms', 'ad choices', 'cookie policy',
+    'user agreement', 'copyright policy', 'brand policy', 'guest controls', 'community guidelines', 'help center',
+    'careers at linkedin', 'about linkedin', 'accessibility', 'trust & safety', 'hiring solutions', 'business solutions',
+    'talent insights', 'sales navigator', 'small business', 'safety center', 'manage your account', 'browse jobs',
+    'browse companies', 'skip to main', 'search jobs', 'see more', 'see all', 'show more', 'show all', 'view all', 'posted by',
+    'recently posted', 'job openings', 'find the']
+  const JOB_UI_EXACT = new Set(['follow', 'message', 'connect', 'share', 'save', 'apply', 'easy apply', 'sign in', 'join now',
+    'create account', 'loading', 'promoted', 'home', 'my network', 'jobs', 'messaging', 'notifications', 'learning', 'premium',
+    'advertising', 'press', 'about'])
+  function cleanJobTitle(raw) {
+    return String(raw || '').replace(/\u00a0/g, ' ')
+      .replace(/[\u2000-\u206f\u2700-\u27bf]/g, '').replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+      .replace(/^\s*(?:job\s*title|job|role|position)\s*[:\-\u2013\u2014]?\s+/i, '')
+      .replace(/\bverified\b|\bpromoted\b|\bfeatured\b/gi, '').replace(/\s{2,}/g, ' ').trim()
+  }
+  function looksLikeJobTitle(s) {
+    if (!s || s.length < 5 || s.length > 130 || /^\d+$/.test(s) || s.split(' ').length < 2) return false
+    const lower = s.toLowerCase()
+    if (JOB_UI_EXACT.has(lower) || /^(?:\d+\s+)?(?:minute|week|month|day|hour|year)s?\s+ago$/i.test(s)) return false
+    if (/\bjob\s+openings?\b|\bhas\s+\d[\d,]*\s+(?:open|job)|\bopen\s+(?:positions?|roles?|jobs?)\b/i.test(s)) return false  // the page's header
+    if (/^\d+\s+(notifications?|messages?|connections?)\b/i.test(s) || /\s+(?:&|and)\s+\d+\s+other\s+connections?\b/i.test(s)) return false
+    if (JOB_UI_PREFIXES.some((p) => lower === p || /^[ ?,.!]/.test(lower.slice(p.length, p.length + 1)) && lower.startsWith(p))) return false
+    if (/,\s+[A-Z]{2}(\s|\u00b7|$)/.test(s)) return false           // "City, ST" is a location line
+    return true
+  }
+  function parseCompanyJobs(text, anchors) {
+    const t = String(text || '')
+    const out = { jobs: [] }
+    const m = t.match(/(\d[\d,]*)\s+job\s+openings?/i) || t.match(/has\s+(\d[\d,]*)\s+open/i) || t.match(/(\d[\d,]*)\s+open\s+(?:position|role|job)s?/i)
+    if (m) out.openings = num(m[1])
+    if (/no (?:open )?jobs|there are no jobs|doesn.t have any (?:open )?jobs/i.test(t)) out.openings = 0
+    const seen = new Map()
+    const add = (title, url) => {
+      const c = cleanJobTitle(title)
+      if (!looksLikeJobTitle(c)) return
+      const k = c.toLowerCase()
+      if (!seen.has(k)) seen.set(k, { title: c, url: url || null })
+      else if (url && !seen.get(k).url) seen.get(k).url = url
+    }
+    // A: the visible text pattern, the title 2-4 lines above "N days ago" (furthest first: the location sits closest)
+    const L = t.split('\n').map((x) => x.trim())
+    const TIME = /^\d+\s+(?:week|month|day|hour|year)s?\s+ago$/i
+    for (let i = 0; i < L.length; i++) {
+      if (!TIME.test(L[i])) continue
+      for (let back = 4; back >= 2; back--) {
+        const c = cleanJobTitle(L[i - back])
+        if (i - back >= 0 && looksLikeJobTitle(c)) { add(c, null); break }
+      }
+    }
+    // B: the /jobs/view/ links (where the URLs come from): their first line is the title
+    for (const a of anchors || []) {
+      const href = String((a && a.href) || '')
+      if (!/\/jobs\/view\/\d+/.test(href)) continue
+      const url = href.split('?')[0]
+      add(String(a.text || '').split('\n').map((x) => x.trim()).find(Boolean) || '', url)
+    }
+    out.jobs = [...seen.values()].slice(0, 25)
+    if (out.openings == null && out.jobs.length) out.openings = out.jobs.length
+    return out
+  }
+
+  // \u2500\u2500 P6 Part F: the person's last posts, from the profile's Activity section (DevScout content-linkedin.js reads the same
+  // section: no extra visit). `cards` = [{ text, meta }] read from the post cards (meta = the "2w \u2022" line), or, as a fallback,
+  // the section's lines. The backend keeps only recent, on-topic posts (liscrape.keep_posts).
+  const AGO = /(?:^|\s|\u2022)(\d{1,3}\s?(?:mo|yr|min|m|h|d|w|y))\b/i
+  function parsePosts(cards, lines_) {
+    const out = []
+    for (const c of cards || []) {
+      const text = String((c && c.text) || '').replace(/\s+/g, ' ').trim()
+      const ago = (String((c && c.meta) || '').match(AGO) || [])[1]
+      if (text.length >= 20) out.push({ text: text.slice(0, 600), ago: ago ? ago.replace(/\s/g, '') : null })
+      if (out.length >= 3) break
+    }
+    if (out.length) return out
+    const L = (lines_ || []).map((x) => String(x).trim()).filter(Boolean)
+    for (let i = 0; i < L.length && out.length < 3; i++) {
+      const m = L[i].match(/^(\d{1,3}\s?(?:mo|yr|min|m|h|d|w|y))\s*\u2022/i)
+      if (!m) continue
+      const body = L.slice(i + 1).find((x) => x.length >= 40 && !/^\d+\s+(?:comments?|reposts?|reactions?)/i.test(x))
+      if (body) out.push({ text: body.slice(0, 600), ago: m[1].replace(/\s/g, '') })
+    }
+    return out
+  }
+
   function slugFromHref(href) {
     const m = String(href || '').match(/\/in\/([^/?#]+)/)
     return m ? decodeURIComponent(m[1]).toLowerCase() : ''
   }
 
-  const api = { num, parseAhrefs, ahrefsReady, parseAdsTransparency, parseGbp, parseCompanyAbout, parseProfileText, slugFromHref }
+  const api = { num, parseAhrefs, ahrefsReady, parseAdsTransparency, parseGbp, parseCompanyAbout, parseProfileText, slugFromHref,
+    parseCompanyJobs, parsePosts, looksLikeJobTitle }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   root.__metroParsers = api
 })(typeof self !== 'undefined' ? self : globalThis)

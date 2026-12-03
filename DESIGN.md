@@ -2467,3 +2467,30 @@ to L2's case (the approach); the card says which case was left out and why.
   is the first one); once a day (setting `crm_reminder_state.last_day`, and one try a day), after the Kyiv hour, only when
   something is due. It is a row in metro_send_log (`reminder:<day>`, no lead) and counts toward the mailbox's daily cap.
   "Send a test reminder now" ignores the day and the "nothing due" rule, never the mailbox, the address or TEST MODE.
+
+### How P6 built it, Part F (2026-12-03): DevScout's LinkedIn scrapers in the Metro extension (METRO_PLAN 17)
+- The rules live in `api/metro/liscrape.py`; the gate, the results and the deep queue call it.
+- WHO reads: LinkedIn pages (kinds `linkedin_profile`, `linkedin_company`, `linkedin_jobs`) go to SCRAPER accounts only
+  (metro_senders role "scraper"). A messenger (Artem's account) reads none unless Oleh switches "Also reads LinkedIn pages" on
+  (config_json `scrapes: true`; Senders tab). The daily cap per account and the week mode per account apply as before. DevScout's
+  monthly tally = this account's LinkedIn pages in the current PACIFIC month (LinkedIn's limit resets on the 1st, Pacific), counted
+  from metro_visit_log; shown in Senders. It is a guide: LinkedIn shows no counter.
+- A WALL (sign-in wall, checkpoint, captcha) pauses that account until Oleh clicks Resume; LinkedIn's COMMERCIAL USE LIMIT pauses it
+  until the 1st of the next Pacific month (config_json `scrape_paused`). Its leased LinkedIn jobs go back to the queue for another
+  account. An ordinary failure pauses nothing. The gate gives the reason ("paused: ...", "this account is a messenger ...").
+- WHICH leads (`liscrape.eligible`, used by `enrich.queue_deep`): a lead with a CHANNEL (email verified or domain_ok, or a
+  LinkedIn connection) that is SHORTLISTED, or not scored because no website was found. Ahrefs keeps the plain shortlist rule. The
+  domain finder's step d (a company with no website) still queues its one company page or profile, as the task allows.
+- HOW MUCH: per company once: the About page + the Jobs page (2 visits), however many leads it has; the person's profile per
+  eligible lead. The last posts come from the profile's Activity section, already on the page (no extra visit). `gate.enqueue`
+  never queues a LinkedIn page that is in the visit log for the last 30 days (Ahrefs and the other kinds are not affected).
+- WHAT is kept: `metro_companies.linkedin_jobs_json/_at` (a dated snapshot {openings, jobs[{title,url}]}); it reaches the hook
+  writer as `linkedin_company.jobs.*` evidence. An open PPC / SEO / paid-media title (`liscrape.PPC_ROLE`) becomes a "hiring" hook
+  at once, by rule (company scope, source path `linkedin_company.jobs.jobs[i].title`, the reading's date, the job URL as ref; the
+  same title is not added twice; at most 3). "hiring" is now the FIRST agency hook (chains.KIND_RANK). Posts: kept only when dated
+  (LinkedIn's "2w"), 90 days old or less and on-topic (work, clients, marketing); at most 3; stored as
+  `linkedin_profile.recent_activity` on the lead and read as person evidence.
+- The extension (0.4.0): `limits.js` builds the Jobs URL from the company slug only (`/company/<slug>/jobs/`);
+  `parsers.js` parseCompanyJobs (DevScout content-linkedin-jobs.js: the title 2-4 lines above "N days ago", plus the /jobs/view/
+  links for URLs; header, time and footer lines refused) and parsePosts; `scrape.js` jobs() (wall and limit checks, scrolls,
+  clicks nothing) and the Activity section in profile(). The wall and limit error texts are the ones the backend pauses on.

@@ -8,6 +8,27 @@ import { METRO } from '../theme.js'
 import { Btn, Err, Pill, card, input } from './ui.jsx'
 import { AccountWeekAndCaps } from './LinkedInWizard.jsx'
 
+// P6 Part F: who reads LinkedIn pages (scrapers always; a messenger only when switched on), DevScout's monthly tally (Pacific
+// month: LinkedIn's limit resets on the 1st, Pacific time) and the pause after a wall or a limit.
+export function ScrapeLine({ a, patch }) {
+  const p = a.paused
+  return (
+    <div data-testid="scrape-line" style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', fontSize: 12, color: 'rgba(0,12,14,0.7)' }}>
+      {a.role === 'scraper'
+        ? <span>Reads LinkedIn pages (company About and Jobs, profiles)</span>
+        : <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }} title="A messenger reads no LinkedIn pages unless this is on">
+            <input type="checkbox" checked={!!a.scrapes} onChange={(e) => patch(a.id, { scrapes: e.target.checked })} aria-label="Also reads LinkedIn pages" />
+            Also reads LinkedIn pages</label>}
+      <span>This month (Pacific, {a.month || '...'}): <b>{a.month_visits ?? 0}</b> LinkedIn pages</span>
+      {p && <>
+        <Pill color={METRO.error}>paused</Pill>
+        <span>{p.reason}{p.until ? ` · until ${String(p.until).slice(0, 10)}` : ' · until you resume it'}</span>
+        <Btn kind="ghost" small onClick={() => patch(a.id, { resume: true })}>Resume</Btn>
+      </>}
+    </div>
+  )
+}
+
 export default function SendersTab() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -25,7 +46,7 @@ export default function SendersTab() {
         <p style={{ margin: '0 0 10px', fontSize: 12, color: 'rgba(0,12,14,0.6)' }}>
           One Chrome profile per account, each with the Metro LinkedIn extension (folder <code>metro-linkedin</code>, load it at chrome://extensions).
           Open linkedin.com/feed once in a profile and it appears here. Today: {data ? `${data.visits} visits of ${data.cap}` : '...'}.
-          Up to 3 accounts are messengers (each with its own message caps); the others only scrape. Visits are counted before they happen and can never pass the cap.
+          Up to 3 accounts are messengers (each with its own message caps); the others only scrape (a messenger reads LinkedIn pages only with "Also reads LinkedIn pages" on). A sign-in wall pauses that account until you resume it; LinkedIn's monthly limit pauses it until the 1st (Pacific). Visits are counted before they happen and can never pass the cap.
         </p>
         <Err error={error} />
         {data && data.accounts.length === 0 && <div style={{ fontSize: 13 }}>No account has registered yet.</div>}
@@ -39,6 +60,7 @@ export default function SendersTab() {
                 aria-label="Daily cap" onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== a.daily_cap) patch(a.id, { daily_cap: v }) }} /></div></div>
             <div><Pill color={a.active ? '#1a9d5c' : 'rgba(0,12,14,0.5)'}>{a.active ? 'active' : 'off'}</Pill></div>
             <Btn kind="ghost" small onClick={() => patch(a.id, { active: !a.active })}>{a.active ? 'Switch off' : 'Switch on'}</Btn>
+            <ScrapeLine a={a} patch={patch} />
             {li[a.id] && <div style={{ gridColumn: '1 / -1' }}><AccountWeekAndCaps a={li[a.id]} onChanged={load} /></div>}
           </div>
         ))}

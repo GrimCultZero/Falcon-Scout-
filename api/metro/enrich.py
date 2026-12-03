@@ -448,9 +448,14 @@ def start_run(campaign_id: int, lead_ids: list[int] | None = None, *, fetch: web
 # ───────────────────────── layer 2: the deep readings, queued for the shortlist ─────────────────────────
 
 def queue_deep(s: Session, campaign: MetroCampaign, lead_ids: list[int] | None = None, *, now: datetime | None = None) -> dict:
-    """Queue the readings that need a browser and cost a visit or a shared seat, for SHORTLISTED leads only
-    (layer 1 at or above the threshold): the LinkedIn company page, the LinkedIn profile, and (niche campaigns only)
-    Ahrefs. Fresh readings are not queued again. Nothing here visits anything: the gate decides when and who."""
+    """Queue the readings that need a browser and cost a visit or a shared seat. Nothing here visits anything: the gate decides
+    when and who.
+      * Ahrefs (niche campaigns only): SHORTLISTED leads (layer 1 at or above the threshold), as before.
+      * LinkedIn (P6 Part F, METRO_PLAN 17; liscrape.eligible): a lead with a CHANNEL (a sendable email or a connection) that is
+        shortlisted, or not scored because no website was found. Per company at most 2 visits: the About page (website, team
+        size, specialties) and the Jobs page (open roles); the person's profile (its Activity section gives the last posts).
+        Fresh readings are not queued again, and gate.enqueue never queues a LinkedIn page visited in the last 30 days."""
+    from . import liscrape
     now = now or utcnow()
     days = _cache_days(s)
     min_fit = float(get_setting(s, "shortlist_min_fit", 50))
@@ -458,25 +463,35 @@ def queue_deep(s: Session, campaign: MetroCampaign, lead_ids: list[int] | None =
     q = s.query(MetroLead).filter(MetroLead.campaign_id == campaign.id, MetroLead.status == "new")
     if lead_ids is not None:
         q = q.filter(MetroLead.id.in_(lead_ids))
-    queued = {"linkedin_company": 0, "linkedin_profile": 0, "ahrefs": 0}
+    queued = {"linkedin_company": 0, "linkedin_jobs": 0, "linkedin_profile": 0, "ahrefs": 0}
     job_ids: list[int] = []
     considered = 0
+    no_linkedin: dict[str, int] = {}
+    seen_companies: set[int] = set()
+    li_days = int(days.get("linkedin_company", 30))
     for l in q.all():
-        if not shortlist_filter(l, min_fit):
+        comp = s.get(MetroCompany, l.company_id) if l.company_id else None
+        shortlisted = shortlist_filter(l, min_fit)
+        li_ok, why = liscrape.eligible(l, comp, min_fit)
+        if not shortlisted and not li_ok:
             continue
         considered += 1
-        comp = s.get(MetroCompany, l.company_id) if l.company_id else None
-        if comp is not None:
-            if (comp.linkedin_url and not fresh(comp.linkedin_page_at, int(days.get("linkedin_company", 30)),
-                                                 ok=snapshot_ok(comp.linkedin_page_json), now=now)
-                    and (j := gate.enqueue(s, "linkedin_company", comp.linkedin_url, company_id=comp.id, lead_id=l.id, campaign_id=campaign.id))):
-                queued["linkedin_company"] += 1
-                job_ids.append(j.id)
-            if (campaign.type == "niche" and comp.domain
-                    and not fresh(comp.ahrefs_at, int(days.get("ahrefs", 30)), ok=snapshot_ok(comp.ahrefs_json), now=now)
-                    and (j := gate.enqueue(s, "ahrefs", comp.domain, company_id=comp.id, campaign_id=campaign.id))):
-                queued["ahrefs"] += 1
-                job_ids.append(j.id)
+        if (shortlisted and comp is not None and campaign.type == "niche" and comp.domain
+                and not fresh(comp.ahrefs_at, int(days.get("ahrefs", 30)), ok=snapshot_ok(comp.ahrefs_json), now=now)
+                and (j := gate.enqueue(s, "ahrefs", comp.domain, company_id=comp.id, campaign_id=campaign.id))):
+            queued["ahrefs"] += 1
+            job_ids.append(j.id)
+        if not li_ok:
+            no_linkedin[why] = no_linkedin.get(why, 0) + 1
+            continue
+        if comp is not None and comp.id not in seen_companies and comp.linkedin_url:
+            seen_companies.add(comp.id)
+            for kind, at, raw_json in (("linkedin_company", comp.linkedin_page_at, comp.linkedin_page_json),
+                                       ("linkedin_jobs", comp.linkedin_jobs_at, comp.linkedin_jobs_json)):
+                if (not fresh(at, li_days, ok=snapshot_ok(raw_json), now=now)
+                        and (j := gate.enqueue(s, kind, comp.linkedin_url, company_id=comp.id, lead_id=l.id, campaign_id=campaign.id))):
+                    queued[kind] += 1
+                    job_ids.append(j.id)
         raw = json.loads(l.raw_json or "{}")
         prof = raw.get("linkedin_profile") or {}
         prof_at = None
@@ -485,12 +500,12 @@ def queue_deep(s: Session, campaign: MetroCampaign, lead_ids: list[int] | None =
                 prof_at = datetime.strptime(prof["fetched_at"], "%Y-%m-%dT%H:%M:%SZ")
             except ValueError:
                 prof_at = None
-        if l.profile_url and not fresh(prof_at, 30, ok=bool(prof.get("ok")), now=now) \
-                and (j := gate.enqueue(s, "linkedin_profile", l.profile_url, company_id=l.company_id, lead_id=l.id, campaign_id=campaign.id)):
+        if (l.profile_url and not fresh(prof_at, 30, ok=bool(prof.get("ok")), now=now)
+                and (j := gate.enqueue(s, "linkedin_profile", l.profile_url, company_id=l.company_id, lead_id=l.id, campaign_id=campaign.id))):
             queued["linkedin_profile"] += 1
             job_ids.append(j.id)
     s.commit()
-    return {"shortlisted_considered": considered, "queued": queued, "min_fit": min_fit, "job_ids": job_ids}
+    return {"shortlisted_considered": considered, "queued": queued, "min_fit": min_fit, "job_ids": job_ids, "no_linkedin": no_linkedin}
 
 
 def follow_jobs(campaign_id: int, job_ids: list[int], label: str = "Deep readings") -> str | None:

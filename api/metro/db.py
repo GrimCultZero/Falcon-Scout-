@@ -77,6 +77,8 @@ class MetroCompany(MetroBase):
     ahrefs_at = Column(DateTime, nullable=True)
     linkedin_page_json = Column(Text, nullable=True)
     linkedin_page_at = Column(DateTime, nullable=True)
+    linkedin_jobs_json = Column(Text, nullable=True)            # P6 Part F: the company's LinkedIn Jobs page (openings, titles)
+    linkedin_jobs_at = Column(DateTime, nullable=True)
     enrich_tried_at = Column(DateTime, nullable=True)            # an enrichment pass was attempted (F1: "not enriched yet")
     logo_data = Column(Text, nullable=True)                      # P3b: a small logo thumbnail as a data: URL (<= ~20 KB), from the site
     logo_source = Column(String, nullable=True)                  # apple-touch-icon | og:image | icon | linkedin | linkedhelper
@@ -416,7 +418,7 @@ class MetroScrapeJob(MetroBase):
     lookup, a Google Business Profile read, an Ahrefs read. The backend decides who gets what, and when."""
     __tablename__ = "metro_scrape_jobs"
     id = Column(Integer, primary_key=True, autoincrement=True)
-    kind = Column(String, nullable=False, index=True)            # linkedin_profile | linkedin_company | ads_transparency | gbp | ahrefs
+    kind = Column(String, nullable=False, index=True)            # linkedin_profile | linkedin_company | linkedin_jobs | ads_transparency | gbp | ahrefs | website
     target = Column(String, nullable=False)                      # URL, or the domain / search text
     company_id = Column(Integer, ForeignKey("metro_companies.id"), nullable=True, index=True)
     lead_id = Column(Integer, ForeignKey("metro_leads.id"), nullable=True, index=True)

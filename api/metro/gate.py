@@ -33,7 +33,7 @@ from .db import (MetroScrapeJob, MetroSender, MetroSetting, MetroVisitLog, get_s
 
 KYIV = ZoneInfo("Europe/Kyiv")
 HARD_MAX_VISITS = 80               # a typo in Settings can never raise a daily cap past this
-LINKEDIN_KINDS = ("linkedin_profile", "linkedin_company")
+LINKEDIN_KINDS = ("linkedin_profile", "linkedin_company", "linkedin_jobs")   # P6 Part F: the company's Jobs page (liscrape.py)
 BROWSER_KINDS = ("ads_transparency", "gbp", "ahrefs", "website")      # P4b: `website` = a site the backend could not read
 ALL_KINDS = LINKEDIN_KINDS + BROWSER_KINDS
 WEEK_MODES = ("metro", "linked_helper")
@@ -162,9 +162,14 @@ def register_account(s: Session, *, account_ref: str, label: str | None = None, 
 def sender_dict(s: Session, r: MetroSender) -> dict:
     day = today()
     visits = r.visits_today if r.counter_date == day else 0
+    from . import liscrape
+    p = liscrape.paused(r)
     return {"id": r.id, "kind": r.kind, "label": r.label, "account_ref": r.account_ref, "role": r.role,
             "chrome_profile": r.chrome_profile, "active": bool(r.active), "daily_cap": r.daily_cap,
-            "cap_today": _cap_for(s, r), "visits_today": visits, "day": day}
+            "cap_today": _cap_for(s, r), "visits_today": visits, "day": day,
+            # P6 Part F: who reads LinkedIn pages, the pause after a wall or a limit, DevScout's monthly tally
+            "scrapes": liscrape.can_scrape(r), "scrapes_set": r.role != "scraper" and liscrape.can_scrape(r), "paused": p,
+            "month": liscrape.pacific_month(), "month_visits": liscrape.month_visits(s, r.id)}
 
 
 def totals_today(s: Session) -> dict:
@@ -180,7 +185,7 @@ def totals_today(s: Session) -> dict:
 
 
 def update_account(s: Session, sender_id: int, *, role: str | None = None, daily_cap: int | None = None,
-                   active: bool | None = None, set_cap: bool = False) -> MetroSender:
+                   active: bool | None = None, set_cap: bool = False, scrapes: bool | None = None, resume: bool = False) -> MetroSender:
     r = s.get(MetroSender, sender_id)
     if r is None or r.kind != "linkedin":
         raise GateError("no such LinkedIn account", 404)
@@ -199,6 +204,11 @@ def update_account(s: Session, sender_id: int, *, role: str | None = None, daily
         r.daily_cap = int(daily_cap) if daily_cap is not None else None
     if active is not None:
         r.active = bool(active)
+    from . import liscrape
+    if scrapes is not None:                       # P6 Part F: a messenger that also reads LinkedIn pages (Oleh's choice)
+        liscrape.set_scrapes(r, scrapes)
+    if resume:                                    # P6 Part F: Oleh resumes an account a wall or a limit paused
+        liscrape.resume(r)
     s.commit()
     return r
 
@@ -210,6 +220,10 @@ def enqueue(s: Session, kind: str, target: str, *, company_id: int | None = None
     """Queue a job unless the same (kind, target) is already queued or leased. Returns the job, or None if it already waits."""
     if kind not in ALL_KINDS:
         raise GateError(f"unknown job kind {kind}", 400)
+    if kind in LINKEDIN_KINDS:                    # P6 Part F: never the same LinkedIn page twice within 30 days
+        from . import liscrape
+        if liscrape.visited_recently(s, kind, target):
+            return None
     dup = s.query(MetroScrapeJob).filter(MetroScrapeJob.kind == kind, MetroScrapeJob.target == target,
                                          MetroScrapeJob.status.in_(("queued", "leased"))).first()
     if dup is not None:
@@ -247,6 +261,14 @@ def next_job(s: Session, sender_id: int, kinds: list[str] | None = None, *, now:
         if not allowed:
             s.commit()
             return {"job": None, "reason": "Linked Helper week: no LinkedIn jobs", "week_mode": mode}
+    # P6 Part F: LinkedIn pages go to scraper accounts only (a messenger only when Oleh says so), never to a paused account
+    from . import liscrape
+    block = liscrape.scrape_block(sender, now)
+    if block:
+        allowed = [k for k in allowed if k not in LINKEDIN_KINDS]
+        if not allowed:
+            s.commit()
+            return {"job": None, "reason": block}
 
     # pacing: the gap since this account's last handed-out job
     last = s.query(MetroVisitLog).filter_by(sender_id=sender.id).order_by(MetroVisitLog.id.desc()).first()
@@ -271,7 +293,7 @@ def next_job(s: Session, sender_id: int, kinds: list[str] | None = None, *, now:
     if pick is None:
         s.commit()
         why = ("daily cap reached" if "cap" in skipped else
-               "Ahrefs batch limit for today reached" if "ahrefs" in skipped else "queue empty")
+               "Ahrefs batch limit for today reached" if "ahrefs" in skipped else block or "queue empty")   # P6 F: say why
         return {"job": None, "reason": why, "visits_today": sender.visits_today, "cap": cap}
 
     lo, hi = PACE["linkedin" if pick.kind in LINKEDIN_KINDS else "browser"]

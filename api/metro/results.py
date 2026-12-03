@@ -28,6 +28,8 @@ SCHEMAS = {
                                            "employees_on_linkedin": int, "followers": int, "about": str,
                                            "specialties": list, "headquarters": str, "founded": str, "company_type": str,
                                            "recent_posts": list}),
+    # P6 Part F: the company's LinkedIn Jobs page: the openings count and each job (title, location, age, link)
+    "linkedin_jobs": ("linkedin_jobs", {"openings": int, "jobs": list}),
     # P4b: the home page of a site the backend could not read (rescan.store_browser_reading analyses it like a backend fetch)
     "website": ("website_scan", {"html": str, "final_url": str, "title": str}),
     "linkedin_profile": (None, {"headline": str, "about": str, "location": str, "current_role": str, "current_company": str,
@@ -96,6 +98,12 @@ def complete_job(s: Session, job_id: int, sender_id: int, *, result: dict | None
     lead = s.get(MetroLead, job.lead_id) if job.lead_id else None
     if error or not isinstance(result, dict):
         job.status, job.error, job.finished_at = "failed", (error or "no result")[:500], now
+        # P6 Part F: a sign-in wall or LinkedIn's limit pauses THIS account (liscrape.pause_on_wall); the others go on
+        if job.kind in gate.LINKEDIN_KINDS:
+            from . import liscrape
+            from .db import MetroSender
+            if liscrape.pause_on_wall(s, s.get(MetroSender, sender_id), error, now):
+                job.error = f"{job.error} | the account is paused"[:500]
         col = SCHEMAS[job.kind][0]
         if company is not None and col and not _has_good(company, col):
             _store(company, col, {"ok": False, "error": (error or "no result")[:200]}, now)
@@ -121,6 +129,11 @@ def complete_job(s: Session, job_id: int, sender_id: int, *, result: dict | None
     if job.kind == "linkedin_profile":
         if lead is None:
             raise gate.GateError("the job has no lead", 409)
+        if "recent_activity" in data:                          # P6 Part F: only recent, on-topic posts, at most 3
+            from . import liscrape
+            snap["recent_activity"] = liscrape.keep_posts(result.get("recent_activity") if isinstance(result.get("recent_activity"), list) else [])
+            if not snap["recent_activity"]:
+                snap.pop("recent_activity")
         raw = json.loads(lead.raw_json or "{}")
         raw["linkedin_profile"] = snap
         lead.raw_json = json.dumps(raw, ensure_ascii=False)
@@ -137,6 +150,11 @@ def complete_job(s: Session, job_id: int, sender_id: int, *, result: dict | None
                 if taken is None:
                     company.domain, company.domain_source = n[0], "linkedin"
                     notes.append(f"domain {n[0]} from the LinkedIn company page")
+        if job.kind == "linkedin_jobs":                        # P6 Part F: an open PPC / SEO role is a hook at once (by rule)
+            from . import liscrape
+            n_h = liscrape.hiring_hooks(s, company, snap, job.campaign_id, now)
+            if n_h:
+                notes.append(f"{n_h} PPC / SEO opening(s) on LinkedIn: hiring hook added")
     job.status, job.result_json, job.finished_at, job.error = "done", json.dumps(snap, ensure_ascii=False), now, None
     s.commit()
     _score_after_reading(s, job, company, lead, notes)
