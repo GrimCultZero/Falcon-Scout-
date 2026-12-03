@@ -81,9 +81,11 @@ ITFORCE_FACTS_NICHE = ("IT Force: Google Ads, SEO and web development, working s
                        "mini-audit is the offer. Never say where the team is from.")
 ITFORCE_NUMBERS = {"2015"}
 
-# The order in which a hook kind makes a good angle fact (the service gap and the client niche first, Oleh 27 Nov).
-KIND_RANK = ["service_gap", "clients_niche", "case_study", "services", "partner_badge", "geography", "agency_age", "team_size",
-             "runs_ads", "hiring", "reviews", "public_voice", "founder_background",
+# The order in which a hook kind makes a good angle fact (the service gap and the client niche first, Oleh 27 Nov). P6 Part F
+# (METRO_PLAN 17): an open PPC / SEO / paid-media role is the strongest agency hook ("a behind-the-scenes team instead of a
+# hire"), so "hiring" comes first; it exists only when a stored field shows the opening (hooks.KIND_NEEDS).
+KIND_RANK = ["hiring", "service_gap", "clients_niche", "case_study", "services", "partner_badge", "geography", "agency_age", "team_size",
+             "runs_ads", "reviews", "public_voice", "founder_background",
              "site_tracking", "site_booking", "site_pages", "site_content", "site_speed"]
 NO_FACT_KINDS = {"role"}       # the intro says the role; it is not a fact to recite
 # A hook that is their positioning line in their own words ("They position themselves as ...") is never a fact to recite: the

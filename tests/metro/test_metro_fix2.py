@@ -425,6 +425,7 @@ with Session(eng) as s:
         comp.linkedin_url = f"https://www.linkedin.com/company/deep-{comp_id}/"
         l = s.get(mdb.MetroLead, lid)
         l.fit_score, l.status, l.persona_verdict = 80.0, "new", "keep"
+        l.email, l.email_status = f"owner{lid}@deep.example", "verified"     # P6 Part F: LinkedIn is read only for a lead with a channel
     s.commit()
     q = en.queue_deep(s, s.get(mdb.MetroCampaign, c3), [dl1, dl2])
     check(len(q["job_ids"]) == sum(q["queued"].values()) and len(q["job_ids"]) >= 2, f"queue_deep reports the job ids it queued ({len(q['job_ids'])})")

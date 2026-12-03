@@ -113,6 +113,8 @@ class AccountPatch(BaseModel):
     role: str | None = None
     daily_cap: int | None = None
     active: bool | None = None
+    scrapes: bool | None = None          # P6 Part F: a messenger that also reads LinkedIn pages
+    resume: bool = False                 # P6 Part F: lift a pause after a wall or a limit
 
 
 class ResultIn(BaseModel):
@@ -143,7 +145,7 @@ def accounts_patch(sender_id: int, body: AccountPatch):
     with Session(get_engine()) as s:
         try:
             r = gate.update_account(s, sender_id, role=body.role, daily_cap=body.daily_cap, active=body.active,
-                                    set_cap="daily_cap" in body.model_fields_set)
+                                    set_cap="daily_cap" in body.model_fields_set, scrapes=body.scrapes, resume=body.resume)
             return gate.sender_dict(s, r)
         except gate.GateError as e:
             raise _err(e)

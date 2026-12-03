@@ -6,8 +6,9 @@
   const HARD_MAX_VISITS = 80
   const DEFAULT_VISITS = 60
   // P4b: 'website' = the home page of a company site the backend could not read (never LinkedIn; allowed in both week modes)
-  const JOB_KINDS = ['linkedin_profile', 'linkedin_company', 'ads_transparency', 'gbp', 'ahrefs', 'website']
-  const LINKEDIN_KINDS = ['linkedin_profile', 'linkedin_company']
+  // P6 Part F: 'linkedin_jobs' = the company's Jobs page (open roles; a PPC / SEO opening is the agency line's top hook)
+  const JOB_KINDS = ['linkedin_profile', 'linkedin_company', 'linkedin_jobs', 'ads_transparency', 'gbp', 'ahrefs', 'website']
+  const LINKEDIN_KINDS = ['linkedin_profile', 'linkedin_company', 'linkedin_jobs']
   const POLL_SECONDS = 60          // alarms below 30 s are not reliable; the backend paces within this
   const JOB_TIMEOUT_MS = 90000
 
@@ -23,6 +24,10 @@
     if (kind === 'linkedin_company') {
       const m = t.match(/^(?:https?:\/\/)?(?:www\.)?linkedin\.com\/company\/([A-Za-z0-9%_\-]+)\/?/i)
       return m ? `https://www.linkedin.com/company/${m[1]}/about/` : null
+    }
+    if (kind === 'linkedin_jobs') {
+      const m = t.match(/^(?:https?:\/\/)?(?:www\.)?linkedin\.com\/company\/([A-Za-z0-9%_\-]+)\/?/i)
+      return m ? `https://www.linkedin.com/company/${m[1]}/jobs/` : null
     }
     if (kind === 'ads_transparency') {
       if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(t)) return null

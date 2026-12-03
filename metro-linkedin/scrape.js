@@ -57,6 +57,22 @@
     }
     const conn = text().match(/([\d,+]+)\s+connections?/i)
     if (conn) out.connections = conn[1]
+    // P6 Part F: the person's last 2-3 posts, from the Activity section already on this page (no extra visit). The backend
+    // keeps only recent, on-topic ones (liscrape.keep_posts).
+    try {
+      const head = [...document.querySelectorAll('section h2, section .pvs-header__title')].find((e) => /^\s*Activity\s*$/i.test(e.textContent || ''))
+      const sec = head ? head.closest('section') : null
+      if (sec) {
+        const cards = [...sec.querySelectorAll('[data-urn*="ugcPost"], [data-urn*="activity"], .feed-shared-update-v2, li.profile-creator-shared-feed-update__container, ul > li')]
+          .slice(0, 6).map((c) => {
+            const body = c.querySelector('.feed-shared-text, .update-components-text, .break-words, .feed-mini-update-commentary__text')
+            const meta = c.querySelector('.update-components-actor__sub-description, .feed-shared-actor__sub-description, .feed-mini-update-contextual-description__text, time')
+            return { text: norm(body ? body.innerText : ''), meta: norm(meta ? meta.innerText || meta.textContent : '') }
+          }).filter((c) => c.text)
+        const posts = P().parsePosts(cards, String(sec.innerText || '').split('\n'))
+        if (posts.length) out.recent_activity = posts
+      }
+    } catch (_) { /* posts stay unread */ }
     return Object.keys(out).length ? { ok: true, result: out } : { ok: false, error: 'nothing readable on the profile' }
   }
 
@@ -74,6 +90,21 @@
     const about = document.querySelector('section p, .org-page-details-module__card-spacing p')
     if (about) out.about = norm(about.textContent).slice(0, 1500)
     return Object.keys(out).length > 1 ? { ok: true, result: out } : { ok: false, error: 'nothing readable on the company page' }
+  }
+
+  // ───────── LinkedIn company Jobs page (P6 Part F; DevScout content-linkedin-jobs.js) ─────────
+  // Reads the open roles as the page lists them; a PPC / SEO / paid-media one becomes a "hiring" hook on the backend.
+  async function jobs() {
+    if (walled()) return { ok: false, error: 'LinkedIn showed a sign-in wall' }
+    if (limited()) return { ok: false, error: 'LinkedIn commercial use limit reached' }
+    const ok = await waitFor(() => document.querySelector('h1') && (/\bago\b|job openings?|no (?:open )?jobs|doesn.t have any/i.test(text())
+      || document.querySelector('a[href*="/jobs/view/"]')), 20000)
+    if (!ok) return { ok: false, error: 'jobs page did not load' }
+    await sleep(1500)
+    await scrollDown(3)
+    const anchors = [...document.querySelectorAll('a[href*="/jobs/view/"]')].slice(0, 60)
+      .map((a) => ({ href: a.href, text: String(a.innerText || a.textContent || '') }))
+    return { ok: true, result: P().parseCompanyJobs(text(), anchors) }
   }
 
   // ───────── Google Ads Transparency ─────────
@@ -133,6 +164,7 @@
     try {
       if (kind === 'linkedin_profile') return await profile()
       if (kind === 'linkedin_company') return await company()
+      if (kind === 'linkedin_jobs') return await jobs()
       if (kind === 'ads_transparency') return await ads()
       if (kind === 'gbp') return await gbp()
       if (kind === 'ahrefs') return await ahrefs()

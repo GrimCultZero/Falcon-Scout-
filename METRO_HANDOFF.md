@@ -1305,3 +1305,40 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   2. After a mailbox exists: type his own address (or keep the test address offered), pick the hour, Switch on; "Send a test
      reminder now" checks it. With TEST MODE on it only goes to a test address of the mailbox.
   3. Set the temperature and the next step on each replied card.
+
+#### Part F - LinkedIn scraping (DevScout's scrapers ported) - DONE (code + tests + a Senders check on a COPY; NOT run in a logged-in Chrome)
+- Commit: metro/phase-6, 377ed41 feat(metro): P6 Part F - DevScout's LinkedIn scrapers
+- Done: the Metro extension (0.4.0) reads a company's LinkedIn Jobs page (new job kind `linkedin_jobs`) and the person's last
+  2-3 posts (from the profile's Activity section, on the profile visit it already makes). The About page (website, team size,
+  specialties) was already read. An open PPC / SEO / paid-media role becomes a "hiring" hook at once (by rule, with its source and
+  date), and "hiring" is now the first agency hook. Posts are kept only when dated, 90 days old or less and about work; they reach
+  the hook writer as person evidence.
+  Rules: only shortlisted leads with a channel (a verified / domain_ok email or a LinkedIn connection), or a company with no
+  website yet; per company at most 2 visits (About + Jobs); never the same page twice in 30 days. LinkedIn pages go to SCRAPER
+  accounts; a messenger only with "Also reads LinkedIn pages" on. Each account: its own daily cap, week mode and DevScout's
+  monthly tally (Pacific month, shown in Senders). A sign-in wall pauses that account until Resume; LinkedIn's commercial use
+  limit pauses it until the 1st of the next Pacific month; its leased LinkedIn jobs go back to the queue for another account.
+- Acceptance: tests/metro/test_metro_p6f.py ALL PASS (scratch DB, synthetic leads; the Jobs and posts parsers run in Node on
+  sample page text; static checks of scrape.js, limits.js and the manifest). Full run: 83 JS ok, 62 of 63 Python ok
+  (test_country_codes.py, live DB, as before). Updated: phase2 (the messenger gets no LinkedIn page; deep needs a channel), fix2
+  (its deep leads get an email), the 0.4.0 version pins.
+- Scratch check on a COPY: Senders shows Artem's account as a messenger with "Also reads LinkedIn pages", the monthly tally
+  (Pacific 2026-12: 0); the switch saved; a pause written ON THE COPY showed the orange "paused" pill, the reason and Resume;
+  Resume cleared it.
+- Decisions made on my own (need Oleh's OK):
+  a. The posts come from the profile's Activity section (no third visit), so "1-2 visits per company" stays About + Jobs.
+  b. A wall pauses until Oleh resumes it; the monthly limit lifts itself on the 1st (Pacific).
+  c. Artem's account is a messenger and reads nothing now. Until the 2 scraper accounts register, NO LinkedIn page is read
+     unless Oleh switches "Also reads LinkedIn pages" on for it.
+  d. "Channel" = an email Metro may send to (verified or domain_ok) or a LinkedIn connection; a catch-all/unknown email is not one.
+  e. A hiring hook is made only for PPC / SEO / paid-media titles ("Marketing Manager" alone is not one); at most 3 per reading.
+  f. The domain finder's single page for a company with no website is still queued (the task's "or no website yet").
+- Questions for Oleh: should a catch-all email count as a channel? Should the posts window be 90 days (now) or shorter?
+- NEEDS OLEH'S LOGGED-IN CHROME (not verified here; the LinkedIn page markup was not seen live):
+  1. chrome://extensions > Metro LinkedIn > Reload (version 0.4.0) in every profile.
+  2. Senders: set the 2 new accounts' role to "scraper" when they register (open linkedin.com/feed once in each profile).
+  3. Queue deep readings for a few shortlisted leads with an email; check one company's Jobs reading (the lead panel / evidence
+     shows `linkedin_company.jobs`) against its real Jobs page, and that a PPC/SEO opening made a hiring hook.
+  4. Check one profile reading has `recent_activity` when the person has posted recently. If the Activity section is not
+     found (LinkedIn changes its markup), the profile is still read; only the posts are missing. Tell me and I will adjust.
+  5. If an account hits a wall: it shows "paused" in Senders; sign in again in that Chrome profile, then Resume.

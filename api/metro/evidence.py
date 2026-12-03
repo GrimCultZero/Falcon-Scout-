@@ -155,7 +155,7 @@ def company_evidence(company: MetroCompany | None, leads: list[MetroLead], segme
     if company is None:
         return items
     for col, root in (("website_scan", "website"), ("pagespeed", "pagespeed"), ("ads", "ads"), ("gbp", "gbp"),
-                      ("ahrefs", "ahrefs"), ("linkedin_page", "linkedin_company")):
+                      ("ahrefs", "ahrefs"), ("linkedin_page", "linkedin_company"), ("linkedin_jobs", "linkedin_company.jobs")):
         snap = _load(getattr(company, f"{col}_json"))
         at = getattr(company, f"{col}_at")
         if not (isinstance(snap, dict) and snap.get("ok")) or at is None:
