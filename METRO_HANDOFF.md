@@ -1342,3 +1342,15 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   4. Check one profile reading has `recent_activity` when the person has posted recently. If the Activity section is not
      found (LinkedIn changes its markup), the profile is still read; only the posts are missing. Tell me and I will adjust.
   5. If an account hits a wall: it shows "paused" in Senders; sign in again in that Chrome profile, then Resume.
+
+#### P6 closing summary (2026-12-03) - ALL PARTS A-F DONE, each merged to main and pushed
+- Merges on main: A 23eb166, B f3a8f57, C dd06fb4, D 74b8c68, E 9dac572, F bece712. The entry header above still says IN
+  PROGRESS (sections are append-only); this section closes it: P6 is DONE.
+- Tests at the end: 83 JS suites ok; 62 of 63 Python suites ok (test_country_codes.py reads the live DB, failing before P6 too).
+- Nothing was run on the live app or the live DB; every browser check was on a COPY through tools/scratch_check.py. No live model
+  call, no real email, nothing through LinkedIn. The live app was not restarted: restart it (falconscout.bat) to pick up P6.
+- Oleh's by-hand list, all Parts: see each Part's "What Oleh does by hand" / "NEEDS OLEH'S LOGGED-IN CHROME". The ones that
+  matter first: reload the Metro LinkedIn extension (0.4.0) in every Chrome profile; set the new accounts to "scraper"; turn on
+  desktop alerts in CRM > Reminders.
+- Open decisions for Oleh are listed under each Part ("Decisions made on my own" and "Questions for Oleh").
+- The next session starts from: the P7 task in METRO_TASK.md (none is written yet), or Oleh's answers to the questions above.
