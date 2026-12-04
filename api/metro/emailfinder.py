@@ -45,6 +45,11 @@ INVALID_WORDS = {"invalid", "undeliverable", "bounced", "risky_invalid", "bad"}
 STATUSES = ("unverified", "domain_ok", "verified", "invalid", "catch_all")
 # P4a: `catch_all` = Hunter's "accept_all": the company's server accepts any address, so this one could not be confirmed. It is
 # NOT sendable until Oleh marks it verified, and the free domain check never turns it into `domain_ok` (its domain does take mail).
+# P7 Part A item 3 (Oleh, 3 Dec, METRO_PLAN 34 (3)): a catch-all address is NOT a channel until Oleh clicks "I verified it" on the
+# lead (stored with date and who: email_verified_by / email_verified_at). Until then the lead counts as having no email (LinkedIn
+# only, or no channel): email_sendable() and every channel test built on it say no. REVIEW this with the 25 Dec 2026
+# email-verification decision (METRO_PLAN "Email verification" row).
+CATCH_ALL_PANEL = "Catch-all: not used until verified"
 NOT_RECHECKED = ("verified", "catch_all")
 
 
@@ -369,12 +374,18 @@ def start_mx_check(campaign_id: int, *, include_checked: bool = True, mx: MxLook
     return {"started": True, "total": len(targets), "progress_id": rid, "addresses": sum(len(v) for v in targets.values())}
 
 
-def mark_email(s: Session, lead: MetroLead, status: str) -> MetroLead:
-    """Oleh's own call on an address (he checked it another way)."""
+def mark_email(s: Session, lead: MetroLead, status: str, by: str | None = None) -> MetroLead:
+    """Oleh's own call on an address (he checked it another way). "verified" by hand is stored with who and when (P7: a catch-all
+    address becomes a channel only through this)."""
     if status not in STATUSES:
         raise ValueError("status must be one of " + ", ".join(STATUSES))
     if not lead.email:
         raise ValueError("this lead has no email")
     lead.email_status, lead.email_verified, lead.email_checked_at = status, status == "verified", utcnow()
+    if status == "verified":
+        lead.email_verified_by = (str(by or "").strip() or "Oleh")[:60]
+        lead.email_verified_at = lead.email_checked_at
+    else:
+        lead.email_verified_by = lead.email_verified_at = None
     s.commit()
     return lead

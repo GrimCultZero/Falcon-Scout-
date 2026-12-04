@@ -1354,3 +1354,49 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   desktop alerts in CRM > Reminders.
 - Open decisions for Oleh are listed under each Part ("Decisions made on my own" and "Questions for Oleh").
 - The next session starts from: the P7 task in METRO_TASK.md (none is written yet), or Oleh's answers to the questions above.
+
+---
+
+### 2026-12-04 19:10 Kyiv - P7, Oleh's 3 Dec answers + the pre-campaign spam test + the mini-audit draft (Parts A-C) - IN PROGRESS (sections below are added Part by Part)
+- Model and effort used: Claude Opus 5.5 (Claude Code), default effort.
+- Rules kept: no live model call (everything here is rule-based; tests use stand-ins); the live DB was never opened for writing;
+  browser checks only through tools/scratch_check.py --copy-live.
+
+#### Part A - Oleh's 3 Dec answers (METRO_PLAN 34) - DONE
+- Commit: metro/phase-7, ddb97aa feat(metro): P7 Part A - Oleh's 3 Dec answers
+- Done:
+  1. Niche check, non-agencies only. The stored facts now say agency / not an agency / unclear (rule-based, `linecheck.agency_kind`).
+     An AGENCY under 50 = "Agency line: no (...) · a marketing agency, so never the direct line": not shortlisted, not suppressed,
+     never offered to the direct line. UNCLEAR = "Agency? Check by hand", goes nowhere until Oleh picks "Agency" / "Not an agency"
+     in the lead panel (stored with the date; "Clear" gives it back to the rules). Only clearly-not-agency leads get the direct
+     check. Leads P6 had moved to the direct line that are agencies go back to their agency campaign with the reason, their unsent
+     direct drafts cancelled; one already approved or contacted there stays, with a note. This runs ONCE at start (and on "Check now").
+  2. Prospect cards: default next step "Look at them: reach out personally?" due 90 days after the card. Held (no date) while a wave
+     of the company is written / scheduled / sending; while it rests, due 90 days after the rest ends; Oleh's own step (or his
+     cleared one) is never touched; a reply drops it; it shows in the "due today" pop-up like any step (and not while a wave runs).
+  3. Catch-all: not a channel until "I verified it" (stored with who and when, shown in the panel); the panel says "Catch-all: not
+     used until verified"; a different address clears the verification. Note in emailfinder.py and DESIGN.md: review on 25 Dec.
+  4. Posts: every on-topic post is stored (older and undated too); only the last 90 days, counted from today, reach the hooks.
+- Acceptance: tests/metro/test_metro_p7a.py ALL PASS (scratch DB, synthetic leads; node checks of the UI helpers). P6F's posts pins
+  moved to the new rule. Full run: 83 JS suites ok; Python: every Metro suite ok; 2 non-Metro failures that were there before
+  P7: test_country_codes.py (reads the live DB) and test_focus_filter_wiring.py (its test window "2026-11-19 .. 2026-12-03" is
+  hard-coded and ended yesterday; Upwork side, not touched here).
+- Scratch check on a COPY (C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261204-185205\upwork_jobs_copy.db, 1440x900): the
+  start-up re-check ran once (182 leads checked, 0 moved back: the live data has no moved lead, P6's moves were on a copy). The
+  box now reads: 0 direct candidates (P6 showed 7, mostly small agencies), 28 agencies under 50, 12 "Agency? Check by hand", 1
+  could fit once measured, 62 need a company. "Not an agency" on Baytech Digital (ON THE COPY) stored the pick with its date and
+  sent it to the direct check. CRM > Prospects: 15 cards, each "Look at them: reach out personally? · held while a wave runs" (all
+  15 have chain drafts). Ali Kanchwala's panel showed "Catch-all: not used until verified"; "I verified it" (ON THE COPY) showed
+  "Verified by hand: Oleh, 2026-12-04".
+- Decisions made on my own (need Oleh's OK):
+  a. Agency rules: white label, or 2+ marketing services on the site = agency; 1 service + a marketing name or industry = agency;
+     1 service + another industry = not an agency; no service + a marketing name or industry = unclear. "Web design" and
+     "e-commerce" alone never count (a footer credit, a shop).
+  b. Leads P6 moved that the rules cannot tell are moved back too (they go nowhere until Oleh picks), not only clear agencies.
+  c. "Who" verified = "Oleh" by default (Metro has no login); the API accepts another name.
+  d. A default step is "Oleh's" as soon as he edits the step or its day (even to clear it).
+  e. Hooks already written from a post that later ages past 90 days stay; only new hook runs see the window.
+- Questions for Oleh: are the 12 "check by hand" names (mostly "... Media" / "... Digital" with no service on their site) worth a
+  stronger rule, e.g. "Agency" in the company name = an agency?
+- What Oleh does by hand: restart Metro on the new code (the re-check runs once at start); open Shortlist > Check for the direct
+  line > "Agency? Check by hand" and pick Agency / Not an agency in each lead panel.

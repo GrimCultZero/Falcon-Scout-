@@ -2494,3 +2494,32 @@ to L2's case (the approach); the card says which case was left out and why.
   `parsers.js` parseCompanyJobs (DevScout content-linkedin-jobs.js: the title 2-4 lines above "N days ago", plus the /jobs/view/
   links for URLs; header, time and footer lines refused) and parsePosts; `scrape.js` jobs() (wall and limit checks, scrolls,
   clicks nothing) and the Activity section in profile(). The wall and limit error texts are the ones the backend pauses on.
+
+### How P7 built it, Part A (2026-12-04): Oleh's 3 Dec answers (METRO_PLAN 34)
+- **Niche check, non-agencies only** (`linecheck.agency_kind`, rule-based). Before the direct check the stored facts say agency /
+  not_agency / unclear. Agency: white label on the site, or 2+ marketing services named (PPC, Google Ads, SEO, social, branding,
+  content, email), or 1 service plus a marketing industry (Linked Helper or the LinkedIn About page) or a marketing name ("... Media",
+  "... Digital", "... Marketing"). Not an agency: no service named and nothing marketing in the name or industry, or 1 service and
+  another industry (a "SEO by ..." footer credit). Everything else = unclear. "web design" and "e-commerce" never count (a dentist's
+  footer, a shop). An AGENCY under 50 is state `agency_rejected`: dropped from the agency line as before (not shortlisted, NOT
+  suppressed), never routed to the direct line. UNCLEAR = `agency_unclear`, "Agency? Check by hand": it goes nowhere until Oleh
+  picks "Agency" / "Not an agency" in the lead panel (`line_json.agency_pick` {value, at}; a pick beats the rules; Clear hands it
+  back to them). A shortlisted lead (fit 50+) the rules call agency or unclear stays on the agency line.
+- Leads P6 already moved to the direct line (`linecheck.repair_moved`): an agency, or one the rules cannot tell, goes back to its
+  agency campaign (the same row), says why (`moved_back`), and its unsent direct drafts are CANCELLED (kept as history, the chain is
+  "not written"). One already approved or contacted on the direct line stays there with a `wrong_line` note. "Agency" picked on a
+  moved lead brings it back too. Runs once at start when `linecheck.RULES_VERSION` changes (`db.p7_line_recheck`, result in the
+  setting `line_recheck_last`), and on every "Check now".
+- **Prospect cards' default next step** (`crm.apply_default`, from `crm.sync`): "Look at them: reach out personally?" due 90 days
+  after the card was made. While any usable lead of the company is in a wave (written, scheduled, sending) the step is HELD (no date,
+  `next_step_held` says why); while one rests its date is 90 days after the rest ends; after the rest, the later of card + 90 and
+  rest end + 90. `next_step_origin`: default | oleh. Any edit of the step or its day (an empty one too) makes it Oleh's: Metro never
+  touches it again. A reply drops the default (the card is a Replied card now); an opt-out archives the card (P6). The "due today"
+  pop-up lists a due default like any step, and re-checks it live, so a wave written after the last sync makes no noise.
+- **Catch-all emails**: not a channel until Oleh clicks "I verified it" (P4a already kept them unsendable; P7 stores
+  `email_verified_by` / `email_verified_at`, shows "Catch-all: not used until verified" in the lead panel and who verified it once
+  done). A different address on the lead clears who and when (an attribute listener on `MetroLead.email`). Until then the lead
+  counts as having no email: LinkedIn only, or no channel. REVIEW with the 25 Dec 2026 email-verification decision.
+- **LinkedIn posts window**: every on-topic post is stored (up to 6, older and undated ones too, with `posted_on` = reading day
+  minus LinkedIn's age), but only `liscrape.usable_posts` reach the hook writer: dated, from the last 90 days counted from TODAY, at
+  most 3. A post ages out of the evidence by itself.

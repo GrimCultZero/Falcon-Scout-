@@ -13,6 +13,12 @@ Cards (one table, metro_crm_cards; ONE card per COMPANY, the person on it = the 
   * Each card carries the person, the company, the line (agency / direct), the conversation (what we sent + what they wrote, from
     metro_touches and metro_replies, nothing copied), the next step with its due day, and dated notes.
 
+  * P7 Part A item 2 (Oleh, 3 Dec, METRO_PLAN 34 (2)): a Prospect card gets a DEFAULT next step "Look at them: reach out
+    personally?" due 90 days after the card was made, only while the company is NOT in play: while a wave of any of its leads is
+    written, scheduled or sending, the step is held (no date); while a lead rests, its date is 90 days after the rest ends (and
+    the later of that and card + 90). It never overwrites a step Oleh set (or cleared); a reply turns the card into a Replied
+    card and drops the default; an opt-out archives the card (as P6). `apply_default` keeps it right (sync, every CRM open).
+
 Reminders:
   * `due` = what needs Oleh today: next steps due today or overdue, emails ready to send (the Email Wizard's "due" rows), waves due,
     and replies he has not opened. The "due today" pop-up and the daily reminder email read it.
@@ -41,6 +47,8 @@ TEMPS = ("hot", "warm", "cold")
 LINE = {"agency": "agency", "niche": "direct"}
 DEAD_LEAD = ("excluded", "junk", "invalid")
 REMINDER_DEFAULT = {"on": False, "to": "", "hour": 9}
+DEFAULT_STEP = "Look at them: reach out personally?"
+DEFAULT_STEP_DAYS = 90
 
 
 # ───────────────────────── small helpers ─────────────────────────
@@ -97,6 +105,8 @@ def on_reply(s: Session, lead: MetroLead, *, channel: str, at: datetime, snippet
     c.campaign_id = c.campaign_id or lead.campaign_id
     c.archived, c.archived_at, c.archived_reason = False, None, None
     c.seen_at = None                                          # not opened since this reply: the CRM dot and the desktop alert
+    if c.next_step_origin == "default":                       # P7: the Prospect's default step is not a step for a reply
+        c.next_step = c.next_due = c.next_step_origin = c.next_step_held = None
     return c
 
 
@@ -123,6 +133,66 @@ def prospect_ids(s: Session, campaign: MetroCampaign) -> list[int]:
     top = leads[:max(1, math.ceil(len(leads) * PROSPECT_SHARE))]
     seg = "agency" if campaign.type == "agency" else "niche"
     return [l.id for l in top if len(chains.usable_facts(hk.hooks_query(s, l).all(), seg)) >= PROSPECT_MIN_HOOKS]
+
+
+# ───────────────────────── P7: the Prospect card's default next step ─────────────────────────
+
+def _plus_days(iso: str, days: int) -> str:
+    return (date.fromisoformat(iso) + timedelta(days=days)).isoformat()
+
+
+def play_state(s: Session, c: MetroCrmCard, today: str | None = None) -> tuple[str, str | None, int | None]:
+    """(wave | rest | free, the day the rest ends or the last rest ended, the wave number) for the card's company: "wave" while
+    any usable lead's chain is written, scheduled or sending; "rest" while one rests; else "free"."""
+    from . import waves
+    lead = s.get(MetroLead, c.lead_id)
+    if lead is None:
+        return "free", None, None
+    rest_ends: list[str] = []
+    resting: list[str] = []
+    for l in company_leads(s, lead):
+        if not usable_lead(l):
+            continue
+        st = waves.cycle_state(s, l, today=today)
+        if st["state"] == "in_wave":
+            return "wave", None, l.current_cycle
+        if st.get("rest_until"):
+            (resting if st["state"] == "resting" else rest_ends).append(st["rest_until"])
+    if resting:
+        return "rest", max(resting), None
+    return "free", (max(rest_ends) if rest_ends else None), None
+
+
+def default_step(s: Session, c: MetroCrmCard, today: str | None = None) -> dict:
+    """What the default step is now: {"due": day | None, "held": why | None}."""
+    today = today or kyiv_today()
+    made = kyiv_today(c.created_at) if c.created_at else today
+    base = _plus_days(made, DEFAULT_STEP_DAYS)
+    state, day, wave = play_state(s, c, today)
+    if state == "wave":
+        return {"due": None, "held": f"held while wave {wave or 1} runs: due {DEFAULT_STEP_DAYS} days after it and its rest end"}
+    if state == "rest":
+        return {"due": max(base, _plus_days(day, DEFAULT_STEP_DAYS)),
+                "held": f"moved: resting until {day}, so due {DEFAULT_STEP_DAYS} days after the rest ends"}
+    if day:
+        return {"due": max(base, _plus_days(day, DEFAULT_STEP_DAYS)), "held": None}
+    return {"due": base, "held": None}
+
+
+def apply_default(s: Session, c: MetroCrmCard, today: str | None = None) -> bool:
+    """Set or move the Prospect card's default step. Never a card whose step Oleh set (or cleared), never a Replied or archived
+    card. True when something changed."""
+    if c.stage != "prospect" or c.archived or c.next_step_origin == "oleh":
+        return False
+    if c.next_step_origin is None and (c.next_step or c.next_due):
+        c.next_step_origin = "oleh"                           # a step set before P7 is his
+        return True
+    d = default_step(s, c, today)
+    new = (DEFAULT_STEP, d["due"], "default", d["held"])
+    if (c.next_step, c.next_due, c.next_step_origin, c.next_step_held) == new:
+        return False
+    c.next_step, c.next_due, c.next_step_origin, c.next_step_held = new
+    return True
 
 
 SYNC_LOCK = threading.Lock()
@@ -160,8 +230,12 @@ def sync(s: Session, now: datetime | None = None) -> dict:
         if why:
             c.archived, c.archived_at, c.archived_reason = True, now, why
             archived += 1
+    today = kyiv_today(now)
+    stepped = 0
+    for c in s.query(MetroCrmCard).filter(MetroCrmCard.archived.is_(False), MetroCrmCard.stage == "prospect").all():
+        stepped += 1 if apply_default(s, c, today) else 0
     s.flush()
-    return {"prospects_added": added, "archived": archived}
+    return {"prospects_added": added, "archived": archived, "default_steps": stepped}
 
 
 # ───────────────────────── reading a card ─────────────────────────
@@ -196,6 +270,7 @@ def card_row(s: Session, c: MetroCrmCard, today: str | None = None) -> dict:
             "line": LINE.get(camp.type) if camp else None, "fit": lead.fit_score if lead else None,
             "temperature": c.temperature, "suggested": c.temperature_suggested, "tag": c.triage_tag, "channel": c.channel,
             "at": _iso(c.last_reply_at), "snippet": c.last_snippet, "next_step": c.next_step, "next_due": c.next_due,
+            "next_step_origin": c.next_step_origin, "next_step_held": c.next_step_held,
             "due": bool(c.next_due and c.next_due <= today and not c.archived), "unseen": unseen(c),
             "archived": c.archived, "archived_reason": c.archived_reason, "archived_at": _iso(c.archived_at),
             "notes": len(_notes(c)), "created_at": _iso(c.created_at)}
@@ -240,13 +315,16 @@ def update(s: Session, c: MetroCrmCard, body: dict) -> MetroCrmCard:
         if t not in (*TEMPS, None, ""):
             raise ValueError("temperature is hot, warm or cold")
         c.temperature, c.temperature_at = (t or None), utcnow()
-    if "next_step" in body:
-        c.next_step = (str(body["next_step"] or "").strip() or None)
     if "next_due" in body:
         d = str(body["next_due"] or "").strip()[:10]
         if d:
             date.fromisoformat(d)                             # ValueError on a bad day
+    if "next_step" in body:
+        c.next_step = (str(body["next_step"] or "").strip() or None)
+    if "next_due" in body:
         c.next_due = d or None
+    if "next_step" in body or "next_due" in body:             # P7: his step (or his empty one) from now on: Metro never moves it
+        c.next_step_origin, c.next_step_held = "oleh", None
     note = str(body.get("note") or "").strip()
     if note:
         c.notes_json = json.dumps([*_notes(c), {"at": utcnow().isoformat(), "text": note[:4000]}], ensure_ascii=False)
@@ -268,6 +346,10 @@ def due(s: Session, today: str | None = None) -> dict:
     steps = []
     for c in s.query(MetroCrmCard).filter(MetroCrmCard.archived.is_(False), MetroCrmCard.next_due.isnot(None)).all():
         if c.next_due and c.next_due <= today:
+            if c.next_step_origin == "default" and c.stage == "prospect":
+                live = default_step(s, c, today)              # read-only: a wave or rest started since the last sync holds it
+                if not live["due"] or live["due"] > today:
+                    continue
             lead = s.get(MetroLead, c.lead_id)
             steps.append({"card_id": c.id, "person": lead.full_name if lead else None, "company": lead.company_name if lead else None,
                           "next_step": c.next_step, "next_due": c.next_due, "overdue": c.next_due < today})

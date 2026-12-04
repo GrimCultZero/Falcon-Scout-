@@ -360,3 +360,12 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
     the NICHE line, where the reader is a business owner, not a marketer. Shape:
       "Hi Eric, / One more from our side, since you work with law firms: <case title as a link>. / If a law firm client ever needs more
        than your team has hours for, I'm here. / Artem"
+34. Oleh's answers to P6's questions (3 Dec), queue for P7:
+    (1) Niche check: ONLY non-agencies can become Direct candidates; a rejected lead that sells marketing itself is dropped
+        from the Direct pool (it stays rejected on the agency line).
+    (2) Prospect cards get a DEFAULT next step "Look at them: reach out personally?" due 90 days after the card is made, and
+        only for leads NOT in an ongoing wave or rest: while a lead's chain is written, scheduled, sending or resting, the
+        reminder is held and its date moves to 90 days after that wave or rest ends. No "due today" noise for leads already in
+        play. Oleh can change or clear the date on the card.
+    (3) Catch-all emails stay NOT a channel until Oleh clicks "I verified it" (for now; review with the 25 Dec email decision).
+    (4) Posts window: planning chat's call, keep 90 days.

@@ -127,6 +127,10 @@ class MetroLead(MetroBase):
     prior_contact_reason = Column(String, nullable=True)         # a soft suppression hit (previously contacted)
     email_status = Column(String, nullable=True)                 # unverified | domain_ok | verified | invalid
     email_checked_at = Column(DateTime, nullable=True)
+    # P7 Part A item 3: "I verified it" by hand (who and when). A catch-all address is NOT a channel until this is set (emailfinder);
+    # review with the 25 Dec email-verification decision.
+    email_verified_by = Column(String, nullable=True)
+    email_verified_at = Column(DateTime, nullable=True)
     shortlisted = Column(Boolean, nullable=False, default=False)
     enriched_at = Column(DateTime, nullable=True)
     # F3 (Linked Helper "Data Enrichment" badges); None = the file did not say
@@ -290,6 +294,16 @@ class MetroLiBatch(MetroBase):
     finished_at = Column(DateTime, nullable=True)
 
 
+@event.listens_for(MetroLead.email, "set", active_history=True)
+def _p7_email_changed(lead, value, old, _initiator):
+    """P7: "I verified it" belongs to ONE address: a different address (an import, Hunter, the webhook) clears who and when."""
+    if not isinstance(old, str):                  # a new row, or no address before: nothing to clear
+        return
+    if old.strip().lower() != str(value or "").strip().lower():
+        lead.email_verified_by = None
+        lead.email_verified_at = None
+
+
 class MetroCrmCard(MetroBase):
     """P5 (the minimum of METRO_PLAN's "CRM and reminders" the reply handling needs): one card per company that replied. A real reply
     on either channel creates it or moves it to Replied and suggests a temperature; an auto-reply never does; an opt-out never gets
@@ -317,6 +331,11 @@ class MetroCrmCard(MetroBase):
     archived_at = Column(DateTime, nullable=True)
     archived_reason = Column(String, nullable=True)
     seen_at = Column(DateTime, nullable=True)
+    # P7 Part A item 2: who set the next step: "default" (the Prospect card's "Look at them: reach out personally?", Metro keeps
+    # its date) | "oleh" (his own; Metro never touches it again, an empty one included) | None (none yet). `next_step_held` = why
+    # the default's date waits (a wave or a rest runs for the company).
+    next_step_origin = Column(String, nullable=True)
+    next_step_held = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -650,6 +669,27 @@ def init_db(eng: Engine) -> None:
         s.commit()
     f4_company_pages(eng)
     p4c_recheck_chains(eng)
+    p7_line_recheck(eng)
+
+
+def p7_line_recheck(eng: Engine) -> dict | None:
+    """P7 Part A item 1: when the two-line check's rules changed (linecheck.RULES_VERSION), check every agency campaign again ONCE
+    (rule-based, no model) and move back the leads P6 moved to the direct line that are agencies. Never blocks the start."""
+    try:
+        from . import linecheck                   # local import: linecheck imports this module
+        with Session(eng) as s:
+            if get_setting(s, "line_rules_version", 0) == linecheck.RULES_VERSION:
+                return None
+            r = linecheck.recheck_all(s)
+            put_setting(s, "line_rules_version", linecheck.RULES_VERSION)
+            put_setting(s, "line_recheck_last", {**r, "version": linecheck.RULES_VERSION, "at": utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")})
+            s.commit()
+            print(f"[metro] line check v{linecheck.RULES_VERSION}: {r['checked']} leads checked again, {r['moved_back']} moved back "
+                  f"from the direct line, {r['left_on_direct']} left there (already contacted or approved)", flush=True)
+            return r
+    except Exception as e:                        # noqa: BLE001 - the app must start
+        print(f"[metro] line re-check skipped: {type(e).__name__}: {e}", flush=True)
+        return None
 
 
 def p4c_recheck_chains(eng: Engine) -> dict | None:

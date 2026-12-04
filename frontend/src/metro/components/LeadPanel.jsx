@@ -17,6 +17,8 @@ import { Empty } from './Marks.jsx'
 import { case2FarText, chainNotesText, chainPill, channelsText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
 import { canMarkVerified, emailChip, neighbours, panelKey } from '../lib/p4a.js'
 import LinkedInDoneButton from './LinkedInDoneButton.jsx'
+import { LINE_TONE, lineNote } from '../lib/p6.js'
+import { CATCH_ALL_PANEL, agencyPick, verifiedLine } from '../lib/p7.js'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
 // P4b: where each fact of the wave goes (one fact per message, nothing reused across the LinkedIn and the email wave)
@@ -90,6 +92,11 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
     return r.started ? undefined : { kind: 'warn', text: r.reason || 'The chain was not started' }
   }
   const makePrimary = async () => { await api(`/leads/${leadId}/primary`, { method: 'POST' }); await load(); onChanged?.(); return 'This person is now the company\'s primary contact' }
+  const pickAgency = async (value) => {
+    await api(`/leads/${leadId}/agency-pick`, { method: 'POST', json: { value } })
+    await load(); onChanged?.()
+    return value === 'agency' ? 'Marked an agency: never the direct line' : value === 'not_agency' ? 'Marked not an agency: checked for the direct line' : 'Pick cleared'
+  }
   const decide = async (decision) => { await api(`/leads/${leadId}`, { method: 'PATCH', json: { decision } }); await load(); onChanged?.() }
 
   const lead = d?.lead
@@ -135,6 +142,7 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
               {lead.account_role === 'primary' && d.colleagues.length > 0 && <Pill color={METRO.teal}>primary contact</Pill>}
             </div>
             <EmailLine lead={lead} onMark={markVerified} />
+            <AgencyLine lead={lead} onPick={pickAgency} />
             {lead.waiting && <div className="mt-warn-line" data-testid="panel-waiting">Chain: {lead.waiting}</div>}
             {(chain?.notes?.angle || d.angle) && <p style={{ fontSize: 13, margin: '10px 0 0' }} data-testid="panel-angle"><b>Angle:</b> {chain?.notes?.angle || d.angle}</p>}
             <CompanyFacts c={d.company} />
@@ -250,8 +258,34 @@ function EmailLine({ lead, onMark }) {
       {lead.hunter?.score != null && lead.email_source === 'hunter' && <span style={muted}> · Hunter score {lead.hunter.score}</span>}
       {canMarkVerified(lead) && <span style={{ marginLeft: 8 }}><Btn small kind="ghost" onClick={onMark} data-testid="panel-mark-verified"
         title="You checked this address another way (a reply, a call, their site): mark it verified so it can be sent to">I verified it</Btn></span>}
+      {lead.email && lead.email_status === 'catch_all' && <div className="mt-warn-line" data-testid="panel-catch-all"
+        title="The company's server accepts any address, so this one could not be confirmed. The lead counts as having no email until you verify it.">{CATCH_ALL_PANEL}</div>}
+      {verifiedLine(lead) && <div style={muted} data-testid="panel-verified-by">{verifiedLine(lead)}</div>}
       {lead.other_emails?.length > 0 && <div style={muted}>Also known: {lead.other_emails.join(', ')} (kept as a second address)</div>}
       {lead.hunter && lead.hunter.result !== 'found' && <div style={muted}>Hunter: {lead.hunter.note || lead.hunter.result} ({String(lead.hunter.at || '').slice(0, 10)})</div>}
+    </div>
+  )
+}
+
+// P7 Part A item 1: which line rejected the lead and why; "Agency? Check by hand" asks Oleh to pick (stored with its date).
+function AgencyLine({ lead, onPick }) {
+  const note = lineNote(lead?.line)
+  const a = agencyPick(lead)
+  if (!note && !a.show) return null
+  return (
+    <div style={{ fontSize: 12.5, marginTop: 8 }} data-testid="panel-line">
+      {note && <div style={{ color: LINE_TONE[note.tone] }} data-testid="panel-line-note">{note.text}</div>}
+      {a.show && (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }} data-testid="panel-agency-pick">
+          <span style={muted}>{a.ask ? 'Is this a marketing agency?' : 'Agency or not:'}</span>
+          <Btn small kind={a.current === 'agency' ? 'secondary' : 'ghost'} onClick={() => onPick('agency')} data-testid="pick-agency"
+            title="It sells marketing itself: the agency line only, never the direct line">Agency</Btn>
+          <Btn small kind={a.current === 'not_agency' ? 'secondary' : 'ghost'} onClick={() => onPick('not_agency')} data-testid="pick-not-agency"
+            title="A business, not a marketing agency: it is checked for the direct line (rule-based)">Not an agency</Btn>
+          {a.current && <Btn small kind="ghost" onClick={() => onPick(null)} data-testid="pick-clear" title="Let the rules decide again">Clear</Btn>}
+          {a.picked && <span style={muted} data-testid="pick-current">{a.picked}</span>}
+        </div>
+      )}
     </div>
   )
 }

@@ -235,6 +235,9 @@ def person_evidence(lead: MetroLead) -> list[dict]:
     if isinstance(prof, dict) and prof.get("ok"):
         pat = (prof.get("fetched_at") or "")[:10] or None
         sub: list[dict] = []
+        if prof.get("recent_activity"):                 # P7 Part A item 4: only the posts of the last 90 days (from today) are facts
+            from .liscrape import usable_posts
+            prof = {**prof, "recent_activity": [{k: v for k, v in x.items() if k != "age_days"} for x in usable_posts(prof["recent_activity"])]}
         _flat("linkedin_profile", prof, sub, pat, lead.profile_url)
         items += [i for i in sub if i["at"]]
     return items[:MAX_PERSON_EVIDENCE]

@@ -29,8 +29,9 @@ from .db import MetroCompany, MetroHook, MetroLead, MetroScrapeJob, MetroSender,
 PACIFIC = ZoneInfo("America/Los_Angeles")
 NO_REPEAT_DAYS = 30
 VISITS_PER_COMPANY = 2
-POST_MAX_AGE_DAYS = 90
-POSTS_KEPT = 3
+POST_MAX_AGE_DAYS = 90       # P7 Part A item 4 (Oleh, 3 Dec: keep 90 days): only posts from the last 90 days are facts for hooks
+POSTS_KEPT = 3               # at most 3 usable posts reach the hook writer
+POSTS_STORED = 6             # on-topic posts stored per reading, older ones too (kept but unused)
 CHANNEL_EMAIL = ("verified", "domain_ok")
 WALL = re.compile(r"sign-?in wall|authwall|checkpoint|captcha|security verification|unusual activity|join linkedin", re.I)
 LIMIT = re.compile(r"commercial use limit|weekly limit|monthly limit|too many requests|429", re.I)
@@ -210,18 +211,48 @@ def post_age_days(ago: str | None) -> int | None:
     return int(m.group(1)) * AGE_DAYS[m.group(2).lower()]
 
 
-def keep_posts(posts: list | None) -> list[dict]:
-    """The person's last posts worth a personal hook: recent (90 days or less, by LinkedIn's own time stamp; an undated post is
-    not kept) and on-topic; at most 3, newest first as the page lists them."""
+def keep_posts(posts: list | None, now=None) -> list[dict]:
+    """The person's last posts that could make a personal hook: on-topic, as the page lists them (newest first), at most
+    POSTS_STORED. P7 Part A item 4: an OLDER post is kept too (marked by its age), but only `usable_posts` reach the hook writer:
+    the ones from the last POST_MAX_AGE_DAYS days, counted from TODAY (a post ages out of the hooks by itself). An undated post
+    is kept but never used. `posted_on` = the reading's day minus LinkedIn's "3w" age (an estimate, to the day)."""
+    from datetime import timedelta
+    from .db import utcnow
+    now = now or utcnow()
     out = []
     for p in posts or []:
         if not isinstance(p, dict):
             continue
         text = re.sub(r"\s+", " ", str(p.get("text") or "")).strip()
-        age = post_age_days(p.get("ago"))
-        if not text or age is None or age > POST_MAX_AGE_DAYS or not ON_TOPIC.search(text):
+        if not text or not ON_TOPIC.search(text):
             continue
-        out.append({"text": text[:500], "ago": str(p.get("ago"))[:20], "age_days": str(age)})
+        age = post_age_days(p.get("ago"))
+        row = {"text": text[:500], "ago": str(p.get("ago") or "")[:20]}
+        if age is not None:
+            row["age_days"] = str(age)
+            row["posted_on"] = (now - timedelta(days=age)).strftime("%Y-%m-%d")
+        out.append(row)
+        if len(out) >= POSTS_STORED:
+            break
+    return out
+
+
+def usable_posts(posts: list | None, now=None) -> list[dict]:
+    """The stored posts that may be facts for hooks: dated, posted in the last POST_MAX_AGE_DAYS days (from today), at most
+    POSTS_KEPT. Older and undated ones stay stored, unused."""
+    from datetime import datetime
+    from .db import utcnow
+    now = now or utcnow()
+    out = []
+    for p in posts or []:
+        if not isinstance(p, dict) or not p.get("posted_on"):
+            continue
+        try:
+            age = (now.date() - datetime.strptime(str(p["posted_on"])[:10], "%Y-%m-%d").date()).days
+        except ValueError:
+            continue
+        if 0 <= age <= POST_MAX_AGE_DAYS:
+            out.append(p)
         if len(out) >= POSTS_KEPT:
             break
     return out

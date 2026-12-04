@@ -28,13 +28,19 @@ export function wavesEmptyText(w) {
 // any drop. `lineNote` = the Leads table's line under the fit: which line rejected it and why.
 export function lineNote(line) {
   const st = line?.state
-  if (!st || st === 'agency') return null
+  if (!st || st === 'agency') return line?.moved_back ? { text: line.moved_back.why, tone: 'brown' } : null
   if (st === 'needs_company') return { text: `Needs a company: ${line.why}`, tone: 'grey' }
   if (st === 'direct_candidate') return { text: `Agency line: no (${line.agency_why}) · direct fit ${line.niche_score}: a Direct candidate`, tone: 'cyan' }
   if (st === 'direct_unmeasured') return { text: `Agency line: no (${line.agency_why}) · direct ${line.niche_score} so far, up to ${line.niche_possible} once measured`, tone: 'grey' }
   if (st === 'excluded_pending') return { text: `Under 50 on both lines: agency (${line.agency_why}), direct fit ${line.niche_score}`, tone: 'brown' }
   if (st === 'excluded') return { text: `Excluded for good: under 50 on both lines (agency ${line.agency_score}, direct ${line.niche_score})`, tone: 'brown' }
-  if (st === 'moved') return { text: `From the agency line (agency ${line.agency_score}; direct fit ${line.niche_score})`, tone: 'cyan' }
+  if (st === 'moved') {
+    if (line.wrong_line) return { text: `On the direct line, but: ${line.wrong_line}`, tone: 'brown' }
+    return { text: `From the agency line (agency ${line.agency_score}; direct fit ${line.niche_score})`, tone: 'cyan' }
+  }
+  // P7 Part A item 1: only leads that are clearly NOT marketing agencies go to the direct line
+  if (st === 'agency_rejected') return { text: `Agency line: no (${line.agency_why}) · a marketing agency, so never the direct line`, tone: 'grey' }
+  if (st === 'agency_unclear') return { text: `Agency? Check by hand: ${line.kind_why}`, tone: 'brown' }
   return null
 }
 export const LINE_TONE = { cyan: '#0a8fb0', grey: 'rgba(0,12,14,0.6)', brown: '#8a3c08' }
@@ -45,6 +51,9 @@ export function lineCheckLines(c) {
   const out = []
   if (n.direct_candidate) out.push({ key: 'direct_candidate', text: `Direct candidates: ${n.direct_candidate}`, hint: `The agency line rejects them, the direct line scores them ${c.direct_min || 50} or more: a possible client itself` })
   if (n.direct_unmeasured) out.push({ key: 'direct_unmeasured', text: `Could fit the direct line once measured: ${n.direct_unmeasured}`, hint: 'Under 50 on the direct line so far, but rules not measured yet (PageSpeed, the Business Profile ...) could lift them: never excluded on missing data' })
+  if (n.agency_unclear) out.push({ key: 'agency_unclear', text: `Agency? Check by hand: ${n.agency_unclear}`, hint: 'The rules cannot tell if they are a marketing agency. They go nowhere until you pick Agency or Not an agency in the lead panel' })
+  if (n.agency_rejected) out.push({ key: 'agency_rejected', text: `Agencies under ${c.direct_min || 50}: ${n.agency_rejected}`, hint: 'Marketing agencies the agency line rejects: dropped from the agency line, never offered to the direct line' })
+  if (n.moved_back) out.push({ key: 'moved_back', text: `Moved back from the direct line: ${n.moved_back}`, hint: 'Moved to the direct line before 4 Dec, but they sell marketing themselves (or the rules cannot tell): back on the agency line, with the reason' })
   if (n.needs_company) out.push({ key: 'needs_company', text: `Needs a company: ${n.needs_company}`, hint: 'No company, a placeholder ("Stealth Startup"), no website or a site that never answered: neither line can read it, so it is not dropped' })
   if (n.excluded_pending) out.push({ key: 'excluded_pending', text: `Under 50 on both lines: ${n.excluded_pending}`, hint: 'Even if every unmeasured rule matched, the direct line stays under 50. "Exclude for good" puts them on the hard suppression list' })
   if (n.excluded) out.push({ key: 'excluded', text: `Excluded for good: ${n.excluded}`, hint: 'Never contacted, never re-imported' })
