@@ -7,6 +7,7 @@ import { api } from '../api.js'
 import { METRO } from '../theme.js'
 import { notify } from '../lib/notices.js'
 import { capLine, cardLine, confirmText, defaultScheduleAt, rowStatus, segmentsToParts, sendLabel, sendingNow } from '../lib/p5mail.js'
+import { authLine, landedChoices, spamBadge, spamConfirmText } from '../lib/p7.js'
 import { Btn, Err, LinePill, Pill, card, input } from './ui.jsx'
 
 const muted = { fontSize: 12, color: 'rgba(0,12,14,0.6)' }
@@ -153,6 +154,8 @@ function Workspace({ id, onBack, active }) {
         </div>}
       </div>
 
+      <SpamTest id={id} active={active} onChanged={load} />
+
       <div style={{ ...card, padding: 0, overflow: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }} data-testid="email-rows">
           <thead><tr style={{ textAlign: 'left', background: 'rgba(0,86,105,0.06)' }}>
@@ -186,6 +189,70 @@ function Workspace({ id, onBack, active }) {
   )
 }
 
+// P7 Part B: the spam test before the campaign's first send. Sending (button and schedule) stays locked until it has a pass.
+const TONE = { ok: '#1a9d5c', warn: '#b36b00', bad: METRO.errorText }
+function SpamTest({ id, active, onChanged }) {
+  const [d, setD] = useState(null)
+  const [pick, setPick] = useState('')
+  const [error, setError] = useState('')
+  const load = useCallback(() => api(`/mail/campaigns/${id}/spam-test`).then((j) => { setD(j); setError('') }).catch((e) => setError(e.message)), [id])
+  useEffect(() => { if (!active) return undefined; load(); const t = setInterval(load, 4000); return () => clearInterval(t) }, [load, active])
+  if (!d) return <div style={card}><Err error={error} />Loading the spam test ...</div>
+  const t = d.test
+  const b = spamBadge(t, d.gate)
+  const e1 = d.e1s.find((x) => String(x.touch_id) === String(pick)) || d.e1s[0]
+  const after = () => { load(); onChanged?.() }
+  const start = async () => {
+    if (!window.confirm(spamConfirmText(e1, d.check_addresses))) return null
+    await api(`/mail/campaigns/${id}/spam-test`, { method: 'POST', json: { touch_id: e1?.touch_id, confirm: true } })
+    after()
+    return 'Test email on its way: open your check inboxes and tell Metro where it landed'
+  }
+  const landed = (to, folder) => api(`/mail/spam-tests/${t.id}/landed`, { method: 'POST', json: { address: to, folder } }).then(() => { after(); return 'Noted' })
+  return (
+    <div style={{ ...card, display: 'grid', gap: 8 }} data-testid="spam-test">
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <b style={{ fontSize: 14, color: METRO.teal }}>Spam test</b>
+        <span data-testid="spam-badge"><Pill color={TONE[b.tone]} solid={b.tone !== 'ok'}>{b.label}</Pill></span>
+        <span style={{ ...muted, color: d.gate.ok ? muted.color : TONE.bad }} data-testid="spam-gate">{d.gate.reason}</span>
+      </div>
+      {d.check_addresses.length === 0 ? <div style={{ fontSize: 12.5, color: TONE.bad }} data-testid="spam-no-check">No check address yet: add yours in
+        Settings &gt; Mailboxes (one Gmail and one Outlook suggested).</div> : (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={muted}>Test with the E1 of</span>
+          <select style={{ ...input, width: 'auto' }} value={e1?.touch_id || ''} onChange={(e) => setPick(e.target.value)} aria-label="E1 for the spam test" data-testid="spam-e1">
+            {d.e1s.map((x) => <option key={x.touch_id} value={x.touch_id}>{x.lead} · {x.company} · {x.subject}</option>)}</select>
+          <Btn small kind="secondary" disabled={!e1 || t?.verdict === 'sending'} onClick={start} data-testid="spam-start">
+            {t ? 'Send a new test email' : 'Send the test email'}</Btn>
+          <span style={muted}>to {d.check_addresses.join(', ')}</span>
+        </div>)}
+      {t && <div style={{ display: 'grid', gap: 6 }} data-testid="spam-result">
+        <div style={muted}>Test {t.created_at?.slice(0, 16).replace('T', ' ')} UTC · "{t.subject}"{t.valid_until ? ` · valid until ${t.valid_until.slice(0, 16).replace('T', ' ')} UTC` : ''}</div>
+        {t.addresses.map((r) => (
+          <div key={r.to} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 }} data-testid="spam-address">
+            <b>{r.to}</b>
+            {r.error ? <span style={{ color: TONE.bad }}>not sent: {r.error}</span> : <>
+              <span style={muted}>{r.folder_text ? `${r.folder_text}${r.how === 'imap' ? ' (read from the check mailbox)' : ''}` : 'where did it land?'}</span>
+              {landedChoices(r, d.not_arrived_minutes).map((c) => <Btn key={c.folder} small kind={c.current ? 'primary' : 'ghost'} disabled={c.disabled} title={c.title}
+                onClick={() => landed(r.to, c.folder)} data-testid={`spam-landed-${c.folder}`}>{c.label}</Btn>)}
+              {r.auth && <span style={muted} data-testid="spam-auth">{authLine(r.auth)}</span>}
+              {r.note && <span style={muted}>{r.note}</span>}</>}
+          </div>))}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {d.readable.length > 0 && <Btn small kind="ghost" onClick={() => api(`/mail/spam-tests/${t.id}/read`, { method: 'POST' }).then(() => { after(); return 'Check mailbox read' })}
+            data-testid="spam-read">Read the check mailbox ({d.readable.join(', ')})</Btn>}
+          {t.verdict === 'warning' && !t.confirmed_at && <Btn small onClick={() => api(`/mail/spam-tests/${t.id}/confirm`, { method: 'POST' }).then(() => { after(); return 'Confirmed: sending is open for 7 days' })}
+            data-testid="spam-confirm">Promotions is fine: confirm and allow sending</Btn>}
+        </div>
+        {t.reason && <div style={{ fontSize: 12.5, color: t.verdict === 'refuse' ? TONE.bad : 'rgba(0,12,14,0.75)' }} data-testid="spam-reason">{t.reason}</div>}
+        <div style={{ display: 'grid', gap: 2 }} data-testid="spam-checks">
+          {t.checks.map((c) => <div key={c.key} style={{ fontSize: 12, color: c.level === 'ok' ? 'rgba(0,12,14,0.7)' : TONE.warn }}>{c.level === 'ok' ? '✓ ' : '! '}{c.text}</div>)}
+        </div>
+      </div>}
+    </div>
+  )
+}
+
 export function EmailText({ segments }) {
   return (
     <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5 }} data-testid="email-as-sent">
@@ -214,7 +281,9 @@ function PreviewBox({ p, onClose }) {
 export function MailboxSettings() {
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
-  const [form, setForm] = useState({ address: '', smtp_host: '', imap_host: '' })
+  const [form, setForm] = useState({ address: '', smtp_host: '', imap_host: '', role: 'messenger' })
+  const [checks, setChecks] = useState(null)
+  useEffect(() => { api('/mail/spam-check-addresses').then((j) => setChecks(j.addresses.join(', '))).catch(() => {}) }, [])
   const load = useCallback(() => api('/mail/state').then((j) => { setD(j); setError('') }).catch((e) => setError(e.message)), [])
   useEffect(() => { load() }, [load])
   const testMode = async (on) => {
@@ -225,7 +294,7 @@ export function MailboxSettings() {
   }
   const add = async () => {
     await api('/mail/mailboxes', { method: 'POST', json: { ...form, smtp_port: 465, imap_port: 993 } })
-    setForm({ address: '', smtp_host: '', imap_host: '' })
+    setForm({ address: '', smtp_host: '', imap_host: '', role: 'messenger' })
     load()
     return 'Mailbox added: now its password, test addresses and Test connection'
   }
@@ -239,11 +308,21 @@ export function MailboxSettings() {
         <Btn small kind="ghost" onClick={() => testMode(!d.test_mode)} data-testid="test-mode-toggle">{d.test_mode ? 'Turn test mode off' : 'Turn test mode on'}</Btn>
       </div>}
       {d && !d.journal.ok && <div style={{ color: METRO.errorText, fontSize: 12.5, marginBottom: 8 }} data-testid="journal-bad">{d.journal.reason}</div>}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', margin: '0 0 10px' }} data-testid="spam-check-settings">
+        <label style={{ fontSize: 11, color: 'rgba(0,12,14,0.6)', display: 'grid', gap: 2 }}>Spam test: your check addresses (one Gmail and one Outlook suggested)
+          <input style={{ ...input, width: 420 }} value={checks ?? ''} onChange={(e) => setChecks(e.target.value)} aria-label="Spam test check addresses"
+            placeholder="you@gmail.com, you@outlook.com" /></label>
+        <Btn small kind="secondary" disabled={checks === null} onClick={() => api('/mail/spam-check-addresses', { method: 'PUT', json: { addresses: checks } })
+          .then((j) => { setChecks(j.addresses.join(', ')); return 'Check addresses saved' })}>Save</Btn>
+        <span style={muted}>To let Metro read where it landed, add the inbox below as a mailbox with role "Check".</span>
+      </div>
       {(d?.mailboxes || []).map((m) => <MailboxRow key={m.id} m={m} onChanged={load} />)}
       <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
         <input style={{ ...input, width: 220 }} placeholder="address (artem@itforce.ua)" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} aria-label="New mailbox address" />
         <input style={{ ...input, width: 180 }} placeholder="SMTP host" value={form.smtp_host} onChange={(e) => setForm({ ...form, smtp_host: e.target.value })} aria-label="SMTP host" />
         <input style={{ ...input, width: 180 }} placeholder="IMAP host" value={form.imap_host} onChange={(e) => setForm({ ...form, imap_host: e.target.value })} aria-label="IMAP host" />
+        <select style={{ ...input, width: 'auto' }} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} aria-label="New mailbox role">
+          <option value="messenger">Sending mailbox</option><option value="check">Check mailbox (spam test, read only)</option></select>
         <Btn small kind="secondary" onClick={add} disabled={!form.address}>Add mailbox</Btn>
       </div>
     </div>
@@ -263,7 +342,8 @@ function MailboxRow({ m, onChanged }) {
     <div style={{ borderTop: '1px solid rgba(0,86,105,0.1)', padding: '10px 0', display: 'grid', gap: 8 }} data-testid="mailbox-row">
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><b>{m.address}</b>
         <Pill color={m.has_password ? '#1a9d5c' : '#F2711C'}>{m.has_password ? 'password saved' : 'no password'}</Pill>
-        <span style={muted}>{capLine(m.cap_today)}</span>
+        {m.role === 'check' ? <span data-testid="mailbox-check-role"><Pill color={METRO.teal}>check mailbox: read by the spam test, never sends</Pill></span>
+          : <span style={muted}>{capLine(m.cap_today)}</span>}
         {m.last_sweep && <span style={muted}>· inbox checked {m.last_sweep.slice(0, 16).replace('T', ' ')} UTC</span>}</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {field('from_name', 'From name', 140)}{field('username', 'User (if not the address)', 180)}

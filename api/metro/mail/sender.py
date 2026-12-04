@@ -228,6 +228,12 @@ def used_24h(s: Session, sender_id: int, now: datetime | None = None) -> int:
                                         MetroSendLog.attempted_at >= since).count()
 
 
+def test_targets(s: Session, cfg: dict) -> list[str]:
+    """Who a test send and TEST MODE may reach: the mailbox's test addresses and (P7 Part B) Oleh's spam-test check addresses."""
+    from .spamtest import check_addresses
+    return list(dict.fromkeys(mailboxes.test_addresses(cfg) + check_addresses(s)))
+
+
 def test_mode(s: Session) -> bool:
     v = get_setting(s, "email_test_mode", True)
     return v is not False                     # anything but an explicit False (a damaged value too) means TEST MODE ON
@@ -260,6 +266,9 @@ def preflight(s: Session, mc: MetroMailCampaign, rows: list[dict] | None = None)
                                                                      "TEST MODE is ON and the mailbox has no test address: nothing can be sent.")})
         else:
             lines.append({"level": "warn", "text": "TEST MODE is OFF: emails go to the real people."})
+        from .spamtest import gate
+        g = gate(s, mc)
+        lines.append({"level": "ok" if g["ok"] else "bad", "text": g["reason"], "key": "spam_test"})
         lines.append({"level": "ok" if left else "warn", "text": f"Daily cap {cap['cap']} ({cap['source']}"
                       + (f", warm-up day {cap['warmup_day']} of {mailboxes.WARMUP_DAYS}" if cap["source"] == "warm-up" else "")
                       + f"): {left} left in the last 24 hours."})
@@ -367,6 +376,8 @@ def run(mc_id: int, *, touch_ids: list[int] | None = None, test_to: str | None =
             m = s.get(MetroSender, mc.sender_id) if mc.sender_id else None
             if m is None or m.kind != "email":
                 raise Refused("no mailbox chosen for this campaign")
+            if m.role == "check":
+                raise Refused("a check mailbox never sends (it is only read by the spam test)")
             if not m.active:
                 raise Refused("the mailbox is switched off")
             pw = mailboxes.password(m.id)
@@ -375,8 +386,13 @@ def run(mc_id: int, *, touch_ids: list[int] | None = None, test_to: str | None =
             cfg = mailboxes.config(m)
             from_addr, from_name, sig = cfg.get("address"), cfg.get("from_name"), cfg.get("signature")
             if test_to:
-                if test_to.lower() not in mailboxes.test_addresses(cfg):
-                    raise Refused("a test send goes only to one of the mailbox's test addresses")
+                if test_to.lower() not in test_targets(s, cfg):
+                    raise Refused("a test send goes only to one of the mailbox's test addresses or a spam-test check address")
+            else:
+                from .spamtest import gate      # P7 Part B: no campaign send without a valid spam-test pass (button and scheduler)
+                g = gate(s, mc)
+                if not g["ok"]:
+                    raise Refused(g["reason"])
             limit = max(1, min(HARD_MAX_PER_RUN, int(max_per_run or mc.max_per_run or get_setting(s, "email_max_per_run", 10) or 10)))
             today = kyiv_today()
             rows = campaign_rows(s, mc, today)
@@ -418,7 +434,7 @@ def run(mc_id: int, *, touch_ids: list[int] | None = None, test_to: str | None =
                         continue
                 to_addr = test_to or lead.email
                 # TEST MODE, read now, for this message (never the page's word)
-                if test_mode(s) and to_addr.lower() not in mailboxes.test_addresses(cfg):
+                if test_mode(s) and to_addr.lower() not in test_targets(s, cfg):
                     results.append({**base, "status": "skipped", "reason": "TEST MODE: not a test address"})
                     continue
                 if not render.valid_address(to_addr):
@@ -468,7 +484,7 @@ def run(mc_id: int, *, touch_ids: list[int] | None = None, test_to: str | None =
                     lg = MetroSendLog(idempotency_key=key, sender_id=m.id, lead_id=lead.id, touch_id=t.id, channel="email")
                     s.add(lg)
                 lg.outcome, lg.test_mode, lg.message_id, lg.attempted_at, lg.finished_at = "pending", bool(test_mode(s)), mid, utcnow(), None
-                lg.detail = f"{source}; to {to_addr}" + ("; test send" if test_to else "")
+                lg.detail = f"{source}; to {to_addr}" + ("; spam test" if source == "spam_test" else "; test send" if test_to else "")
                 s.commit()
                 report(current=f"{lead.full_name} · step {t.step}", step="sending")
                 try:

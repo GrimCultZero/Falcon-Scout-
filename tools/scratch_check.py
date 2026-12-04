@@ -158,8 +158,10 @@ def _npm() -> str:
 def _verify_after_import(db: Path) -> None:
     """After api.main is imported: both layers must point at the approved copy, and the loops must be gone."""
     import api.main as main_mod                                    # noqa: E402
-    from api.metro import db as metro_db                           # noqa: E402
-    for label, url in (("Falcon Scout engine", str(main_mod.engine.url)), ("Metro engine", _metro_url(metro_db))):
+    from metro import db as metro_db                               # noqa: E402  the copy the app uses (api.metro.* is never called)
+    from api.metro import db as metro_db2                          # noqa: E402  checked too, in case anything ever imports it
+    for label, url in (("Falcon Scout engine", str(main_mod.engine.url)), ("Metro engine", _metro_url(metro_db)),
+                       ("Metro engine (api.metro)", _metro_url(metro_db2))):
         got = _sqlite_path_from_url(url.replace("\\", "/")) or Path(url.split("///", 1)[-1])
         if not _same_file(Path(str(got)), db):
             raise ScratchRefused(f"{label} resolved to {got}, not the approved copy {db}; refusing to serve")
@@ -205,7 +207,9 @@ def _go_offline(db: Path) -> None:
     host does not answer (so name patterns find nothing), PageSpeed answers 42, the AI lookup finds nothing. Pacing is set to 0 in
     the COPY so a run takes seconds."""
     import re
-    from api.metro import aiclient, pagespeed, webscan
+    # The app imports Metro as `metro.*` (api/ is on sys.path; api/main.py: `from metro.router import ...`). `api.metro.*` is a
+    # SECOND copy of the same files that the app never calls: patching it stubbed nothing (found 4 Dec 2026, P7 Part B).
+    from metro import aiclient, pagespeed, webscan
     conn = sqlite3.connect(str(db))
     known = {r[0].lower() for r in conn.execute("select domain from metro_companies where domain is not null")}
     page = ("<html><head><title>{h}</title><meta name=\"description\" content=\"Google Ads, SEO and web design agency\"></head><body><h1>{h}</h1>"
@@ -222,7 +226,7 @@ def _go_offline(db: Path) -> None:
     # P4a: Hunter is a stand-in (a fake key, "not found" for everyone, 60 credits): a scratch click never spends a real credit and
     # Oleh's key is never sent anywhere.
     import json as _json
-    from api.metro import hunter
+    from metro import hunter
     hunter.KEY_SOURCE = lambda: "offline-scratch-key"
 
     def _hunter_http(url, headers, timeout):
@@ -235,7 +239,9 @@ def _go_offline(db: Path) -> None:
     conn.execute("insert or replace into metro_settings(key, value_json) values ('pace_seconds', '{\"web\": 0, \"pagespeed\": 0}')")
     conn.commit()
     conn.close()
-    print("offline: no site is visited, no model is asked, pacing 0")
+    from metro.mail import spamtest                           # P7 Part B: the spam test's DNS check asks nothing either
+    spamtest.LOOKUP = lambda name: [] if name.startswith("_dmarc.") else ["v=spf1 include:offline-scratch.test ~all"]
+    print("offline: no site is visited, no model is asked, no DNS lookup, pacing 0")
 
 
 def _metro_url(metro_db) -> str:

@@ -2523,3 +2523,32 @@ to L2's case (the approach); the card says which case was left out and why.
 - **LinkedIn posts window**: every on-topic post is stored (up to 6, older and undated ones too, with `posted_on` = reading day
   minus LinkedIn's age), but only `liscrape.usable_posts` reach the hook writer: dated, from the last 90 days counted from TODAY, at
   most 3. A post ages out of the evidence by itself.
+
+### How P7 built it, Part B (2026-12-04): the pre-campaign spam test (METRO_PLAN Phase 4 item 6)
+- `api/metro/mail/spamtest.py`, table `metro_spam_tests`. Before an email campaign sends, Metro sends ONE real E1 of that campaign
+  (Oleh picks the chain, else the first approved E1) to Oleh's check addresses (setting `spam_check_addresses`, Settings > Mailboxes;
+  one Gmail and one Outlook suggested). It goes through `sender.run` with `test_to` (source `spam_test`): the same render (subject,
+  text, signature, case hyperlink, From), a send-log row per address (detail "spam test", key `emailtest:...`), counted toward the
+  mailbox's daily cap. TEST MODE reaches the mailbox's test addresses and the check addresses (`sender.test_targets`), nothing else.
+- Where it landed: by hand by default (Inbox / Promotions / Spam / Not arrived; "Not arrived" is taken only 30 minutes after the
+  send). Optional: a mailbox with role `check` (Settings > Mailboxes, IMAP, password in .env like any mailbox) is read by
+  `Transport.find_message` (UID SEARCH HEADER Message-ID, INBOX first, then every folder except Sent / Drafts / Trash / All Mail),
+  which gives the folder and the Authentication-Results header. Junk / Spam folders = Spam; newsletter / promotions folders and any
+  other folder = a warning; Gmail's INBOX = "Inbox, check by hand" (the Promotions tab is invisible over IMAP), waiting for Oleh's
+  answer. A hand answer is never overwritten by a later IMAP read (the auth result is added to it). A check mailbox never sends,
+  is never swept for replies and cannot be a campaign's mailbox (`mailboxes.mailboxes()` leaves it out unless asked).
+- Verdict (`spamtest.decide`): every address Inbox = PASS; Promotions / another folder = WARNING until Oleh confirms; Spam, Not
+  arrived, any SPF / DKIM / DMARC fail (fail, softfail, permerror), or nothing sent at all (cap, error) = REFUSE with what to fix.
+  "none" (unsigned, no record) is not a fail: it shows in the auth line. Several DKIM results: any pass is a pass.
+- The pass: valid 7 days from the verdict (or the Promotions confirm), for one Metro campaign + one mailbox; the NEWEST test of that
+  pair is the one that counts (a later refusal closes an earlier pass). It also needs the mailbox settings unchanged (`box_fp`:
+  address, From name, SMTP host / port / security, user, signature; the daily cap is not part of it) and the campaign's E1 shape
+  unchanged (`shape`: per E1, case link or not and the link count; word edits keep it; `SHAPE_VERSION` bumps it for everyone).
+- Decision (strict reading, a question for Oleh in the handoff): the pass is needed for EVERY campaign send, not only the first
+  one, so a campaign that runs longer than 7 days needs a new test each week. `gate()` is asked by `sender.preflight` (a "bad" line,
+  so the Send button is disabled), `sender.run` (non-test runs raise Refused), `schedule.create` (refused) and `schedule.tick`
+  (SKIPPED "no valid spam test", the run is never called).
+- Free checks, shown with the verdict and never a refusal on their own: the sending domain's SPF and DMARC records through the
+  system `nslookup -type=TXT` (no new package; `spamtest.LOOKUP` is replaced in tests), and on the rendered E1 the link count (more
+  than 2 = warning), attachments, an image-only or empty body, an ALL CAPS subject, and the phrases in `mail/spam_words.py` (one
+  file; a bare "free" is not on it because the direct line offers a free mini-audit). No paid or outside checking service.

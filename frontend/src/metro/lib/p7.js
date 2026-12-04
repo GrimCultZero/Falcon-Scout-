@@ -30,3 +30,41 @@ export function stepOrigin(card) {
   if (card?.next_step_origin === 'default') return card.next_step_held ? `Default step · ${card.next_step_held}` : 'Default step (Metro moves its date while a wave or rest runs; edit it to make it yours)'
   return ''
 }
+
+// Part B: the pre-campaign spam test (METRO_PLAN Phase 4 item 6). The backend decides; these only word it.
+export const SPAM_FOLDERS = [
+  { folder: 'inbox', label: 'Inbox' },
+  { folder: 'promotions', label: 'Promotions' },
+  { folder: 'spam', label: 'Spam' },
+  { folder: 'not_arrived', label: 'Not arrived' },
+]
+const VERDICT = {
+  sending: { label: 'Spam test: sending', tone: 'warn' },
+  pending: { label: 'Spam test: tell Metro where it landed', tone: 'warn' },
+  warning: { label: 'Spam test: Promotions, confirm to start', tone: 'warn' },
+  refuse: { label: 'Spam test: refused, fix and test again', tone: 'bad' },
+  pass: { label: 'Spam test: passed', tone: 'ok' },
+}
+export function spamBadge(test, gate) {
+  if (!test) return { label: 'No spam test yet: sending is locked', tone: 'bad' }
+  if (gate?.ok) return { label: `Spam test valid until ${String(test.valid_until || '').slice(0, 10)}`, tone: 'ok' }
+  if (['pass', 'warning'].includes(test.verdict) && (test.verdict === 'pass' || test.confirmed_at)) return { label: 'Spam test no longer valid: run it again', tone: 'bad' }
+  return VERDICT[test.verdict] || { label: `Spam test: ${test.verdict}`, tone: 'warn' }
+}
+export function authLine(auth) {
+  if (!auth) return ''
+  const parts = ['spf', 'dkim', 'dmarc'].map((k) => `${k.toUpperCase()} ${auth[k] || 'not reported'}`)
+  return parts.join(' · ')
+}
+export function landedChoices(row, minutes = 30) {
+  return SPAM_FOLDERS.map((f) => ({
+    ...f,
+    current: row?.folder === f.folder,
+    disabled: !row?.message_id || (f.folder === 'not_arrived' && !row?.not_arrived_ok),
+    title: f.folder === 'not_arrived' && !row?.not_arrived_ok ? `Give it ${minutes} minutes and look in every folder, Spam too` : '',
+  }))
+}
+export function spamConfirmText(e1, addresses) {
+  return `Send ${e1?.lead || 'the first'}'s E1 ("${e1?.subject || ''}"), exactly as it will go out, to your check addresses `
+    + `${(addresses || []).join(' and ')}? Each test email is logged and counts toward the mailbox's daily cap. The lead gets nothing.`
+}

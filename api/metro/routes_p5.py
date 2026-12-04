@@ -49,6 +49,7 @@ class MailboxIn(BaseModel):
     daily_cap: int | None = None
     signature: str | None = None
     active: bool | None = None
+    role: str | None = None            # P7 Part B: messenger (default) | check (the spam test reads it, never sends from it)
 
 
 class PasswordIn(BaseModel):
@@ -101,7 +102,7 @@ def mail_state():
     with Session(get_engine()) as s:
         today = kyiv_today()
         return {"test_mode": sender.test_mode(s), "journal": journal.health(s), "job": sender.job_state(),
-                "mailboxes": [mailboxes.view(m, today) for m in mailboxes.mailboxes(s)],
+                "mailboxes": [mailboxes.view(m, today) for m in mailboxes.mailboxes(s, include_check=True)],
                 "schedules_open": s.query(MetroMailSchedule).filter(MetroMailSchedule.status.in_(schedule.OPEN)).count(),
                 "max_per_run": get_setting(s, "email_max_per_run", 10), "gap_seconds": get_setting(s, "email_gap_seconds", [60, 180]),
                 "sweep_minutes": get_setting(s, "email_sweep_minutes", 15)}
@@ -262,6 +263,8 @@ def mail_campaign_patch(mid: int, body: MailCampaignPatch):
             m = s.get(MetroSender, body.sender_id)
             if m is None or m.kind != "email":
                 raise HTTPException(400, "no such mailbox")
+            if m.role == "check":
+                raise HTTPException(400, "a check mailbox is only read by the spam test; it never sends")
             mc.sender_id = m.id
         if body.max_per_run is not None:
             mc.max_per_run = max(1, min(sender.HARD_MAX_PER_RUN, int(body.max_per_run)))

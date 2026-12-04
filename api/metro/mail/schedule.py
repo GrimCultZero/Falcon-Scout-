@@ -71,6 +71,10 @@ def create(s: Session, mc_id: int, run_at_kyiv: str, *, max_per_run: int | None 
     run_at = kyiv_to_utc(run_at_kyiv)
     if run_at <= (now or utcnow()):
         raise ValueError("the time is already past: pick a time in the future (Kyiv)")
+    from .spamtest import gate          # P7 Part B: never scheduled (nor started: tick) without a valid spam-test pass
+    g = gate(s, mc)
+    if not g["ok"]:
+        raise ValueError(g["reason"])
     snap = snapshot(s, mc, run_at)
     if not snap:
         raise ValueError("nothing would be due at that time")
@@ -133,6 +137,12 @@ def tick(now: datetime | None = None, *, run_fn=None) -> list[dict]:
         bad = changed(s, snap)
         if bad:
             e.status, e.reason, e.finished_at = "skipped", "the chain changed after scheduling: review and schedule again", now
+            s.commit()
+            return did + [{"id": e.id, "status": "skipped"}]
+        from .spamtest import gate              # P7 Part B: the scheduler never starts without a valid spam-test pass
+        g = gate(s, s.get(MetroMailCampaign, e.mail_campaign_id), now)
+        if not g["ok"]:
+            e.status, e.reason, e.finished_at = "skipped", f"no valid spam test: {g['reason']}", now
             s.commit()
             return did + [{"id": e.id, "status": "skipped"}]
         e.status = "running"

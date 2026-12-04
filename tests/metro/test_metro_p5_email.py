@@ -185,6 +185,13 @@ with S() as s:
     s.add(mc)
     s.commit()
     MC = mc.id
+    # P7 Part B: no campaign send without a spam-test pass. These P5 tests are about the send itself, so a pass is written here
+    # the way spamtest.decide() leaves one (tests/metro/test_metro_p7b.py pins the spam test).
+    from metro.mail import spamtest
+    s.add(mdb.MetroSpamTest(campaign_id=CAMP, mail_campaign_id=MC, sender_id=MB, shape=spamtest.shape(s, mc),
+                            box=spamtest.box_fp(s.get(mdb.MetroSender, MB)), verdict="pass", sent_to_json="[]",
+                            decided_at=mdb.utcnow(), valid_until=mdb.utcnow() + timedelta(days=7)))
+    s.commit()
 
 gaps = []
 fake_sleep = lambda x: gaps.append(x)           # noqa: E731
