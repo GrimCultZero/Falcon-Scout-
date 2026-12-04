@@ -11636,3 +11636,19 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Scraper accounts only; a messenger only with "Also reads LinkedIn pages" on. Per account: daily cap, week mode, the monthly
   tally (Pacific month). A wall pauses the account until Resume; LinkedIn's limit until the 1st (Pacific). See DESIGN.md 25
   "Part F". Tests: tests/metro/test_metro_p6f.py. Nothing run in Oleh's Chrome: the live pages need his logged-in check.
+
+## 2026-12-04 - Metro P7: Oleh's 3 Dec answers, the spam test, the mini-audit draft (branch metro/phase-7, merged to main)
+- Part A: agencies never go to the direct line (rule-based agency / not / unclear, unclear waits for Oleh's pick); Prospect cards
+  get a default "reach out personally?" step 90 days out; a catch-all address is not a channel until verified by hand; only posts
+  from the last 90 days reach the hooks.
+- Part B: no campaign send (manual, run or scheduler) without a valid spam test: a real E1 sent to Oleh's Gmail + Outlook check
+  addresses; Inbox = pass, Promotions = confirm, Spam / not arrived / SPF-DKIM-DMARC fail = refused. Valid 7 days per campaign +
+  mailbox + E1 shape. Free checks only (nslookup, link count, trigger phrases). Also fixed: scratch_check --offline had stubbed
+  `api.metro.*`, a copy the app never imports; it now stubs `metro.*`.
+- Part C: a rule-based one-page mini-audit on Direct-line leads from stored facts only (every line has its source and date,
+  "Not checked yet" when missing, fixed "why" wordings in api/metro/audit_words.py), hand edits kept on a redraw, Draft / Finished
+  / Sent, copy as text, print / PDF in IT Force colours, a case from the case list, CRM cards whose reply asks for it link to it.
+  Agency line: not now. "Polish with Claude" disabled until the bridge is available.
+- Gotcha worth keeping: the page fires its opening request twice (React's double effect), so any "create on first open" endpoint
+  must survive two inserts at once (the CRM sync hit it in P6, the audit draft in P7).
+- Details, scratch-check evidence and Oleh's open decisions: METRO_HANDOFF.md, the 2026-12-04 P7 entry. DESIGN.md 25, "How P7 built it".

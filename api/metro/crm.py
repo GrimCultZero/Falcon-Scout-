@@ -273,7 +273,13 @@ def card_row(s: Session, c: MetroCrmCard, today: str | None = None) -> dict:
             "next_step_origin": c.next_step_origin, "next_step_held": c.next_step_held,
             "due": bool(c.next_due and c.next_due <= today and not c.archived), "unseen": unseen(c),
             "archived": c.archived, "archived_reason": c.archived_reason, "archived_at": _iso(c.archived_at),
-            "notes": len(_notes(c)), "created_at": _iso(c.created_at)}
+            "notes": len(_notes(c)), "created_at": _iso(c.created_at), "audit": _audit_info(s, c.lead_id)}
+
+
+def _audit_info(s: Session, lead_id: int) -> dict | None:
+    """P7 Part C: the mini-audit draft of a Direct-line card (None on the agency line): its status, and whether a reply asks for it."""
+    from .audit import card_info
+    return card_info(s, lead_id)
 
 
 def list_cards(s: Session, view: str = "replied") -> dict:

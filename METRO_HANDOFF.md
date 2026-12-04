@@ -1357,7 +1357,7 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
 
 ---
 
-### 2026-12-04 19:10 Kyiv - P7, Oleh's 3 Dec answers + the pre-campaign spam test + the mini-audit draft (Parts A-C) - IN PROGRESS (sections below are added Part by Part)
+### 2026-12-04 19:10 Kyiv - P7, Oleh's 3 Dec answers + the pre-campaign spam test + the mini-audit draft (Parts A-C) - DONE
 - Model and effort used: Claude Opus 5.5 (Claude Code), default effort.
 - Rules kept: no live model call (everything here is rule-based; tests use stand-ins); the live DB was never opened for writing;
   browser checks only through tools/scratch_check.py --copy-live.
@@ -1454,3 +1454,72 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   mailbox with role "Check mailbox" and its password (an app password for Gmail / Outlook IMAP). Before a campaign's first send:
   in the email campaign, "Send the test email", open both inboxes, click where it landed (or "Read the check mailbox"); fix and
   re-test on a refusal. Ask the hosting for DMARC if the check says it is missing.
+
+#### Part C - the mini-audit draft (METRO_PLAN Phase 6 item 3) - DONE
+- Commit 324842d (merged to main and pushed). Files: api/metro/audit.py (new, the rules), api/metro/audit_words.py (new, the fixed
+  wordings, ONE file the team can edit), table `metro_audits` (one draft per lead), routes in routes_p7.py, the "Mini-audit draft"
+  button + overlay (frontend/src/metro/components/AuditDraft.jsx) in the lead panel and on the CRM card, helpers in lib/p7.js.
+  DESIGN.md: "How P7 built it, Part C" (with "Agency line: not now").
+- Done:
+  1. A "Mini-audit draft" button on a Direct-line lead (campaign type niche) and on its CRM / prospect card. Rule-based from what
+     Metro already stored (website scan, PageSpeed, Ads Transparency, Business Profile, Ahrefs, LinkedIn facts, hooks): no model
+     call, no new scan. Off the Direct line the button is not shown and the API answers "Agency line: not now".
+  2. One page: Who it is for / What we checked (each with source and date) / What we found (each line tied to a stored fact,
+     numbers only from stored values) / Why it matters (fixed wordings, no numbers) / 3 quick wins (the 3 lowest-ranked gaps;
+     "No quick win yet ..." when nothing shows a gap) / Check by hand before sending (Ahrefs, PageSpeed, Search Console, the live
+     site, plus each source Metro has no reading for, plus "the Business Profile found is X: is it this business?" when the
+     profile's name / site does not match). Missing data reads "Not checked yet", never a guess.
+  3. Editing: every line can be edited, removed (and brought back) or reset to Metro's text; lines can be added per section; a
+     note and a case from the IT Force case list (industry-word matches first, marked with a star). "Draft again from the stored
+     data" rebuilds Metro's lines and keeps every hand edit, added line, the note and the case; an edit whose line Metro no longer
+     makes is kept and marked.
+  4. Status Draft -> Finished -> Sent (with the date). Export: Copy as text, and Print / PDF (a print page in IT Force teal / cyan /
+     lime, no red; the browser's "Save as PDF").
+  5. A CRM card whose reply asks for the audit ("audit", "send it over", "go ahead") shows "They asked for the audit" and opens
+     the draft straight away.
+  6. "Polish with Claude" is shown disabled with its reason (the CLI bridge is not available, so nothing here calls a model).
+- Acceptance: tests/metro/test_metro_p7c.py ALL PASSED (scratch DB): a lead with full data (every number traced back to a stored
+  value), a lead with almost none ("Not checked yet" everywhere, no finding, no win), the agency lead refused, a hand edit kept on
+  a redraw (and an orphan edit kept), no sentence without a stored source, the P4d voice checks over every fixed wording, statuses,
+  text / print export (no red), the CRM "asked" flag, the routes, the UI helpers (node), two opens at once. Foundation: 23 tables.
+  Full run: 83 JS suites ok; every Metro Python suite ok; the same 2 non-Metro failures as in Parts A and B.
+- Scratch check on a COPY (launcher entry "scratch-mail"; copy
+  C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261204-192925\upwork_jobs_copy.db, 1440x900). The live data has NO Direct-line
+  lead (Part A's re-check leaves 0 candidates), so ON THE COPY ONLY a direct SQL edit made campaign 2 "Direct candidates" (type
+  niche) and put lead 37 (Bill Dinan, Localogy; website scan only) in it. Lead panel: "Mini-audit draft" button; the overlay read
+  "Mini-audit: Localogy · Draft · 1 found · 4 not checked yet"; PageSpeed / Ads / Business Profile / hooks "Not checked yet"; the
+  scan line "Website scan, 2026-11-30"; found "Tag Manager"; no quick win (nothing shows a gap). Edited the Industry line ("1
+  edited"), "Draft again" kept it, picked a case, Finished, then Sent 2026-12-04; Copy-as-text and the print page matched. The
+  Polish button: disabled, reason shown. Not clicked in the browser: the CRM "asked" banner (no CRM card on the copy has a reply);
+  it is covered by the tests.
+- Found in the scratch check and fixed: the page opens the draft twice at once (React's double effect in dev), both found no draft
+  and both inserted: a 500 "UNIQUE constraint failed: metro_audits.lead_id". `open_for` now catches it and returns the draft the
+  other call made; pinned in the test.
+- Decisions made on my own (need Oleh's OK):
+  a. Thresholds: under 20 Google reviews = "few reviews"; rating under 4.2 = "low rating"; PageSpeed mobile under 50 = "slow";
+     newest blog post over 365 days old = "stale". The line itself only shows the stored value, never the threshold.
+  b. "Asks for the audit" = the card's last reply or any reply containing "audit" / "mini-audit", "send it/that/them/this over" or
+     "go ahead". "Go ahead" is broad on purpose (a yes to the offer); a false hit only shows the banner.
+  c. One draft per lead (not per company or per campaign); a second open gives the same draft.
+  d. Up to 5 hooks feed the "What we checked" line; a hiring opening is a finding with no quick win.
+  e. The Business Profile is checked against the company (domain or name); no match = a by-hand line, not a finding.
+- What Oleh does by hand: on a Direct-line lead (none yet on the live data; they come from Part A's "Not an agency" picks or the
+  direct check) open "Mini-audit draft"; go through "Check by hand before sending" (Ahrefs, PageSpeed, Search Console, the live
+  site); edit, pick a case, mark Finished; Copy as text or Print / PDF; mark Sent with the date. Edit the wordings in
+  api/metro/audit_words.py if a line reads wrong (the tests run the voice checks over them).
+
+#### P7 closing summary
+- Parts A, B, C done, each committed on metro/phase-7, merged to main and pushed: A ddb97aa (Oleh's 3 Dec answers), B 553eb26
+  (the pre-campaign spam test), C 324842d (the mini-audit draft).
+- Tests: test_metro_p7a / p7b / p7c ALL PASSED; full run 83 JS suites ok, every Metro Python suite ok; 2 non-Metro failures that
+  were there before P7 (test_country_codes.py reads the live DB; test_focus_filter_wiring.py has a hard-coded window that ended
+  2026-12-03). Not touched here.
+- Nothing ran on the live app or the live DB; every browser check was on a COPY via tools/scratch_check.py. No live model call, no
+  real email (the scratch mail went to a local fake server), nothing through LinkedIn. The live app was not restarted: restart it
+  (falconscout.bat) to pick up P7 (Part A's re-check runs once at start).
+- Fixed in passing: tools/scratch_check.py --offline now stubs the modules the app really uses (`metro.*`), see Part B.
+- Oleh's by-hand list, all Parts: restart Metro; pick Agency / Not an agency for the "Agency? Check by hand" leads; enter the spam
+  check addresses (Settings > Mailboxes) and run "Send the test email" before a campaign's first send (and weekly after); open the
+  mini-audit draft on a Direct-line lead and do its by-hand checks.
+- Open decisions for Oleh: each Part's "Decisions made on my own" and Part A's question about "Agency" in the company name.
+- The next session starts from: the next task in METRO_TASK.md (none written yet), or Oleh's answers to the decisions above.

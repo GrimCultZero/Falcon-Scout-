@@ -88,6 +88,12 @@ def p3_cells(s: Session, leads: list[MetroLead]) -> dict[int, dict]:
     return out
 
 
+def _audit_info(s: Session, lead_id: int) -> dict | None:
+    """P7 Part C: the "Mini-audit draft" button of a Direct-line lead (None on the agency line)."""
+    from .audit import card_info
+    return card_info(s, lead_id)
+
+
 @p3.get("/leads/{lead_id}/panel")
 def lead_panel(lead_id: int):
     """The side panel: a short summary of everything known, the hooks with their evidence, the chain in send order."""
@@ -123,7 +129,8 @@ def lead_panel(lead_id: int):
                          "other_emails": (_mapped(l).get("other_emails") or []), "hunter": _mapped(l).get("hunter"),
                          "waiting": chains.waiting_reason(l) if l.status == "new" else None,
                          "line": _line(l), "campaign_type": camp.type if camp else None,
-                         "email_verified_by": l.email_verified_by, "email_verified_at": l.email_verified_at.isoformat() if l.email_verified_at else None},
+                         "email_verified_by": l.email_verified_by, "email_verified_at": l.email_verified_at.isoformat() if l.email_verified_at else None,
+                         "audit": _audit_info(s, l.id)},
                 "why_scored": [m["label"] for m in (notes.get("fit") or {}).get("matched", [])],
                 "angle": notes.get("angle"), "case_tag": notes.get("case_tag"), "company": facts, "colleagues": colleagues,
                 "hooks": hk.hooks_for(s, l.id), "hooks_dropped": notes.get("hooks_dropped") or [], "chain": chains.chain_view(s, l)}

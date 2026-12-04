@@ -68,3 +68,24 @@ export function spamConfirmText(e1, addresses) {
   return `Send ${e1?.lead || 'the first'}'s E1 ("${e1?.subject || ''}"), exactly as it will go out, to your check addresses `
     + `${(addresses || []).join(' and ')}? Each test email is logged and counts toward the mailbox's daily cap. The lead gets nothing.`
 }
+
+// Part C: the mini-audit draft (METRO_PLAN Phase 6 item 3). Direct line only; the backend drafts it by rule from stored facts.
+export const AUDIT_STATUS = { draft: 'Draft', finished: 'Finished', sent: 'Sent' }
+export function auditLabel(info) {
+  if (!info) return ''
+  if (!info.id) return 'Mini-audit draft'
+  return info.status === 'sent' ? `Mini-audit: sent ${info.sent_on || ''}`.trim() : `Mini-audit: ${(AUDIT_STATUS[info.status] || info.status).toLowerCase()}`
+}
+export function auditAsked(info) {
+  return info?.asked ? (info.status === 'sent' ? 'They asked for the audit (sent)' : 'They asked for the audit: open the draft') : ''
+}
+export function lineSource(line) {
+  if (!line || ['added', 'orphan'].includes(line.kind)) return line?.kind === 'orphan' ? line.source : ''
+  return `${line.source}${line.at ? `, ${line.at}` : ''}`
+}
+export function auditCounts(v) {
+  const found = (v?.lines?.found || []).filter((l) => !l.removed && ['finding', 'info', 'hook', 'added', 'orphan'].includes(l.kind)).length
+  const missing = (v?.lines?.checked || []).filter((l) => l.kind === 'missing').length
+  const edited = Object.values(v?.lines || {}).flat().filter((l) => l.edited).length
+  return { found, missing, edited }
+}
