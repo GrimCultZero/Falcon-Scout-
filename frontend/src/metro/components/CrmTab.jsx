@@ -9,6 +9,7 @@ import { Btn, Err, LinePill, card, input } from './ui.jsx'
 import LeadPanel from './LeadPanel.jsx'
 import { TEMPS, convoLabel, lineLabel, nextLine, reminderLine, tempChip, viewTabs } from '../lib/crm.js'
 import { enableDesktopAlerts, notifyPermission } from '../lib/desktopNotify.js'
+import { stepOrigin } from '../lib/p7.js'
 
 const muted = { fontSize: 12, color: 'rgba(0,12,14,0.6)' }
 const kyivToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(new Date())
@@ -131,6 +132,7 @@ function CrmCard({ id, onClose, onChanged, onSeen, onOpenLead }) {
           <input type="date" style={{ ...input, width: 150 }} value={dueDay} onChange={(e) => setDueDay(e.target.value)} aria-label="Due day" data-testid="crm-due" />
           <Btn small onClick={() => save({ next_step: step, next_due: dueDay }, 'Next step saved')} data-testid="crm-step-save">Save</Btn>
         </div>
+        {stepOrigin(c) && <div style={{ ...muted, marginTop: 3, color: METRO.teal }} data-testid="crm-step-origin">{stepOrigin(c)}</div>}
         <div style={{ ...muted, marginTop: 3 }}>On its day the "due today" pop-up and the daily reminder list it.</div>
       </Section>
 

@@ -407,6 +407,7 @@ def fit_rules_put(rules: dict):
 
 class EmailMark(BaseModel):
     status: str
+    by: str | None = None          # P7: who checked it by hand (default Oleh)
 
 
 @p2.get("/campaigns/{cid}/email-export")
@@ -511,7 +512,7 @@ def email_status(lead_id: int, body: EmailMark):
         if l is None:
             raise HTTPException(404, "no such lead")
         try:
-            ef.mark_email(s, l, body.status)
+            ef.mark_email(s, l, body.status, getattr(body, "by", None))
         except ValueError as e:
             raise HTTPException(400, str(e))
         return {"id": l.id, "email": l.email, "email_status": l.email_status, "emailable": ef.emailable(l)}

@@ -129,9 +129,9 @@ def complete_job(s: Session, job_id: int, sender_id: int, *, result: dict | None
     if job.kind == "linkedin_profile":
         if lead is None:
             raise gate.GateError("the job has no lead", 409)
-        if "recent_activity" in data:                          # P6 Part F: only recent, on-topic posts, at most 3
+        if "recent_activity" in data:                          # P6 Part F / P7: on-topic posts (older ones kept, unused by hooks)
             from . import liscrape
-            snap["recent_activity"] = liscrape.keep_posts(result.get("recent_activity") if isinstance(result.get("recent_activity"), list) else [])
+            snap["recent_activity"] = liscrape.keep_posts(result.get("recent_activity") if isinstance(result.get("recent_activity"), list) else [], now)
             if not snap["recent_activity"]:
                 snap.pop("recent_activity")
         raw = json.loads(lead.raw_json or "{}")

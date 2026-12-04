@@ -121,10 +121,18 @@ def lead_panel(lead_id: int):
                          "account_role": l.account_role, "primary_lead_id": l.primary_lead_id, "channels": channels_of(l),
                          "segment": seg, "email_status": l.email_status, "email_source": l.email_source, "email_type": l.email_type,
                          "other_emails": (_mapped(l).get("other_emails") or []), "hunter": _mapped(l).get("hunter"),
-                         "waiting": chains.waiting_reason(l) if l.status == "new" else None},
+                         "waiting": chains.waiting_reason(l) if l.status == "new" else None,
+                         "line": _line(l), "campaign_type": camp.type if camp else None,
+                         "email_verified_by": l.email_verified_by, "email_verified_at": l.email_verified_at.isoformat() if l.email_verified_at else None},
                 "why_scored": [m["label"] for m in (notes.get("fit") or {}).get("matched", [])],
                 "angle": notes.get("angle"), "case_tag": notes.get("case_tag"), "company": facts, "colleagues": colleagues,
                 "hooks": hk.hooks_for(s, l.id), "hooks_dropped": notes.get("hooks_dropped") or [], "chain": chains.chain_view(s, l)}
+
+
+def _line(l: MetroLead) -> dict | None:
+    """P6 Part C / P7: the two-line check's note (which line rejected it and why, Oleh's Agency pick)."""
+    from . import linecheck
+    return linecheck.info(l) or None
 
 
 def _mapped(l: MetroLead) -> dict:

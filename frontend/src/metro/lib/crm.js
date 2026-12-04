@@ -34,7 +34,7 @@ export const lineLabel = (line) => (line === 'agency' ? 'Agency line' : line ===
 export function nextLine(card, today) {
   if (!card?.next_step && !card?.next_due) return ''
   const step = card.next_step || 'next step'
-  if (!card.next_due) return `Next: ${step}`
+  if (!card.next_due) return card.next_step_held ? `Next: ${step} · held while a wave runs` : `Next: ${step}`
   if (card.next_due < today) return `Next: ${step} · overdue since ${card.next_due}`
   if (card.next_due === today) return `Next: ${step} · due today`
   return `Next: ${step} · ${card.next_due}`

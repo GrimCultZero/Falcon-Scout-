@@ -191,7 +191,9 @@ with S() as s:
              {"text": "Another growth marketing note for our clients.", "ago": "1w"},
              {"text": "Undated marketing post about our agency.", "ago": None}]
     kept = liscrape.keep_posts(posts)
-    check([p["ago"] for p in kept] == ["2w", "1mo", "6d"], f"posts: recent (90 days), on-topic, dated, at most 3, page order: {[p['ago'] for p in kept]}")
+    # P7 Part A item 4: on-topic posts are all stored (older and undated ones too), only the last 90 days are USED (at most 3)
+    check([p["ago"] for p in kept] == ["2w", "5mo", "1mo", "6d", "1w", ""], f"posts stored: on-topic, page order, older ones kept: {[p['ago'] for p in kept]}")
+    check([p["ago"] for p in liscrape.usable_posts(kept)] == ["2w", "1mo", "6d"], "posts used: the last 90 days, dated, at most 3")
     check(liscrape.post_age_days("5mo") == 150 and liscrape.post_age_days("1yr") == 365 and liscrape.post_age_days("3h") == 0
           and liscrape.post_age_days("Edited") is None, "LinkedIn's time stamps in days")
     prof_job = s.query(mdb.MetroScrapeJob).filter(mdb.MetroScrapeJob.kind == "linkedin_profile", mdb.MetroScrapeJob.lead_id == L["a"]).first()
@@ -200,7 +202,7 @@ with S() as s:
     results.complete_job(s, prof_job.id, D, result={"headline": "Founder at Co0", "recent_activity": posts}, now=NOW)
     la = s.get(mdb.MetroLead, L["a"])
     prof = json.loads(la.raw_json)["linkedin_profile"]
-    check(len(prof.get("recent_activity", [])) == 3 and prof.get("fetched_at"), "the profile snapshot keeps the 3 posts, dated by the reading")
+    check(len(prof.get("recent_activity", [])) == 6 and prof.get("fetched_at"), "the profile snapshot keeps the on-topic posts, dated by the reading (P7: older ones too)")
     pe = evidence.person_evidence(la)
     check(any(e["path"].startswith("linkedin_profile.recent_activity") for e in pe), "the posts reach the hook writer as person evidence")
     # no post worth keeping: the key is dropped

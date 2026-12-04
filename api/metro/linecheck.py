@@ -14,10 +14,22 @@ The two-line check, rule-based (no model, ever), for the leads of an AGENCY camp
   * needs_company - no company, a placeholder ("Stealth Startup", "Self-employed"), no website found or a site that never
                     answered: "Needs a company", never dropped.
 Stored on the lead as `line_json`; the Leads table says which line rejected it and why.
+
+P7 Part A item 1 (Oleh's 3 Dec answer, METRO_PLAN 34 (1)): ONLY leads that are clearly NOT marketing agencies go to the direct
+line. Before the direct check, `agency_kind` reads the stored facts (rule-based) and says agency / not_agency / unclear:
+  * agency_rejected - a marketing agency under the threshold: dropped from the agency line as before (not shortlisted, not
+                      suppressed), NEVER routed to the direct line;
+  * agency_unclear  - the rules cannot tell: "Agency? Check by hand", the lead goes nowhere until Oleh picks "Agency" or "Not an
+                      agency" in the lead panel (`agency_pick` in line_json, with its date; a pick beats the rules, always);
+  * not_agency      - the direct check above (direct_candidate / direct_unmeasured / excluded_pending).
+`repair_moved` moves back a lead P6 already moved to the direct line when it is an agency (or the rules cannot tell): the same
+row returns to the agency campaign it came from, says why, and its unsent drafts written for the direct line are cancelled.
+A lead already contacted or approved on the direct line is left there with a note to check it by hand.
 """
 from __future__ import annotations
 
 import json
+import re
 
 from sqlalchemy.orm import Session
 
@@ -26,7 +38,18 @@ from .db import MetroCampaign, MetroCompany, MetroLead, get_setting, utcnow
 
 DIRECT_MIN = 50
 POOL_NAME = "Direct candidates"
-STATES = ("agency", "needs_company", "direct_candidate", "direct_unmeasured", "excluded_pending", "excluded", "moved")
+STATES = ("agency", "needs_company", "agency_rejected", "agency_unclear", "direct_candidate", "direct_unmeasured", "excluded_pending",
+          "excluded", "moved")
+# P7: bump when the rules below change: the app checks every agency campaign again ONCE at start (db.p7_line_recheck).
+RULES_VERSION = 2
+PICKS = ("agency", "not_agency")
+# Marketing services named on the site that only an agency SELLS (webscan.MARKETING_TERMS keys). "web_design" and "ecommerce"
+# are left out: a dentist's footer says "web design by ...", a shop says "e-commerce"; neither makes a marketing agency.
+AGENCY_TERMS = ("ppc", "google_ads", "seo", "social_media", "branding", "content", "email_marketing", "white_label")
+# The company's industry (Linked Helper / the LinkedIn About page) or its name says marketing.
+AGENCY_INDUSTRY = re.compile(r"marketing|advertising|public relations|\bpr\b|communications services|branding", re.I)
+AGENCY_NAME = re.compile(r"\b(?:marketing|agency|advertising|adverti[sz]ing|ads|media|digital|creative|branding|seo|ppc|sem|"
+                         r"communications|interactive|promotions?)\b", re.I)
 # The same list the importer uses ("two people with these names are not colleagues"), plus the obvious placeholders
 PLACEHOLDER_COMPANIES = {"self-employed", "self employed", "selfemployed", "freelance", "freelancer", "independent", "stealth",
                          "stealth startup", "stealth mode", "confidential", "private", "n/a", "na", "none", "-", "--", "unemployed",
@@ -48,9 +71,57 @@ def _round(x) -> int | float:
     return int(x) if float(x).is_integer() else round(float(x), 1)
 
 
-def evaluate(s: Session, lead: MetroLead, *, rules: dict | None = None, threshold: float | None = None) -> dict:
-    """The two-line check for one lead of an agency campaign. Pure on the stored snapshots; returns the state dict (not stored)."""
+def _industries(company: MetroCompany | None, ctx: dict) -> list[str]:
+    out = []
+    if company is not None and company.industry:
+        out.append(str(company.industry))
+    li = ctx.get("linkedin_company") or {}
+    if isinstance(li, dict) and li.get("industry"):
+        out.append(str(li["industry"]))
+    return out
+
+
+def agency_kind(company: MetroCompany | None, ctx: dict, name: str | None, pick: dict | None = None) -> tuple[str, str]:
+    """(agency | not_agency | unclear, the reason in plain words). Rule-based on stored facts only; Oleh's pick beats it.
+      * white label named on the site, or 2+ marketing services named = an agency (unless the industry says otherwise: unclear);
+      * 1 service named: the name or industry says marketing = agency; the industry says something else = not an agency;
+        nothing else to go on = unclear;
+      * no service named: the name or industry says marketing = unclear (the scan may have missed the service pages); else not
+        an agency."""
+    if pick and pick.get("value") in PICKS:
+        when = str(pick.get("at") or "")[:10]
+        return pick["value"], ("Oleh marked it an agency" if pick["value"] == "agency" else "Oleh marked it not an agency") + (f" ({when})" if when else "")
+    site = ctx.get("website") or {}
+    terms = [t for t in AGENCY_TERMS if t in set(site.get("marketing_terms") or [])]
+    inds = _industries(company, ctx)
+    ind_mkt = [i for i in inds if AGENCY_INDUSTRY.search(i)]
+    ind_other = [i for i in inds if not AGENCY_INDUSTRY.search(i)]
+    name_mkt = bool(AGENCY_NAME.search(str(name or "")))
+    hint = (f"industry \"{ind_mkt[0]}\"" if ind_mkt else f"the name \"{name}\"" if name_mkt else None)
+    said = ", ".join(t.replace("_", " ") for t in terms)
+    if "white_label" in terms:
+        return "agency", "its site offers white label work"
+    if len(terms) >= 2:
+        if ind_other and not hint:
+            return "unclear", f"its site names {said}, but its industry is \"{ind_other[0]}\""
+        return "agency", f"its site sells {said}"
+    if len(terms) == 1:
+        if hint:
+            return "agency", f"its site names {said} and {hint} says marketing"
+        if ind_other:
+            return "not_agency", f"its industry is \"{ind_other[0]}\"; its site names only {said}"
+        return "unclear", f"its site names only {said}, nothing else says what it sells"
+    if hint:
+        return "unclear", f"{hint} says marketing, but its site names no marketing service"
+    return "not_agency", "its site names no marketing service" + (f" (industry \"{ind_other[0]}\")" if ind_other else "")
+
+
+def evaluate(s: Session, lead: MetroLead, *, rules: dict | None = None, threshold: float | None = None, pick: dict | None = None) -> dict:
+    """The two-line check for one lead of an agency campaign. Pure on the stored snapshots; returns the state dict (not stored).
+    `pick` = Oleh's "Agency" / "Not an agency" (defaults to the one stored on the lead)."""
     rules = rules or scoring.rules_of(s)
+    if pick is None:
+        pick = info(lead).get("agency_pick")
     threshold = float(threshold if threshold is not None else get_setting(s, "shortlist_min_fit", 50))
     company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
     name = (company.name if company else None) or lead.company_name
@@ -65,18 +136,27 @@ def evaluate(s: Session, lead: MetroLead, *, rules: dict | None = None, threshol
     if ctx["website"] is None:
         return {"state": "needs_company", "why": "its website never answered, so neither line can read it"}
     fit = lead.fit_score
-    terms = set(ctx["website"].get("marketing_terms") or [])
-    not_agency = not terms
-    if fit is not None and fit >= threshold and not not_agency:
-        return {"state": "agency", "agency_score": _round(fit)}
+    kind, kind_why = agency_kind(company, ctx, name, pick)
+    if fit is not None and fit >= threshold and kind != "not_agency":
+        return {"state": "agency", "agency_score": _round(fit), "kind": kind, "kind_why": kind_why}
     if fit is None:
         return {"state": None}                          # not scored yet: nothing to say
-    agency_why = ("its site names no marketing service: not a marketing agency" if not_agency
-                  else f"agency fit {_round(fit)}, under {_round(threshold)}")
+    if kind == "agency":                                # P7: an agency under the threshold never goes to the direct line
+        return {"state": "agency_rejected", "agency_score": _round(fit), "kind": kind, "kind_why": kind_why,
+                "agency_why": f"agency fit {_round(fit)}, under {_round(threshold)}",
+                "why": f"a marketing agency ({kind_why}); agency fit {_round(fit)}, under {_round(threshold)}: dropped from the agency "
+                       f"line, never the direct line"}
+    if kind == "unclear":
+        return {"state": "agency_unclear", "agency_score": _round(fit), "kind": kind, "kind_why": kind_why,
+                "agency_why": f"agency fit {_round(fit)}, under {_round(threshold)}" if fit < threshold else None,
+                "why": f"Agency? Check by hand: {kind_why}. It goes nowhere until you pick Agency or Not an agency"}
+    agency_why = (f"clearly not a marketing agency: {kind_why}" if fit < threshold
+                  else f"clearly not a marketing agency: {kind_why} (agency fit {_round(fit)})")
     niche = scoring.evaluate(rules.get("niche") or [], ctx, 1)
     unmeasured = [r for r in (rules.get("niche") or []) if r.get("layer") == 1 and any(u["id"] == r["id"] for u in niche["not_measured"])]
     possible = min(100.0, niche["score"] + sum(max(0.0, float(r["points"])) for r in unmeasured))
-    out = {"agency_score": _round(fit), "agency_why": agency_why, "niche_score": _round(niche["score"]), "niche_possible": _round(possible),
+    out = {"agency_score": _round(fit), "agency_why": agency_why, "kind": kind, "kind_why": kind_why,
+           "niche_score": _round(niche["score"]), "niche_possible": _round(possible),
            "niche_matched": [m["label"] for m in niche["matched"]], "niche_missing": [u["label"] for u in niche["not_measured"]]}
     if niche["score"] >= DIRECT_MIN:
         out.update(state="direct_candidate", why=f"the agency line rejects it ({agency_why}); direct fit {out['niche_score']}: a possible client itself")
@@ -86,6 +166,9 @@ def evaluate(s: Session, lead: MetroLead, *, rules: dict | None = None, threshol
     else:
         out.update(state="excluded_pending", why=f"under {DIRECT_MIN} on both lines ({agency_why}; direct fit {out['niche_score']})")
     return out
+
+
+KEEP_KEYS = ("moved_from", "agency_pick", "moved_back")        # what a re-check never drops
 
 
 def check_lead(s: Session, lead: MetroLead, campaign_type: str | None = None, *, rules: dict | None = None) -> dict | None:
@@ -100,32 +183,143 @@ def check_lead(s: Session, lead: MetroLead, campaign_type: str | None = None, *,
         return old
     r = evaluate(s, lead, rules=rules)
     if r.get("state") is None:
+        kept = {k: old[k] for k in KEEP_KEYS if k in old}
         if old:
-            lead.line_json = None
+            lead.line_json = json.dumps(kept, ensure_ascii=False) if kept else None
         return None
     r["at"] = utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-    keep = {k: old[k] for k in ("moved_from",) if k in old}
+    keep = {k: old[k] for k in KEEP_KEYS if k in old}
     lead.line_json = json.dumps({**r, **keep}, ensure_ascii=False)
     return r
 
 
 def run(s: Session, cid: int) -> dict:
-    """Check every usable lead of an agency campaign again (after a rules change). No model call."""
+    """Check every usable lead of an agency campaign again (after a rules change), and bring back the leads moved to the direct
+    line that are agencies (`repair_moved`). No model call."""
     camp = s.get(MetroCampaign, cid)
     if camp is None or camp.type != "agency":
         return {"checked": 0}
     rules = scoring.rules_of(s)
+    back = repair_moved(s, cid, rules=rules)
     n = 0
     for l in s.query(MetroLead).filter(MetroLead.campaign_id == cid, MetroLead.status == "new").all():
         if check_lead(s, l, "agency", rules=rules) is not None:
             n += 1
     s.commit()
-    return {"checked": n}
+    return {"checked": n, "moved_back": back["moved_back"], "left_on_direct": back["left"]}
+
+
+# ───────────────────────── P7: Oleh's pick, and the leads P6 routed wrongly ─────────────────────────
+
+GONE_OR_APPROVED = ("sent", "unconfirmed")
+
+
+def _kind_of(s: Session, lead: MetroLead, pick: dict | None = None) -> tuple[str, str]:
+    company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
+    name = (company.name if company else None) or lead.company_name
+    ctx = scoring.context(company, lead)
+    return agency_kind(company, ctx, name, pick if pick is not None else info(lead).get("agency_pick"))
+
+
+def _contacted_or_approved(s: Session, lead: MetroLead) -> bool:
+    from .db import MetroTouch
+    if lead.chain_approved_at:
+        return True
+    return s.query(MetroTouch.id).filter(MetroTouch.lead_id == lead.id, MetroTouch.status.in_(GONE_OR_APPROVED)).first() is not None
+
+
+def _cancel_drafts(s: Session, lead: MetroLead) -> int:
+    """The unsent drafts written for the direct line are cancelled (kept as history, never sent); the chain is "not written"."""
+    from .db import MetroTouch
+    n = 0
+    for t in s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.status.in_(("draft", "scheduled"))).all():
+        t.status = "cancelled"
+        n += 1
+    lead.chain_written_at = None
+    lead.chain_json = None
+    lead.chain_track = None
+    return n
+
+
+def move_back(s: Session, lead: MetroLead, why: str, *, rules: dict | None = None) -> bool:
+    """A lead P6 moved to the direct line returns to the agency campaign it came from (the same row: LinkedIn state, email and
+    history stay) and is checked again there. False when it cannot (contacted or approved there, or its campaign is gone)."""
+    j = info(lead)
+    src = s.get(MetroCampaign, j.get("moved_from")) if j.get("moved_from") else None
+    if src is None or src.type != "agency" or lead.status != "new":
+        return False
+    if _contacted_or_approved(s, lead):
+        lead.line_json = json.dumps({**j, "wrong_line": f"{why}; it was already approved or contacted on the direct line, so it was "
+                                                         f"left there: check it by hand"}, ensure_ascii=False)
+        return False
+    cancelled = _cancel_drafts(s, lead)
+    frm = lead.campaign_id
+    lead.campaign_id = src.id
+    lead.shortlisted = False
+    note = {"from": frm, "at": utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "why": why, "drafts_cancelled": cancelled}
+    lead.line_json = json.dumps({k: j[k] for k in ("agency_pick",) if k in j} | {"moved_back": note}, ensure_ascii=False)
+    scoring.score_lead(s, lead, "agency", rules=rules or scoring.rules_of(s))      # the agency fit again, then check_lead
+    return True
+
+
+def repair_moved(s: Session, cid: int | None = None, *, rules: dict | None = None) -> dict:
+    """P7 Part A item 1: a lead P6 moved to the direct line that is an agency (or that the rules cannot tell, and Oleh has not
+    picked "Not an agency") goes back to its agency campaign and says why. `cid` limits it to leads moved from that campaign."""
+    rules = rules or scoring.rules_of(s)
+    back = left = 0
+    for l in s.query(MetroLead).filter(MetroLead.line_json.like('%"moved_from"%'), MetroLead.status == "new").all():
+        j = info(l)
+        if j.get("state") != "moved" or (cid is not None and j.get("moved_from") != cid):
+            continue
+        kind, why = _kind_of(s, l)
+        if kind == "not_agency":
+            continue
+        reason = (f"moved back from the direct line: it is a marketing agency ({why})" if kind == "agency"
+                  else f"moved back from the direct line: Agency? Check by hand ({why})")
+        if move_back(s, l, reason, rules=rules):
+            back += 1
+        else:
+            left += 1
+    s.flush()
+    return {"moved_back": back, "left": left}
+
+
+def set_pick(s: Session, lead: MetroLead, value: str | None) -> dict:
+    """Oleh's "Agency" / "Not an agency" in the lead panel (stored with its date; None clears it). It beats the rules: the lead is
+    checked again at once. "Agency" on a lead P6 moved to the direct line brings it back."""
+    if value not in (*PICKS, None, ""):
+        raise ValueError("pick Agency or Not an agency")
+    j = info(lead)
+    if value:
+        j["agency_pick"] = {"value": value, "at": utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")}
+    else:
+        j.pop("agency_pick", None)
+    lead.line_json = json.dumps(j, ensure_ascii=False) if j else None
+    camp = s.get(MetroCampaign, lead.campaign_id) if lead.campaign_id else None
+    if j.get("state") == "moved" and value == "agency":
+        move_back(s, lead, "moved back from the direct line: Oleh marked it an agency")
+    elif camp is not None and camp.type == "agency":
+        check_lead(s, lead, "agency")
+    s.commit()
+    return info(lead)
+
+
+def recheck_all(s: Session) -> dict:
+    """Every agency campaign checked again, once, after the rules changed (db.p7_line_recheck at start). No model call."""
+    out = {"campaigns": 0, "checked": 0, "moved_back": 0, "left_on_direct": 0}
+    for c in s.query(MetroCampaign).filter(MetroCampaign.type == "agency").order_by(MetroCampaign.id).all():
+        r = run(s, c.id)
+        out["campaigns"] += 1
+        out["checked"] += r["checked"]
+        out["moved_back"] += r["moved_back"]
+        out["left_on_direct"] += r["left_on_direct"]
+    return out
 
 
 def summary(s: Session, cid: int) -> dict:
     """The Shortlist station's "Check for the direct line" box."""
-    groups: dict[str, list] = {k: [] for k in ("direct_candidate", "direct_unmeasured", "needs_company", "excluded_pending", "excluded")}
+    groups: dict[str, list] = {k: [] for k in ("direct_candidate", "direct_unmeasured", "agency_unclear", "agency_rejected", "needs_company",
+                                               "excluded_pending", "excluded")}
     for l in s.query(MetroLead).filter(MetroLead.campaign_id == cid).all():
         j = info(l)
         st = j.get("state")
@@ -136,8 +330,12 @@ def summary(s: Session, cid: int) -> dict:
         v.sort(key=lambda x: -(x.get("niche_score") or 0))
     targets = [{"id": c.id, "name": c.name, "status": c.status, "pool": c.name == POOL_NAME}
                for c in s.query(MetroCampaign).filter(MetroCampaign.type == "niche", MetroCampaign.status != "done").order_by(MetroCampaign.id).all()]
-    moved = sum(1 for l in s.query(MetroLead).filter(MetroLead.line_json.like('%"moved_from"%')).all() if info(l).get("moved_from") == cid)
-    return {"counts": {k: len(v) for k, v in groups.items()} | {"moved": moved}, **groups, "targets": targets, "direct_min": DIRECT_MIN}
+    moved = sum(1 for l in s.query(MetroLead).filter(MetroLead.line_json.like('%"moved_from"%')).all()
+                if info(l).get("moved_from") == cid and info(l).get("state") == "moved")
+    back = [{"id": l.id, "name": l.full_name, "company": l.company_name, "why": (info(l).get("moved_back") or {}).get("why")}
+            for l in s.query(MetroLead).filter(MetroLead.campaign_id == cid, MetroLead.line_json.like('%"moved_back"%')).all()]
+    return {"counts": {k: len(v) for k, v in groups.items()} | {"moved": moved, "moved_back": len(back)}, **groups, "moved_back": back,
+            "targets": targets, "direct_min": DIRECT_MIN}
 
 
 def pool(s: Session, source: MetroCampaign) -> MetroCampaign:
