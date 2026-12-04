@@ -264,6 +264,32 @@ class MetroMailSchedule(MetroBase):
     finished_at = Column(DateTime, nullable=True)
 
 
+class MetroSpamTest(MetroBase):
+    """P7 Part B: the pre-campaign spam test (METRO_PLAN Phase 4 item 6). One real E1 of the campaign, rendered exactly as it goes,
+    sent to Oleh's check addresses; where it landed (by hand, or read from a check mailbox over IMAP) gives the verdict. A pass is
+    valid 7 days for one Metro campaign + one mailbox, and only while the mailbox settings and the campaign's E1 shape are unchanged
+    (mail/spamtest.py). The newest row of a campaign + mailbox is the one that counts."""
+    __tablename__ = "metro_spam_tests"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    campaign_id = Column(Integer, ForeignKey("metro_campaigns.id"), nullable=False, index=True)
+    mail_campaign_id = Column(Integer, ForeignKey("metro_mail_campaigns.id"), nullable=True, index=True)
+    sender_id = Column(Integer, ForeignKey("metro_senders.id"), nullable=False, index=True)
+    lead_id = Column(Integer, ForeignKey("metro_leads.id"), nullable=True)
+    touch_id = Column(Integer, ForeignKey("metro_touches.id"), nullable=True)
+    subject = Column(Text, nullable=True)
+    shape = Column(String, nullable=True)                        # the campaign's E1 shape when the test was sent
+    box = Column(String, nullable=True)                          # the mailbox settings fingerprint when the test was sent
+    sent_to_json = Column(Text, nullable=False, default="[]")    # [{"to", "message_id", "sent_at", "error"}]
+    results_json = Column(Text, nullable=False, default="{}")    # {address: {"folder", "how", "auth", "note", "at"}}
+    checks_json = Column(Text, nullable=False, default="[]")     # the free checks: DNS and the message itself
+    verdict = Column(String, nullable=False, default="sending", index=True)  # sending | pending | pass | warning | refuse
+    reason = Column(Text, nullable=True)
+    confirmed_at = Column(DateTime, nullable=True)               # Promotions: Oleh confirmed and may start
+    decided_at = Column(DateTime, nullable=True)
+    valid_until = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow)
+
+
 class MetroLiCampaign(MetroBase):
     """P5 Part B: a LinkedIn Wizard campaign: the approved chains of CONNECTED leads of a Metro campaign, sent from one messenger
     account by Metro's extension (DevScout's engine). Kept after launch (the menu on the left keeps every campaign)."""

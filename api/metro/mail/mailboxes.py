@@ -24,6 +24,7 @@ WARMUP_DAYS = 14
 WARMUP_CAP = 8            # "5-10 a day for two weeks"
 STEADY_CAP = 25           # "then 20-30"
 HARD_MAX = 50
+ROLES = ("messenger", "check")     # P7 Part B: "check" = Oleh's own inbox that Metro only READS for the spam test (never sends from)
 SECURITIES = ("ssl", "starttls", "none")
 FIELDS = ("address", "from_name", "username", "smtp_host", "smtp_port", "smtp_security", "imap_host", "imap_port", "imap_security",
           "sent_folder", "test_addresses", "daily_cap", "signature", "warmup_started")
@@ -92,8 +93,11 @@ def cap_today(cfg: dict, today: str) -> dict:
     return {"cap": STEADY_CAP, "source": "steady", "warmup_day": day_n}
 
 
-def mailboxes(s: Session, *, active_only: bool = False) -> list[MetroSender]:
+def mailboxes(s: Session, *, active_only: bool = False, include_check: bool = False) -> list[MetroSender]:
+    """The sending mailboxes. A "check" mailbox (P7 Part B) is left out unless asked: it is never a sender, never swept."""
     q = s.query(MetroSender).filter(MetroSender.kind == "email")
+    if not include_check:
+        q = q.filter(MetroSender.role != "check")
     if active_only:
         q = q.filter(MetroSender.active.is_(True))
     return q.order_by(MetroSender.id).all()
@@ -101,7 +105,8 @@ def mailboxes(s: Session, *, active_only: bool = False) -> list[MetroSender]:
 
 def view(m: MetroSender, today: str) -> dict:
     c = config(m)
-    return {"id": m.id, "label": m.label, "active": bool(m.active), **{k: c.get(k) for k in FIELDS},
+    return {"id": m.id, "label": m.label, "active": bool(m.active), "role": m.role if m.role in ROLES else "messenger",
+            **{k: c.get(k) for k in FIELDS},
             "test_addresses": test_addresses(c), "has_password": bool(password(m.id)), "cap_today": cap_today(c, today),
             "last_sweep": c.get("last_sweep"), "last_sweep_result": c.get("last_sweep_result")}
 
@@ -144,10 +149,13 @@ def validate(body: dict) -> dict:
 
 def save(s: Session, sender_id: int | None, body: dict) -> MetroSender:
     upd = validate(body)
+    role = body.get("role")
+    if role is not None and role not in ROLES:
+        raise ValueError(f"the role is one of {', '.join(ROLES)}")
     if sender_id is None:
         if not upd.get("address"):
             raise ValueError("a mailbox needs its address")
-        m = MetroSender(kind="email", label=str(body.get("label") or upd["address"])[:120], account_ref=upd["address"], role="messenger")
+        m = MetroSender(kind="email", label=str(body.get("label") or upd["address"])[:120], account_ref=upd["address"], role=role or "messenger")
         s.add(m)
         upd.setdefault("warmup_started", date.today().isoformat())
         upd.setdefault("smtp_security", "ssl")
@@ -167,6 +175,8 @@ def save(s: Session, sender_id: int | None, body: dict) -> MetroSender:
         m.label = str(body["label"]).strip()[:120]
     if "active" in body:
         m.active = bool(body["active"])
+    if role is not None:
+        m.role = role
     m.updated_at = utcnow()
     s.flush()
     return m

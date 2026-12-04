@@ -179,6 +179,58 @@ class Transport:
             except Exception:                               # noqa: BLE001
                 pass
 
+    @staticmethod
+    def _folders(m: imaplib.IMAP4) -> list[tuple[str, str]]:
+        typ, data = m.list()
+        out = []
+        for raw in data or []:
+            line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+            mm = re.match(r'\((?P<flags>[^)]*)\)\s+"?(?P<sep>[^"\s]*)"?\s+(?P<name>.+)$', line)
+            if mm:
+                out.append((mm.group("name").strip().strip('"'), mm.group("flags")))
+        return out
+
+    def find_message(self, message_id: str) -> dict:
+        """P7 Part B: where a message (by its Message-ID) sits in this mailbox, read-only. INBOX first, then the other folders
+        (Sent, Drafts, Trash and Gmail's All Mail are skipped). {"folder", "flags", "auth"} with the Authentication-Results
+        header(s); {"folder": None} when it is nowhere. Raises MailError when the mailbox cannot be read."""
+        mid = str(message_id or "").strip()
+        if not mid or '"' in mid or "\r" in mid or "\n" in mid:
+            raise MailError("not a Message-ID")
+        try:
+            m = self._imap()
+        except (imaplib.IMAP4.error, OSError, socket.timeout) as e:
+            raise MailError(f"IMAP login failed ({_clean(e)})") from None
+        try:
+            folders = self._folders(m)
+            skip = ("\\sent", "\\drafts", "\\trash", "\\all", "\\noselect", "\\flagged", "\\important")
+            order = [f for f in folders if f[0].upper() == "INBOX"] + [f for f in folders if f[0].upper() != "INBOX"
+                                                                        and not any(x in f[1].lower() for x in skip)]
+            if not order:
+                order = [("INBOX", "")]
+            for name, flags in order:
+                typ, _ = m.select(_q(name), readonly=True)
+                if typ != "OK":
+                    continue
+                typ, data = m.uid("SEARCH", None, "HEADER", "Message-ID", f'"{mid}"')
+                uids = data[0].split() if typ == "OK" and data and data[0] else []
+                if not uids:
+                    continue
+                typ, fd = m.uid("FETCH", uids[-1].decode() if isinstance(uids[-1], bytes) else str(uids[-1]),
+                                "(BODY.PEEK[HEADER.FIELDS (AUTHENTICATION-RESULTS)])")
+                raw = next((part[1] for part in fd or [] if isinstance(part, tuple) and len(part) > 1), b"")
+                hdr = email.message_from_bytes(raw or b"", policy=policy.default)
+                auth = " ; ".join(str(v) for v in (hdr.get_all("Authentication-Results") or []))
+                return {"folder": name, "flags": flags, "auth": auth or None}
+            return {"folder": None}
+        except (imaplib.IMAP4.error, OSError, socket.timeout) as e:
+            raise MailError(f"reading the check mailbox failed ({_clean(e)})") from None
+        finally:
+            try:
+                m.logout()
+            except Exception:                               # noqa: BLE001
+                pass
+
     def test_connection(self) -> dict:
         """SMTP login + IMAP login, no send. {"smtp": "ok" | error, "imap": "ok" | error, "sent_folder"}."""
         out = {}
