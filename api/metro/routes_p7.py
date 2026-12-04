@@ -116,3 +116,82 @@ def spam_test_read(tid: int):
 def spam_test_confirm(tid: int):
     """Promotions: Oleh confirms and may start (valid 7 days)."""
     return _spam_do(_spam().confirm, tid)
+
+
+# ───────────────────────── Part C: the mini-audit draft ─────────────────────────
+
+def _audit_of(s: Session, aid: int):
+    from .db import MetroAudit
+    a = s.get(MetroAudit, aid)
+    if a is None:
+        raise HTTPException(404, "no such mini-audit")
+    return a
+
+
+@p7.get("/leads/{lead_id}/audit")
+def audit_get(lead_id: int):
+    """The lead's mini-audit draft if there is one; `direct` says whether the button applies (Direct line only)."""
+    from . import audit
+    with Session(get_engine()) as s:
+        l = _lead(s, lead_id)
+        a = audit.get(s, l)
+        return {"direct": audit.is_direct(s, l), "reason": None if audit.is_direct(s, l) else audit.NOT_DIRECT,
+                "audit": audit.view(s, a) if a else None}
+
+
+@p7.post("/leads/{lead_id}/audit")
+def audit_open(lead_id: int):
+    """"Mini-audit draft": the stored draft, made from the stored data the first time (rule-based; no model, no scraping)."""
+    from . import audit
+    with Session(get_engine()) as s:
+        l = _lead(s, lead_id)
+        try:
+            a = audit.open_for(s, l)
+        except audit.AuditError as e:
+            raise HTTPException(400, str(e))
+        return audit.view(s, a)
+
+
+@p7.get("/leads/{lead_id}/audit/cases")
+def audit_cases(lead_id: int):
+    from . import audit
+    with Session(get_engine()) as s:
+        return {"cases": audit.cases(s, _lead(s, lead_id))}
+
+
+@p7.patch("/audits/{aid}")
+def audit_update(aid: int, body: dict):
+    from . import audit
+    with Session(get_engine()) as s:
+        a = _audit_of(s, aid)
+        try:
+            audit.update(s, a, body)
+        except audit.AuditError as e:
+            raise HTTPException(400, str(e))
+        return audit.view(s, a)
+
+
+@p7.post("/audits/{aid}/redraw")
+def audit_redraw(aid: int):
+    """Metro's lines again from the stored data; every hand edit kept."""
+    from . import audit
+    with Session(get_engine()) as s:
+        a = _audit_of(s, aid)
+        audit.redraw(s, a)
+        return audit.view(s, a)
+
+
+@p7.get("/audits/{aid}/text")
+def audit_text(aid: int):
+    from . import audit
+    with Session(get_engine()) as s:
+        return {"text": audit.to_text(s, _audit_of(s, aid))}
+
+
+@p7.get("/audits/{aid}/print")
+def audit_print(aid: int):
+    """The print / PDF view (IT Force colors, no red): the browser's Print saves it as a PDF."""
+    from fastapi.responses import HTMLResponse
+    from . import audit
+    with Session(get_engine()) as s:
+        return HTMLResponse(audit.print_html(s, _audit_of(s, aid)))

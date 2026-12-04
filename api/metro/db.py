@@ -290,6 +290,28 @@ class MetroSpamTest(MetroBase):
     created_at = Column(DateTime, default=utcnow)
 
 
+class MetroAudit(MetroBase):
+    """P7 Part C: the mini-audit draft of a Direct-line lead (METRO_PLAN Phase 6 item 3), drafted by rule from what Metro already
+    stored (audit.py), finished by the team. `auto_json` is Metro's draft (redrawn on demand); the team's changes live apart
+    (`edits_json` per line id, `extra_json` per section) so a redraw never loses them."""
+    __tablename__ = "metro_audits"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    lead_id = Column(Integer, ForeignKey("metro_leads.id"), nullable=False, unique=True)
+    company_id = Column(Integer, nullable=True, index=True)
+    campaign_id = Column(Integer, nullable=True, index=True)
+    status = Column(String, nullable=False, default="draft")     # draft | finished | sent
+    sent_on = Column(String, nullable=True)                      # YYYY-MM-DD (Kyiv) when it went
+    auto_json = Column(Text, nullable=False, default="{}")       # Metro's draft: {section: [{id, text, source, at, kind, ...}]}
+    edits_json = Column(Text, nullable=False, default="{}")      # {line id: new text | null (removed)}
+    extra_json = Column(Text, nullable=False, default="{}")      # {section: [text]} lines the team added
+    note = Column(Text, nullable=True)                           # the team's opening note
+    case_link_id = Column(Integer, ForeignKey("metro_case_links.id"), nullable=True)
+    drafted_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
 class MetroLiCampaign(MetroBase):
     """P5 Part B: a LinkedIn Wizard campaign: the approved chains of CONNECTED leads of a Metro campaign, sent from one messenger
     account by Metro's extension (DevScout's engine). Kept after launch (the menu on the left keeps every campaign)."""

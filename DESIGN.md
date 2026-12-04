@@ -2552,3 +2552,29 @@ to L2's case (the approach); the card says which case was left out and why.
   system `nslookup -type=TXT` (no new package; `spamtest.LOOKUP` is replaced in tests), and on the rendered E1 the link count (more
   than 2 = warning), attachments, an image-only or empty body, an ALL CAPS subject, and the phrases in `mail/spam_words.py` (one
   file; a bare "free" is not on it because the direct line offers a free mini-audit). No paid or outside checking service.
+
+### How P7 built it, Part C (2026-12-04): the mini-audit draft (METRO_PLAN Phase 6 item 3)
+- `api/metro/audit.py`, fixed wordings in `api/metro/audit_words.py` (one file), table `metro_audits` (one per lead). A "Mini-audit
+  draft" button on a Direct-line lead (lead panel) and on its CRM card opens it. Rule-based from what Metro ALREADY stored: no model
+  call, no new scraping (the test replaces the model client and the site fetcher with functions that fail if called).
+- One page, six sections, every line {id, text, source, at, kind}: who it is for (lead, company, place, LinkedIn industry and size,
+  Google's category); what we checked (website scan, PageSpeed mobile, Ads Transparency, Business Profile, LinkedIn, Metro's hooks),
+  each with its source and reading day, else "Not checked yet" (or "tried on <day>, no usable answer"); what we found (finding types
+  from the stored facts, the numbers in them are the stored ones; plain facts such as "ads running" or the tags found; the hooks with
+  their source); why it matters (a fixed wording per finding type, no numbers); 3 quick wins (the finding types' fixed wins, by
+  rank); check by hand before sending (Ahrefs, PageSpeed, Search Console, every source not checked, a Business Profile that may not
+  be theirs, the live site). Missing data is never guessed: no finding, no win ("No quick win yet").
+- Thresholds (rules, never printed as claims): fewer than 20 reviews, a rating under 4.2, a mobile score under 50, a dated blog
+  post over 365 days old. "Ads without a tag" needs ads running AND no Google Ads tag AND no Tag Manager (GTM may load the tag).
+- Hand edits: stored apart from Metro's lines (`edits_json` by line id, None = removed; `extra_json` per section; the note; the
+  case). "Draft again" rebuilds Metro's lines from the stored data and keeps all of it; an edited line whose fact is gone stays,
+  marked "your edit (its fact is no longer in Metro's data)"; "Metro's text" resets a line. Statuses draft -> finished -> sent
+  (Kyiv date). Export: copy as text (sources and dates in brackets) and a print view (`/metro/audits/{id}/print`, IT Force
+  teal / cyan / lime / ice, no red; the browser's Print saves the PDF). The IT Force case is picked from the case list, the ones
+  sharing an industry word with the company first (★).
+- CRM: a Direct-line card carries the audit's status; when a reply asks for it (`AUDIT_ASK`: "audit", "send it over", "go ahead")
+  the card says "They asked for the audit: open the draft" and the button is primary.
+- "Polish with Claude": shown disabled with its reason (the CLI bridge is unavailable, unpaid).
+- Agency line: not now. Their pilot audit would be for a client of theirs, and Metro has no data on that client; the button is not
+  shown on agency leads and the route refuses.
+- The voice: the fixed wordings pass writing.lint_message (all P4d checks; the email-only greeting / sign-off checks do not apply).

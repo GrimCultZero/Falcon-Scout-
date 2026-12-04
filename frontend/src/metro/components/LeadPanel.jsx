@@ -19,6 +19,7 @@ import { canMarkVerified, emailChip, neighbours, panelKey } from '../lib/p4a.js'
 import LinkedInDoneButton from './LinkedInDoneButton.jsx'
 import { LINE_TONE, lineNote } from '../lib/p6.js'
 import { CATCH_ALL_PANEL, agencyPick, verifiedLine } from '../lib/p7.js'
+import { AuditButton } from './AuditDraft.jsx'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
 // P4b: where each fact of the wave goes (one fact per message, nothing reused across the LinkedIn and the email wave)
@@ -143,6 +144,7 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
             </div>
             <EmailLine lead={lead} onMark={markVerified} />
             <AgencyLine lead={lead} onPick={pickAgency} />
+            {lead.audit && <div style={{ marginTop: 8 }} data-testid="panel-audit"><AuditButton leadId={lead.id} info={lead.audit} /></div>}
             {lead.waiting && <div className="mt-warn-line" data-testid="panel-waiting">Chain: {lead.waiting}</div>}
             {(chain?.notes?.angle || d.angle) && <p style={{ fontSize: 13, margin: '10px 0 0' }} data-testid="panel-angle"><b>Angle:</b> {chain?.notes?.angle || d.angle}</p>}
             <CompanyFacts c={d.company} />

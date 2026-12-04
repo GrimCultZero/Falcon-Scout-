@@ -10,6 +10,7 @@ import LeadPanel from './LeadPanel.jsx'
 import { TEMPS, convoLabel, lineLabel, nextLine, reminderLine, tempChip, viewTabs } from '../lib/crm.js'
 import { enableDesktopAlerts, notifyPermission } from '../lib/desktopNotify.js'
 import { stepOrigin } from '../lib/p7.js'
+import { AuditButton } from './AuditDraft.jsx'
 
 const muted = { fontSize: 12, color: 'rgba(0,12,14,0.6)' }
 const kyivToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(new Date())
@@ -111,6 +112,7 @@ function CrmCard({ id, onClose, onChanged, onSeen, onOpenLead }) {
         <Btn small kind="secondary" onClick={() => onOpenLead?.(c.lead_id)} data-testid="crm-open-lead">Open lead</Btn>
         {c.profile_url && <a href={c.profile_url} target="_blank" rel="noreferrer noopener" className="mt-linkish" style={{ fontSize: 12, alignSelf: 'center' }}>LinkedIn</a>}
         {c.email && <span style={{ ...muted, alignSelf: 'center' }}>{c.email}</span>}
+        <AuditButton leadId={c.lead_id} info={c.audit} />
       </div>
 
       <Section title="Temperature">
