@@ -1400,3 +1400,57 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   stronger rule, e.g. "Agency" in the company name = an agency?
 - What Oleh does by hand: restart Metro on the new code (the re-check runs once at start); open Shortlist > Check for the direct
   line > "Agency? Check by hand" and pick Agency / Not an agency in each lead panel.
+
+#### Part B - the pre-campaign spam test (METRO_PLAN Phase 4 item 6) - DONE
+- Commit 553eb26 (merged to main and pushed). Files: api/metro/mail/spamtest.py (new), api/metro/mail/spam_words.py (new, the
+  trigger list), table `metro_spam_tests`, role "check" for mailboxes, `Transport.find_message`, the gate in sender / schedule,
+  routes in routes_p7.py, the "Spam test" panel in an email campaign (Email Wizard) and "check addresses" + role in Settings >
+  Mailboxes. DESIGN.md: "How P7 built it, Part B".
+- Done:
+  1. The test email is a real E1 of this campaign (Oleh picks the lead, else the first approved E1), sent through the normal send
+     run, so it is exactly what goes out (subject, text, signature, From, the case hyperlink). It goes to each check address
+     (Settings > Mailboxes > "Spam test: your check addresses"; one Gmail, one Outlook suggested). TEST MODE lets through only
+     those and the mailbox's test addresses. Each test email is a send-log row ("spam test") and counts toward the daily cap.
+  2. Where it landed: by hand (Inbox / Promotions / Spam / Not arrived; "Not arrived" is only taken 30 minutes after the send),
+     or "Read the check mailbox" when the check address is also added as a mailbox with role "Check mailbox (spam test, read
+     only)" and its password: Metro finds the message by Message-ID, says the folder, and reads SPF / DKIM / DMARC from
+     Authentication-Results. Gmail's INBOX says "Inbox, check by hand (Gmail's Promotions tab is not visible over IMAP)" and waits
+     for Oleh's answer. A check mailbox never sends, is never swept, and cannot be a campaign's mailbox.
+  3. Verdict: Inbox everywhere = pass; Promotions (or any other folder) = warning, "confirm and allow sending"; Spam, Not arrived,
+     any SPF / DKIM / DMARC fail, or nothing sent (cap reached, error) = refused, with what to fix. A pass lasts 7 days for this
+     Metro campaign + this mailbox; changing the mailbox (another one, or its address / From name / SMTP / user / signature) or
+     the E1 shape (a link or a case added or removed) needs a new test. The newest test counts.
+  4. Free checks shown with the verdict: SPF and DMARC records of the sending domain (nslookup; no package, no outside service),
+     link count (> 2 = warning), attachments, image-only body, ALL CAPS subject, trigger phrases from spam_words.py.
+  5. The Send button (a red preflight line disables it), the send run itself, creating a schedule, and the scheduler's run all
+     refuse without a valid pass ("skipped: no valid spam test ...").
+- Acceptance: tests/metro/test_metro_p7b.py ALL PASSED (scratch DB, local fake SMTP, fake IMAP lookup, fake DNS): every verdict,
+  the 7-day expiry, a mailbox change (settings and another mailbox), the E1 shape change, the scheduler refusal, the DNS checks,
+  the routes, the UI helpers (node). P5's email tests now write a pass first (they test the send, not the gate); P0's table count
+  is 22. Full run: 83 JS suites ok; every Metro Python suite ok; the same 2 non-Metro failures as in Part A.
+- Scratch check on a COPY (launcher entry "scratch-mail": `--copy-live --offline --fake-mail`; copy
+  C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261204-191243\upwork_jobs_copy.db; every mailbox pointed at the local fake
+  server, nothing left the PC). ON THE COPY: approved 2 chains (Duncan Alney, Jason S.), added mailbox artem@itforce.ua, made the
+  email campaign. Before a test: the preflight read "No spam test yet for this campaign from artem@itforce.ua" and Send was
+  disabled. Check addresses entered in Settings; "Send the test email" sent 2 (cap line 8 -> 6 left); Gmail = Inbox, Outlook =
+  Promotions gave "Promotions, confirm to start"; the confirm opened sending ("Spam test valid until 2026-12-11", Send enabled).
+  The checks listed links 0, no attachment, text body, no caps, no trigger words, SPF present (offline stand-in), DMARC missing. A
+  check mailbox added for the Gmail address without a password: "Read the check mailbox" said "the check mailbox has no password
+  yet" and kept the hand answers.
+- Found in passing and fixed (tools/scratch_check.py): `--offline` patched `api.metro.*`, a second copy of the modules that the app
+  never calls (the app imports `metro.*`), so site scans, PageSpeed, the AI domain lookup and Hunter were NOT stubbed in earlier
+  "offline" scratch runs; and the after-import check verified `api.metro.db`, not the app's Metro engine. Both now use `metro.*`
+  (proved on a fresh copy: /metro/hunter/account answered "Free (offline stand-in)"). Earlier scratch runs that clicked a scan,
+  a Hunter lookup or a model step may have reached the real site / Hunter / the bridge (they still wrote only to the copy).
+- Decisions made on my own (need Oleh's OK):
+  a. STRICT reading of "valid 7 days": every campaign send needs a valid pass, not only the first; a campaign that runs longer
+     than a week needs a new test each week (one click, 2 emails of the cap). Alternative: only the first send needs one.
+  b. Spam-test emails go one per check address (each with its own Message-ID), so 2 addresses = 2 of the daily cap.
+  c. "Promotions" also covers any folder that is not Inbox or Spam (a newsletter folder, a custom rule): a warning, not a refusal.
+  d. SPF "softfail" counts as a fail (refused); DKIM / DMARC "none" (not signed, no record) is shown, not refused.
+  e. A bare "free" is not a trigger word (the direct line offers a free mini-audit); phrases like "100% free", "free trial" are.
+  f. The E1 shape = per E1, case link or not and the link count (word edits keep the pass).
+- What Oleh does by hand: Settings > Mailboxes: enter his check addresses (one Gmail, one Outlook); optionally add each as a
+  mailbox with role "Check mailbox" and its password (an app password for Gmail / Outlook IMAP). Before a campaign's first send:
+  in the email campaign, "Send the test email", open both inboxes, click where it landed (or "Read the check mailbox"); fix and
+  re-test on a refusal. Ask the hosting for DMARC if the check says it is missing.
