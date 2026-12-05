@@ -11652,3 +11652,11 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Gotcha worth keeping: the page fires its opening request twice (React's double effect), so any "create on first open" endpoint
   must survive two inserts at once (the CRM sync hit it in P6, the audit draft in P7).
 - Details, scratch-check evidence and Oleh's open decisions: METRO_HANDOFF.md, the 2026-12-04 P7 entry. DESIGN.md 25, "How P7 built it".
+
+## 2026-12-05 - Metro P7.1: the stronger agency rule (branch metro/phase-7-1, merged to main)
+- "Agency" or "Marketing" in the company NAME (whole word, any case) = an agency, even with no service on the site; "Media" /
+  "Digital" alone stay "Agency? Check by hand"; Oleh's pick still wins. The start-up re-check runs once more and now reports the
+  "check by hand" count before and after. On a COPY: 12 -> 7 (5 to "agency, under 50").
+- Oleh accepted Claude Code's own P7 decisions (A a-e, B a-f, C a-e); recorded in DESIGN.md.
+- Found: three Metro suites (p5_email, p5_linkedin, p6e) fail on a Saturday and pass on working days: they read the real calendar.
+  See METRO_HANDOFF.md, P7.1.
