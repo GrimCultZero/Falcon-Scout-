@@ -1523,3 +1523,45 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   mini-audit draft on a Direct-line lead and do its by-hand checks.
 - Open decisions for Oleh: each Part's "Decisions made on my own" and Part A's question about "Agency" in the company name.
 - The next session starts from: the next task in METRO_TASK.md (none written yet), or Oleh's answers to the decisions above.
+
+---
+
+### 2026-12-05 18:50 Kyiv - P7.1, the stronger agency rule (METRO_PLAN 35) - DONE
+- Model and effort used: Claude Opus 5.5 (Claude Code). Branch metro/phase-7-1 from main; commit 2a0fa80, merged to main and pushed.
+- Rules kept: no live model call (rule-based; tests on a scratch DB); the live DB was never opened for writing; the browser check
+  ran only through tools/scratch_check.py on a COPY.
+- Done:
+  1. `linecheck.agency_kind`: the word "Agency" or "Marketing" in the company NAME = an agency, even with no service on the site
+     and over a non-marketing industry (`AGENCY_NAME_STRONG`). The reason reads: its name "Blue Fox Marketing" has the word
+     "Marketing". "Media" / "Digital" alone change nothing: with no service on the site they stay "Agency? Check by hand".
+  2. Oleh's pick (Agency / Not an agency) still comes first; clearing it hands the lead to the new rule.
+  3. `RULES_VERSION` 2 -> 3, so the start-up re-check runs once more. It now also reports the "Agency? Check by hand" count before
+     and after and where the sorted leads went (printed at start; kept in the setting `line_recheck_last`).
+  4. DESIGN.md "How P7.1 built it": the rule, and that Claude Code's P7 decisions (A a-e, B a-f, C a-e) are accepted by Oleh.
+- What I chose for "whole word": a regex word boundary, any case. "Blue Fox Marketing", "XYZ Agency", "Marketing Pros LLC",
+  "THE SMART AGENCY", "Acme-Marketing" (a hyphen splits words) count. "Marketingly", "Remarketing Labs", "Agencies United",
+  "Marketers Hub", "DigitalMarketing Co", "Agencyx" do NOT (another word, plurals included). Say if "Agencies" should count too.
+- Acceptance: tests/metro/test_metro_p7_1.py ALL PASSED: Agency / Marketing names, the word inside another word, Media / Digital
+  unchanged, Oleh's pick wins (and clearing it), the start-up re-check "5 -> 2" on synthetic leads, run only once, the stored
+  count, the Shortlist box count, the DESIGN note. P7 A / B / C, foundation and phase-3 suites pass.
+- Full run: 83 JS suites ok. Python: 5 failing, NONE from this change (the same 5 fail with the change stashed):
+  test_country_codes.py and test_focus_filter_wiring.py (as in P7), and, new today, test_metro_p5_email.py, test_metro_p5_linkedin.py
+  and test_metro_p6e.py. These three depend on the calendar: today, 2026-12-05, is a Saturday. P5's "step 1 is due now", the P5
+  LinkedIn launch and P6E's "a weekend with nothing dated on it: no reminder" assume a working day. They should pass again on
+  Monday; the tests need a fixed "today" so they don't flip with the weekday. Not touched here (outside P7.1).
+- Scratch check on a COPY (C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261205-184151\upwork_jobs_copy.db; launcher entry
+  "scratch-p71-copy", `--db <copy> --offline`, 1440x900). The live DB has never run P7: no rules version, 0 "check by hand". So ON THE
+  COPY ONLY I first applied the P7 Part A rules (rules version 2, the name rule switched off in that one script). That gave the same
+  12 "Agency? Check by hand" as in P7 Part A. Then the scratch app started on the new code and its one-time re-check printed:
+  "Agency? Check by hand" 12 -> 7 (5 sorted, all to "agency, under 50": never the direct line).
+    Moved (5 leads): Digital Niche Agency x2 ("Agency"), Great Marketing AI x2 and Marketing Excellence ("Marketing").
+    Still check by hand (7): 1NFLUENC3 MEDIA, Baytech Digital, Digital Storyteller x2, Diablo Media x3. Three of these have the
+    LinkedIn industry "Marketing & Advertising" with no service on the site, which the P7 rule leaves to Oleh.
+  The Shortlist box read "Agency? Check by hand: 7 · Agencies under 50: 33" (Part A: 12 and 28). "Not an agency" on Marketing
+  Excellence (ON THE COPY) made it "not an agency" (direct, unmeasured); "Clear" gave it back to the name rule (agency).
+- On the live app, the numbers come out of ONE start: the live DB is still on the P6 rules. The first start on this code applies P7
+  Part A and P7.1 together. The start-up line then reads "check by hand 0 -> N" ("before" = no P7 state yet), and on today's data N
+  should be 7, as on the copy.
+- What Oleh does by hand: restart Metro (falconscout.bat). Then Shortlist > Check for the direct line > "Agency? Check by hand" (7
+  on the copy): pick Agency / Not an agency in each lead panel. A question: should "Marketing & Advertising" as the LinkedIn
+  industry count as an agency the same way (it would sort Diablo Media x3 and Baytech Digital)?
