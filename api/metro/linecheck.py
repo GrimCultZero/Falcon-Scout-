@@ -41,7 +41,8 @@ POOL_NAME = "Direct candidates"
 STATES = ("agency", "needs_company", "agency_rejected", "agency_unclear", "direct_candidate", "direct_unmeasured", "excluded_pending",
           "excluded", "moved")
 # P7: bump when the rules below change: the app checks every agency campaign again ONCE at start (db.p7_line_recheck).
-RULES_VERSION = 2
+# 3 = P7.1: "Agency" / "Marketing" in the company name = an agency.
+RULES_VERSION = 3
 PICKS = ("agency", "not_agency")
 # Marketing services named on the site that only an agency SELLS (webscan.MARKETING_TERMS keys). "web_design" and "ecommerce"
 # are left out: a dentist's footer says "web design by ...", a shop says "e-commerce"; neither makes a marketing agency.
@@ -50,6 +51,10 @@ AGENCY_TERMS = ("ppc", "google_ads", "seo", "social_media", "branding", "content
 AGENCY_INDUSTRY = re.compile(r"marketing|advertising|public relations|\bpr\b|communications services|branding", re.I)
 AGENCY_NAME = re.compile(r"\b(?:marketing|agency|advertising|adverti[sz]ing|ads|media|digital|creative|branding|seo|ppc|sem|"
                          r"communications|interactive|promotions?)\b", re.I)
+# P7.1 (METRO_PLAN 35, Oleh 5 Dec): these two words in the company NAME make it an agency on their own, even with no service found
+# on the site. Whole word, any case: "Blue Fox Marketing", "XYZ Agency", "Marketing Pros LLC", "Acme-Marketing" count;
+# "Marketingly", "Agencies", "Marketers", "DigitalMarketing" do not (another word). "Media" / "Digital" alone stay unclear.
+AGENCY_NAME_STRONG = re.compile(r"\b(agency|marketing)\b", re.I)
 # The same list the importer uses ("two people with these names are not colleagues"), plus the obvious placeholders
 PLACEHOLDER_COMPANIES = {"self-employed", "self employed", "selfemployed", "freelance", "freelancer", "independent", "stealth",
                          "stealth startup", "stealth mode", "confidential", "private", "n/a", "na", "none", "-", "--", "unemployed",
@@ -87,7 +92,8 @@ def agency_kind(company: MetroCompany | None, ctx: dict, name: str | None, pick:
       * 1 service named: the name or industry says marketing = agency; the industry says something else = not an agency;
         nothing else to go on = unclear;
       * no service named: the name or industry says marketing = unclear (the scan may have missed the service pages); else not
-        an agency."""
+        an agency;
+      * P7.1: the word "Agency" or "Marketing" in the NAME = an agency whatever the site and industry say (Oleh's pick still wins)."""
     if pick and pick.get("value") in PICKS:
         when = str(pick.get("at") or "")[:10]
         return pick["value"], ("Oleh marked it an agency" if pick["value"] == "agency" else "Oleh marked it not an agency") + (f" ({when})" if when else "")
@@ -99,6 +105,11 @@ def agency_kind(company: MetroCompany | None, ctx: dict, name: str | None, pick:
     name_mkt = bool(AGENCY_NAME.search(str(name or "")))
     hint = (f"industry \"{ind_mkt[0]}\"" if ind_mkt else f"the name \"{name}\"" if name_mkt else None)
     said = ", ".join(t.replace("_", " ") for t in terms)
+    strong = AGENCY_NAME_STRONG.search(str(name or ""))
+    if strong and not terms:
+        return "agency", f"its name \"{name}\" has the word \"{strong.group(1).capitalize()}\""
+    if strong and len(terms) >= 2 and ind_other:
+        return "agency", f"its site sells {said} and its name \"{name}\" has the word \"{strong.group(1).capitalize()}\""
     if "white_label" in terms:
         return "agency", "its site offers white label work"
     if len(terms) >= 2:
@@ -307,12 +318,25 @@ def set_pick(s: Session, lead: MetroLead, value: str | None) -> dict:
 def recheck_all(s: Session) -> dict:
     """Every agency campaign checked again, once, after the rules changed (db.p7_line_recheck at start). No model call."""
     out = {"campaigns": 0, "checked": 0, "moved_back": 0, "left_on_direct": 0}
-    for c in s.query(MetroCampaign).filter(MetroCampaign.type == "agency").order_by(MetroCampaign.id).all():
+    camps = s.query(MetroCampaign).filter(MetroCampaign.type == "agency").order_by(MetroCampaign.id).all()
+    ids = [c.id for c in camps]
+
+    def unclear() -> set[int]:                     # P7.1: the "Agency? Check by hand" leads, to report how many the new rule sorted
+        return {l.id for l in s.query(MetroLead).filter(MetroLead.campaign_id.in_(ids)).all() if info(l).get("state") == "agency_unclear"}
+
+    before = unclear() if ids else set()
+    for c in camps:
         r = run(s, c.id)
         out["campaigns"] += 1
         out["checked"] += r["checked"]
         out["moved_back"] += r["moved_back"]
         out["left_on_direct"] += r["left_on_direct"]
+    after = unclear() if ids else set()
+    went: dict[str, int] = {}
+    for lid in before - after:
+        st = info(s.get(MetroLead, lid)).get("state") or "none"
+        went[st] = went.get(st, 0) + 1
+    out |= {"unclear_before": len(before), "unclear_after": len(after), "unclear_sorted": len(before - after), "unclear_went": went}
     return out
 
 

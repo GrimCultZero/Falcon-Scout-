@@ -733,7 +733,9 @@ def p7_line_recheck(eng: Engine) -> dict | None:
             put_setting(s, "line_recheck_last", {**r, "version": linecheck.RULES_VERSION, "at": utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")})
             s.commit()
             print(f"[metro] line check v{linecheck.RULES_VERSION}: {r['checked']} leads checked again, {r['moved_back']} moved back "
-                  f"from the direct line, {r['left_on_direct']} left there (already contacted or approved)", flush=True)
+                  f"from the direct line, {r['left_on_direct']} left there (already contacted or approved); "
+                  f"\"Agency? Check by hand\" {r.get('unclear_before', 0)} -> {r.get('unclear_after', 0)} "
+                  f"({r.get('unclear_sorted', 0)} sorted: {r.get('unclear_went') or {}})", flush=True)
             return r
     except Exception as e:                        # noqa: BLE001 - the app must start
         print(f"[metro] line re-check skipped: {type(e).__name__}: {e}", flush=True)

@@ -2578,3 +2578,22 @@ to L2's case (the approach); the card says which case was left out and why.
 - Agency line: not now. Their pilot audit would be for a client of theirs, and Metro has no data on that client; the button is not
   shown on agency leads and the route refuses.
 - The voice: the fixed wordings pass writing.lint_message (all P4d checks; the email-only greeting / sign-off checks do not apply).
+
+### How P7.1 built it (2026-12-05): the stronger agency rule (METRO_PLAN 35)
+- **"Agency" / "Marketing" in the company NAME = an agency** (`linecheck.AGENCY_NAME_STRONG`, checked in `agency_kind` right after
+  Oleh's pick). Whole word, any case: "Blue Fox Marketing", "XYZ Agency", "Marketing Pros LLC", "Acme-Marketing" count; the word
+  inside another word does not ("Marketingly", "Agencies", "Marketers", "DigitalMarketing", "Remarketing"). It fires even with no
+  service found on the site and over a non-marketing industry (it also settles "2 services + another industry", which was unclear).
+  The reason reads `its name "Blue Fox Marketing" has the word "Marketing"`.
+- "Media" / "Digital" (and the other marketing-sounding words of `AGENCY_NAME`) alone change nothing: with no service on the site
+  they stay "Agency? Check by hand"; with 1 service they were already an agency by the P7 rule.
+- Oleh's pick (Agency / Not an agency) still beats every rule; clearing it hands the lead to the new rule.
+- `linecheck.RULES_VERSION` = 3, so the start-up re-check (`db.p7_line_recheck`) runs once more; `recheck_all` now also reports the
+  "Agency? Check by hand" count before and after and where the sorted ones went (`unclear_before` / `unclear_after` /
+  `unclear_sorted` / `unclear_went`, printed at start and kept in the setting `line_recheck_last`).
+- **Claude Code's own P7 decisions are accepted by Oleh** (METRO_PLAN 35, 5 Dec): Part A a-e (the agency rules, moving back the
+  leads the rules cannot tell, "Oleh" as the default verifier, a default step becomes Oleh's on any edit, old post hooks stay),
+  Part B a-f (strict 7-day spam test for every send, one test email per check address, other folders = a warning, SPF softfail =
+  fail, a bare "free" is no trigger word, the E1 shape = case link + link count), Part C a-e (the audit thresholds 20 reviews /
+  4.2 rating / PageSpeed 50 / 365 days, the "asks for the audit" phrases incl. "go ahead", one draft per lead, up to 5 hooks and a
+  hiring opening with no quick win, the Business Profile matched to the company or a by-hand line). See METRO_HANDOFF.md, P7.
