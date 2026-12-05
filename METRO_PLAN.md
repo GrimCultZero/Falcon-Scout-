@@ -369,3 +369,6 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
         play. Oleh can change or clear the date on the card.
     (3) Catch-all emails stay NOT a channel until Oleh clicks "I verified it" (for now; review with the 25 Dec email decision).
     (4) Posts window: planning chat's call, keep 90 days.
+
+35. (Oleh, 5 Dec) Agency rule: a company with "Agency" or "Marketing" in its NAME counts as an agency automatically.
+    "Media" / "Digital" alone stay "Agency? Check by hand". Claude Code's own P7 decisions (A a-e, B a-f, C a-e) are accepted.
