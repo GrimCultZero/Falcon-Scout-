@@ -2634,4 +2634,47 @@ enough to triage with it, but not enough to open each one.
   the dialog says so.
 - **Bid warning (12.6):** when the boost ladder is read, a 4th visible bid of 80+ connects shows "Bids too high (4th bid: X
   connects). Owner rule: skip." With fewer than 4 bids the lowest visible one is used and the text says so. Nothing is hidden.
-- Dev knob: `localStorage.falconCatchUpMax = '10'` caps a scan (used for the live proof). Not in the UI.
+- Dev knob: `localStorage.falconCatchUpMax = '10'` caps a scan (used for the live proof). Not in the UI. Since Task 13 it overrides the 60 cap (26.1).
+
+### 26.1 Task 13 additions (owner decisions 2026-12-09)
+- **Title pre-filter ("option 3").** The focus filter keeps a job when its DESCRIPTION strongly mentions SEO / Google Ads / AI
+  search, so the feed also shows "B2B Phone Sales Representative" or "Need Wix Designer". They stay VISIBLE; the scan just does
+  not spend a call on them. `titleInLane(title)` in `frontend/src/lib/catchUpScan.js` (one function, used only by the scan)
+  scores a job only when its TITLE names a lane: SEO / GEO / AEO (and the spelled-out "search / generative / answer engine
+  optimisation"), AI search / AI visibility / LLM visibility, Google Ads / AdWords / Ad Grants, PPC, SEM, paid search, search
+  ads, Google Shopping / Merchant Center / Performance Max / PMax, Google Business Profile / GBP / GMB / Google Maps (not a Maps
+  API, scraping or leads job), link building / backlinks / guest posts, Search Console / GA4 / Google Analytics / Google Tag
+  Manager / conversion tracking, local search; plus "Google" beside ad words, marketing or another ad platform ("Paid Media
+  Manager for Google and Meta Ads", "Meta, Google, LegitScript"). Whole words ("geo" is not "geometry"). Not a lane: "Amazon
+  PPC / Ads", "TikTok / Meta / Facebook PPC / Ads", and any ad word on an Amazon title, unless the title also says Google or SEO.
+  Skip reason: "title not SEO / GEO / Google Ads", checked AFTER "already analysed" (an earlier score is still reused).
+  Additions beyond the owner's list, made after reading the 78 skipped live titles: guest posts (link building), Google +
+  marketing / another ad platform, Google Analytics, GMB, the spelled-out GEO/AEO/SEO/SEM. Deliberately NOT added: "paid ads" /
+  "paid media" / "performance marketing" without a Google word (4 of the 74 skips on 2026-12-09 are of this kind).
+- **Per-run cap: 60 (`SCAN_CAP`).** Newest posting first, after every skip rule. The rest wait in `scan.waiting` and show as
+  the folded line "N not scored yet (over the 60 cap)" with "Score next 60", which asks again (count + time) and runs the same
+  scan on exactly those ids (`selectScanJobs(..., { only })`: same skip rules, window ignored since they were in it when the
+  run began, jobs that arrived since are NOT pulled in). The results keep accumulating in the same panel. Jobs a Stop, a failure
+  or a page reload left unprocessed go first in the same waiting line ("N left when the scan stopped"). The dev knob
+  `localStorage.falconCatchUpMax` (a whole number) overrides 60 for both buttons and "Score next".
+- **Restart button** (header, next to the health chips), Task 13.3:
+  - Page: GET /health (now carries `admin: {token, boot_id}` for the page's own origin, and `busy: {claude_calls}`) -> confirm
+    dialog with the owner's text; a running catch-up scan or /claude call is named first, with "Wait, then restart" and "Restart
+    anyway" -> POST /admin/restart with `X-Falcon-Admin-Token` -> full-page overlay, /health every 3 s, reload when a NEW
+    boot_id answers AND the page server serves the app; after 120 s "Restart did not finish - check restart.log".
+  - Backend (`api/admin_restart.py`): token = `secrets.token_urlsafe(32)` per backend process, written to
+    `admin_token.<port>.local.json` (gitignored) only under run_backend.py; a foreign Origin or Sec-Fetch-Site: cross-site is
+    403 before the token is checked; /admin preflights are 403 and the CORS allow-origin header is stripped from /admin answers
+    (CORS still allows upwork.com elsewhere for the extension); only the backend on port 8000 (run_backend.py sets
+    FALCON_BACKEND_PORT) may spawn the helper, so scratch_check (8001) answers 409.
+  - Helper (`tools/launcher/restart_falcon.py`, spawned detached and re-spawned once so no living parent sits in the backend's
+    tree): picks PIDs from a Win32_Process snapshot + netstat: backend_watchdog.py/frontend_watchdog.py for 8000/5180 (+ their
+    cmd windows, the forever wrapper), the :8000 listener with its run_backend.py launcher, the :5180 vite preview with its
+    npm/cmd launchers and esbuild. Never by name. The :27184 bridge, :27183, their trees, the helper and its parents are
+    protected; a foreign process on 8000/5180 aborts the run with nothing stopped. Order: watchdogs -> uvicorn GRACEFUL
+    (POST /admin/shutdown raises SIGINT in-process half a second after answering, uvicorn's own should_exit: stop accepting,
+    finish requests in flight, run shutdown hooks) -> forced taskkill /F per PID after 20 s -> vite tree -> wait for both ports
+    free -> falconscout-streamdeck.cmd unchanged with FALCON_NO_BROWSER=1 (it starts only what is missing and skips the bridge
+    while :27184 listens) -> wait for /health and the page. Every step goes to
+    C:\Users\syzov\Scripts\falconscout-logs\restart.log. Dry run: `restart_falcon.py --stage plan` (prints, stops nothing).
+  - The database is never touched by the restart (a SQLite commit is atomic; the backend's normal shutdown runs).
