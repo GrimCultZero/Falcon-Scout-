@@ -4,7 +4,7 @@
 // The store is a module singleton, so the scan keeps running through the 10 s feed refresh, job switches and
 // view switches; a page reload stops it (scores already saved are kept, and the last results are restored).
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { createCatchUpStore, rankResults, skippedSummary, telemetryPoster, SCAN_KINDS } from '../lib/catchUpScan'
+import { createCatchUpStore, rankResults, skippedSummary, telemetryPoster, waitingText, nextLabel, SCAN_KINDS, SCAN_CAP } from '../lib/catchUpScan'
 import { agoText } from '../lib/bidSignals'
 import { FEED_LIMIT } from '../lib/feedLimit'
 import { rulesForAnalyser, _friendlyApiError } from './JobDetail'
@@ -12,12 +12,16 @@ import { rulesForAnalyser, _friendlyApiError } from './JobDetail'
 const store = createCatchUpStore({ storage: typeof localStorage !== 'undefined' ? localStorage : null })
 const OPEN_EVENT = 'falcon:catchup-open'
 
+/** The scan's current state, for the Restart dialog ("a catch-up scan is running"). */
+export const catchUpScanState = () => store.getState()
+
 function useScan() {
   return useSyncExternalStore(store.subscribe, store.getState)
 }
 
-// Optional cap on how many jobs one scan scores. Not in the UI: set localStorage.falconCatchUpMax = '10' in the
-// browser console for a cheap trial run (used for the Task 12 live proof); remove the key for no cap.
+// Each run scores at most SCAN_CAP (60) jobs, newest first (Task 13.2). Dev knob, not in the UI: set
+// localStorage.falconCatchUpMax = '10' in the browser console for a cheaper run; it overrides the 60. Remove the key
+// to go back to 60.
 function _maxJobs() {
   try { const n = parseInt(localStorage.getItem('falconCatchUpMax') || '', 10); return Number.isFinite(n) && n >= 0 ? n : null } catch { return null }
 }
@@ -85,6 +89,7 @@ export function CatchUpPanel({ onOpenJob }) {
   const [open, setOpen] = useState(false)
   const [showUnder, setShowUnder] = useState(false)
   const [showSkipped, setShowSkipped] = useState(false)
+  const [showWaiting, setShowWaiting] = useState(false)
   useEffect(() => {
     const onOpen = () => setOpen(true)
     window.addEventListener(OPEN_EVENT, onOpen)
@@ -100,7 +105,7 @@ export function CatchUpPanel({ onOpenJob }) {
   const confirm = plan && (
     <div data-testid="catchup-confirm" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, padding: '18px 20px', width: 'min(520px, 90vw)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ fontSize: 14, fontWeight: 700 }}>{plan.label}: the last {plan.hours} hours</div>
+        <div style={{ fontSize: 14, fontWeight: 700 }}>{plan.label}: {plan.next ? nextLabel(plan.cap) : `the last ${plan.hours} hours`}</div>
         {plan.error
           ? <div style={{ fontSize: 12, color: '#ef4444' }}>Could not count the jobs: {plan.error}</div>
           : <div data-testid="catchup-confirm-text" style={{ fontSize: 13, lineHeight: 1.5 }}>{plan.text}</div>}
@@ -108,7 +113,7 @@ export function CatchUpPanel({ onOpenJob }) {
           <div style={{ fontSize: 11.5, color: 'var(--text3)', lineHeight: 1.5 }}>
             {plan.skipped.length > 0 && <div>Not scored: {skippedSummary(plan.skipped)}.</div>}
             {plan.reused.length > 0 && <div>{plan.reused.length} already analysed: their existing scores go into the results as they are.</div>}
-            {plan.max != null && <div>Capped at {plan.max} jobs for this run (localStorage falconCatchUpMax).</div>}
+            {plan.knob != null && <div>Capped at {plan.knob} jobs per run by localStorage falconCatchUpMax (instead of {SCAN_CAP}).</div>}
             <div>Scores come from the data already stored for each job. No Upwork page is opened. One job at a time; you can keep working and press Stop at any point.</div>
           </div>
         )}
@@ -125,6 +130,8 @@ export function CatchUpPanel({ onOpenJob }) {
   if (!scan || !open) return confirm || null
   const { top, under } = rankResults(scan.rows)
   const running = scan.phase === 'running' || scan.phase === 'stopping'
+  const waiting = scan.waiting || []
+  const scoreNext = () => store.prepareNext({ fetch: window.fetch.bind(window), max: _maxJobs(), feedLimit: FEED_LIMIT })
   const status = {
     running: `Scoring ${Math.min(scan.done + 1, scan.total)} of ${scan.total}${scan.current ? `: ${scan.current.title}` : ''}`,
     stopping: `Stopping after the job in progress (${scan.done} of ${scan.total} done)`,
@@ -157,6 +164,24 @@ export function CatchUpPanel({ onOpenJob }) {
                 {showUnder ? '▾' : '▸'} {under.length} scored under 5
               </button>
               {showUnder && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>{under.map(r => <Row key={r.id} r={r} onOpen={(id) => { setOpen(false); onOpenJob(id) }} />)}</div>}
+            </div>
+          )}
+          {waiting.length > 0 && (
+            <div data-testid="catchup-waiting" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button data-testid="catchup-waiting-toggle" className="btn-ghost" onClick={() => setShowWaiting(v => !v)} style={{ fontSize: 11.5, padding: '3px 8px' }}>
+                  {showWaiting ? '▾' : '▸'} {waitingText(waiting, scan.cap ?? SCAN_CAP)}
+                </button>
+                <button data-testid="catchup-next" className="btn-filter" disabled={running || !!plan} onClick={scoreNext}
+                  title="Runs the same scan on these jobs: same skip rules, earlier scores reused. Asks first, with the count and the time.">
+                  {nextLabel(_maxJobs() ?? SCAN_CAP)}
+                </button>
+              </div>
+              {showWaiting && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2, fontSize: 11, color: 'var(--text2)' }}>
+                  {waiting.map(w => <div key={w.id}>{w.title}{w.postedAt ? <span style={{ color: 'var(--text3)' }}> · posted {agoText(w.postedAt)}</span> : null}</div>)}
+                </div>
+              )}
             </div>
           )}
           {scan.skipped.length > 0 && (
