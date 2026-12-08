@@ -64,7 +64,7 @@ def make_ns(focus_cfg):
     return ns, engine
 
 
-ACTIVE = {"focus_test": {"from": "2026-11-19", "until": "2026-12-03"}}
+ACTIVE = {"focus_test": {"from": "2026-11-19"}}  # permanent since 2026-11-24: no "until" (feed_config.json)
 INACTIVE = {"focus_test": {"from": "2026-01-01", "until": "2026-01-14"}}  # long over
 
 # ── active window: a non-matching job is inserted, hidden, and recorded ────────
