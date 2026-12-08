@@ -11677,3 +11677,6 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   copy only. The live DB gets the `opened_at` column the next time its backend restarts (backup taken first:
   Dropbox\FalconScoutBackups\upwork_jobs-20261208-2345.db).
 - Gotcha: editing frontend/vite.config.js while scratch_check's Vite runs makes Vite restart and die; restart the launcher.
+- 2026-12-09: the owner approved the merge in chat; merged to main as 0bc8b29. The live backend still runs the old code until
+  its next restart: that restart loads POST /jobs/{id}/opened and GET /analysis-timing and adds jobs.opened_at (one ALTER TABLE).
+  Until then the new buttons on the live page fail to count ("Could not count the jobs") and owner clicks are not recorded.
