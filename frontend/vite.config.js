@@ -46,6 +46,7 @@ const PROXY_LIVE = {
   '/feed-drops': 'http://localhost:8000',
   '/sync-runs': 'http://localhost:8000',
   '/focus-test': 'http://localhost:8000',
+  '/analysis-timing': 'http://localhost:8000',   // Task 12: the catch-up scan's time estimate
   // Metro (api/metro/router.py). Trailing slash on purpose: a bare '/metro' prefix also catches
   // the static /metro-wagon.svg and sends it to the backend (404).
   '/metro/': 'http://localhost:8000',

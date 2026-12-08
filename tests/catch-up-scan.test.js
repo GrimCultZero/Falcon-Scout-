@@ -237,6 +237,7 @@ const job = (id, o = {}) => ({ id, title: `Job ${id}`, captured_at: hAgo(1), pos
   assert(/data-testid="bid-warning"/.test(jd) && /bidWarning\(job\.boost_bids\)/.test(jd), 'the job page shows the bid warning from bidWarning()')
   assert(/data-testid="catchup-scored-note"/.test(jd) && /Enrich & re-analyse/.test(jd), 'the job page says a score came from the scan and offers Enrich & re-analyse')
   const app = read('frontend', 'src', 'App.jsx')
+  assert(/'\/analysis-timing': 'http:\/\/localhost:8000'/.test(read('frontend', 'vite.config.js')), 'the Vite proxy forwards /analysis-timing (without it the estimate silently fell back to the assumption)')
   assert(/<CatchUpButtons \/>/.test(app) && /<CatchUpPanel onOpenJob=/.test(app), 'App mounts the buttons and the panel')
   assert(!/setInterval\([^)]*(prepare|start)\(|setTimeout\([^)]*(prepare|start)\(/.test(cs + ui), 'no timer starts a scan: manual only')
   assert(/markOpened\(id\)/.test(app) && !/if \(data\.length > 0 && !selectedId\) \{?[^\n]*markOpened/.test(app), 'opened is recorded on owner clicks, not on the auto-selected first job')
