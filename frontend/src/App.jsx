@@ -10,6 +10,7 @@ import SettingsTab from './components/SettingsTab'
 import BackupChip from './components/BackupChip'
 import FocusTestChip from './components/FocusTestChip'
 import HealthStrip from './components/HealthStrip'
+import RestartButton from './components/RestartButton'
 import { CatchUpButtons, CatchUpPanel } from './components/CatchUpScan'
 import { FEED_LIMIT } from './lib/feedLimit'
 import { aiProviderChipView, authReasonFromBridgeStatus } from './lib/aiProviderChip'
@@ -908,6 +909,7 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
           <FocusTestChip onOpen={() => { setView('jobs'); setFilter('focus_hidden') }} />
           <HealthStrip />
           <BackupChip />
+          <RestartButton />
           <AiProviderChip />
           <UsageChip />
           <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:10, color:'rgba(255,255,255,0.32)', textTransform:'uppercase', letterSpacing:'0.09em' }}>

@@ -37,6 +37,9 @@ load_dotenv(ROOT / ".env", override=True)
 from db import Job, KBEntry, Proposal, TokenUsage, RuleViolation, SyncRun, FeedDrop, Generation, Base  # noqa: E402
 from geo_restriction import normalize_geo_value  # noqa: E402  (api/ is on sys.path, see above)
 import calibration as _calibration  # noqa: E402  (T9: record-only analyser snapshots)
+import admin_restart as _admin  # noqa: E402  (Task 13.3: the header's Restart button)
+from fastapi import Request  # noqa: E402
+from fastapi.responses import JSONResponse as _AdminJSON  # noqa: E402
 import generations as _generations  # noqa: E402  (T10: record-only drafts + edit ratio)
 import bid_signals as _bid_signals  # noqa: E402  (T12: record-only bid snapshots)
 import json as _json_mod
@@ -563,10 +566,73 @@ async def _note_extension_contact(request, call_next):
     return await call_next(request)
 
 
+# Task 13.3. Registered AFTER CORSMiddleware, so it runs OUTSIDE it: an /admin preflight never reaches CORS (403),
+# and the CORS allow-origin header is stripped from /admin answers, so no other origin (not even upwork.com, which
+# the extension needs elsewhere) can call or read /admin. Also counts the /claude calls in flight, which the Restart
+# dialog shows ("a letter or an analysis is running").
+@app.middleware("http")
+async def _admin_guard_and_busy(request, call_next):
+    path = request.url.path
+    if path.startswith("/admin"):
+        if request.method == "OPTIONS":
+            return _AdminJSON({"detail": "no cross-origin access to /admin"}, status_code=403)
+        resp = await call_next(request)
+        for h in ("access-control-allow-origin", "access-control-allow-credentials", "access-control-expose-headers"):
+            if h in resp.headers:
+                del resp.headers[h]
+        return resp
+    if path == "/claude" and request.method == "POST":
+        _admin.in_flight["claude"] += 1
+        try:
+            return await call_next(request)
+        finally:
+            _admin.in_flight["claude"] -= 1
+    return await call_next(request)
+
+
+@app.post("/admin/restart", status_code=202)
+async def admin_restart(request: Request):
+    """The header's Restart button (Task 13.3): spawn the detached restart helper and answer at once. The helper
+    stops the watchdogs, asks uvicorn to stop gracefully (POST /admin/shutdown), forces it after 20 s, stops vite
+    preview, and starts both again through falconscout-streamdeck.cmd. Never the CLI bridge. Logs to restart.log."""
+    ok, why = _admin.check(request.headers)
+    if not ok:
+        raise HTTPException(status_code=403, detail=why)
+    if not _admin.is_live():
+        raise HTTPException(status_code=409, detail=(
+            f"only the live backend (run_backend.py on port {_admin.LIVE_PORT}) can restart Falcon Scout; "
+            f"this one runs on port {_admin.backend_port() or 'unknown'}"))
+    pid = _admin.spawn_helper()
+    print(f"[admin] restart requested: helper pid {pid}, log {_admin.RESTART_LOG}")
+    return {"ok": True, "helper_pid": pid, "boot_id": _admin.BOOT_ID, "restart_log": str(_admin.RESTART_LOG)}
+
+
+@app.post("/admin/shutdown", status_code=202)
+async def admin_shutdown(request: Request):
+    """Graceful stop, called by the restart helper once the watchdog is gone (so nothing restarts this process).
+    Raises SIGINT in this process half a second after answering: uvicorn's own handler sets should_exit, stops
+    accepting connections, lets requests in flight finish and runs the shutdown hooks. The helper kills the process
+    only if it is still alive 20 s later. The database is not touched here (a SQLite commit is atomic either way)."""
+    ok, why = _admin.check(request.headers)
+    if not ok:
+        raise HTTPException(status_code=403, detail=why)
+    import asyncio
+    import signal
+    asyncio.get_running_loop().call_later(0.5, signal.raise_signal, signal.SIGINT)
+    print("[admin] graceful shutdown requested by the restart helper")
+    return {"ok": True, "pid": os.getpid()}
+
+
 @app.on_event("startup")
 async def _start_background_tasks():
     """Launch the daily ghost-sweep loop in the event loop."""
     import asyncio
+    try:
+        _tf = _admin.write_token_file()
+        if _tf:
+            print(f"[admin] restart token written to {_tf.name} (boot {_admin.BOOT_ID})")
+    except Exception as exc:  # the Restart button is a convenience: never block startup on it
+        print(f"[admin] could not write the restart token file: {exc}")
     asyncio.create_task(_ghost_sweep_loop())
     print(f"[Ghost Timer] Daily background sweep scheduled (every {_GHOST_SWEEP_INTERVAL_SEC // 3600}h)")
     asyncio.create_task(_api_feed_loop())
@@ -918,7 +984,7 @@ def _health_inputs(now=None):
 
 
 @app.get("/health")
-async def health():
+async def health(request: Request = None):
     """Verdict (ok / amber / red / info) for the feed, both syncs, the backup and the
     CLI bridge, with a plain-language reason for each. The header strip polls this."""
     import asyncio
@@ -931,7 +997,11 @@ async def health():
     except ValueError as exc:
         bridge.update(port=None, up=False, error=str(exc))
     inputs["bridge"] = bridge
-    return _health_module().build_report(inputs, now, datetime.now().hour)
+    report = _health_module().build_report(inputs, now, datetime.now().hour)
+    # Task 13.3: the Restart button's token and boot id (the page's own origin only), and the calls in flight.
+    report["admin"] = _admin.health_block(request.headers) if request is not None else None
+    report["busy"] = _admin.busy()
+    return report
 
 
 # Daily ghost sweep — runs every 24h while the backend is alive (DESIGN §13).

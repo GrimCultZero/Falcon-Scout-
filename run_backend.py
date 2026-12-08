@@ -17,6 +17,7 @@ can't do on Windows, so this switch is safe here.
 
 Usage: .venv\\Scripts\\python run_backend.py [--reload]
 """
+import os
 import sys
 import argparse
 
@@ -28,6 +29,10 @@ def main() -> None:
     parser.add_argument("--reload", action="store_true")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
+
+    # Task 13.3: tells api/admin_restart.py which backend this is. Only the one on port 8000 may restart the app,
+    # and its restart token file is named after the port (a scratch backend never overwrites the live one's).
+    os.environ["FALCON_BACKEND_PORT"] = str(args.port)
 
     if sys.platform == "win32":
         import asyncio
