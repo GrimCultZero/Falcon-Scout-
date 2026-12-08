@@ -16,7 +16,8 @@ const path = require('path');
 let bad = 0;
 const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); };
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'components', 'JobDetail.jsx'), 'utf8').replace(/\r\n/g, '\n');
+// The analyser moved verbatim from JobDetail.jsx to lib/analyseJob.js on 2026-12-08 (Task 12, shared with the catch-up scan).
+const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8').replace(/\r\n/g, '\n');
 const a = src.indexOf('FIXED / FLAT-PRICE RATE INTERPRETATION RULE');
 const b = src.indexOf('ANOMALOUS / IMPLAUSIBLE BUDGET RULE');
 const sec = src.slice(a, b);

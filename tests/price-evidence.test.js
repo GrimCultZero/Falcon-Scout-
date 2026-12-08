@@ -128,16 +128,22 @@ const ROOT = path.join(__dirname, '..');
   assert(r.parsed.verdict === 'MAYBE' && r.parsed.score === 'n/a', 'a non-numeric score is passed through untouched');
 
   // ── wiring in JobDetail.jsx: analyser only, test week only ──────────────────
+  // The analyser moved verbatim from JobDetail.jsx to lib/analyseJob.js on 2026-12-08 (Task 12, shared with the catch-up scan).
+  // `an` = the analyser; `jd` = JobDetail.jsx, still checked for the generator part below.
   const jd = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'JobDetail.jsx'), 'utf8').replace(/\r\n/g, '\n');
-  assert(/import \{[^}]*testWeekActive[^}]*priceEvidence[^}]*testWeekGuard[^}]*\} from '\.\.\/lib\/priceEvidence'/.test(jd), 'JobDetail imports the helpers');
-  assert(/await fetch\('\/feed-config'\)/.test(jd) && /const _testWeek = testWeekActive\(_twCfg\)/.test(jd), 'the analyser reads /feed-config and asks testWeekActive (a failed read means the old rules)');
-  assert(/\$\{adjustments\}\$\{_testWeek \? testWeekPromptBlock\(_twUntil\) : ''\}/.test(jd), 'the block is appended LAST in the system prompt, and only in test week');
-  const iGuard = jd.indexOf('testWeekGuard(parsed,');
-  const iStale = jd.indexOf('if (_isStaleAnalyse()) {', iGuard);
-  const iAudit = jd.indexOf("parsed.verdict = 'APPLY'");
-  assert(iGuard > iAudit && iAudit > 0 && iStale > iGuard && iStale - iGuard < 900, 'the backstop runs after the PPC-audit override and before the result is shown or saved');
-  assert(/if \(_twRateLine\) \{[\s\S]{0,120}rateLine = _twRateLine/.test(jd), 'an unstated rate replaces the rate line only when the helper says so');
-  assert(/_twEv && \(_twEv\.cheapPayer \|\| _twEv\.weakAvg\)/.test(jd), 'in test week the generic avg-rate deductions step aside for the two cases testWeekFlags words itself');
+  const an = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8').replace(/\r\n/g, '\n');
+  assert(/import \{[^}]*testWeekActive[^}]*priceEvidence[^}]*testWeekGuard[^}]*\} from '\.\/priceEvidence\.js'/.test(an), 'the analyser imports the helpers');
+  assert(/await fetch\('\/feed-config'\)/.test(an) && /const _testWeek = testWeekActive\(_twCfg\)/.test(an), 'the analyser reads /feed-config and asks testWeekActive (a failed read means the old rules)');
+  assert(/\$\{adjustments\}\$\{_testWeek \? testWeekPromptBlock\(_twUntil\) : ''\}/.test(an), 'the block is appended LAST in the system prompt, and only in test week');
+  // The result is shown and saved by the CALLERS (JobDetail's analyse(), the catch-up scan) after runJobAnalysis()
+  // returns, so "before it is shown or saved" = before the function's return.
+  const iGuard = an.indexOf('testWeekGuard(parsed,');
+  const iRet = an.indexOf('return { parsed', iGuard);
+  const iAudit = an.indexOf("parsed.verdict = 'APPLY'");
+  assert(iGuard > iAudit && iAudit > 0 && iRet > iGuard && iRet - iGuard < 1200, 'the backstop runs after the PPC-audit override and before the result is shown or saved');
+  assert(/const \{ parsed \} = await runJobAnalysis\(job,/.test(jd) && jd.indexOf('if (_isStaleAnalyse()) {') > jd.indexOf('await runJobAnalysis(job,'), 'JobDetail shows the result only after the shared analyser returned it');
+  assert(/if \(_twRateLine\) \{[\s\S]{0,120}rateLine = _twRateLine/.test(an), 'an unstated rate replaces the rate line only when the helper says so');
+  assert(/_twEv && \(_twEv\.cheapPayer \|\| _twEv\.weakAvg\)/.test(an), 'in test week the generic avg-rate deductions step aside for the two cases testWeekFlags words itself');
   const iGen = jd.indexOf('const generate = async (adjustmentsArg');
   assert(iGen > 0 && !/_testWeek|priceEvidence|testWeekGuard|testWeekPromptBlock/.test(jd.slice(iGen)), 'the LETTER GENERATOR (everything from generate() on) does not reference any of it');
   // Since 2026-11-12 the generator may READ the analysis (filtered hints) but must never be

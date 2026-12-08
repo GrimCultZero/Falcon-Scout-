@@ -44,7 +44,8 @@ function walk(dir, exts, out = []) {
   assert(files.length > 40, `scanned ${files.length} prompt / guard / lib / backend / extension sources`);
   assert(hits.length === 0, `no source contains "Top 3%" (found in: ${hits.join(', ') || 'none'})`);
 
-  const jd = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'JobDetail.jsx'), 'utf8');
+  // The analyser moved verbatim from JobDetail.jsx to lib/analyseJob.js on 2026-12-08 (Task 12, shared with the catch-up scan).
+  const jd = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8');
   assert(/- Google Premier Partner 2026\. This credential is SPECIFIC TO GOOGLE ADS/.test(jd), 'the analyser profile still names the credential: "Google Premier Partner 2026"');
 
   const H = await import(pathToFileURL(path.join(ROOT, 'frontend', 'src', 'lib', 'analyserHints.js')).href);

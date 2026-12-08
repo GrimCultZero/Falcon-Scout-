@@ -71,7 +71,8 @@ assert(/def _payment_word\(v\)/.test(main) && !/'verified' if job\.get\('payment
   && !/'verified' if j\.payment_verified else 'NOT verified'/.test(main),
   'backend prompts: unknown payment is written as unknown, not "NOT verified"');
 
-const jd = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'components', 'JobDetail.jsx'), 'utf8');
+// The analyser moved verbatim from JobDetail.jsx to lib/analyseJob.js on 2026-12-08 (Task 12, shared with the catch-up scan).
+const jd = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8');
 assert(/payment \$\{job\.payment_verified \? 'verified' : job\.payment_verified === false \? 'NOT verified' : 'status unknown \(client panel not read\)'\}/.test(jd),
   'analyser prompt (letter page): unknown payment is written as unknown');
 // 2026-11-24: the disqualifier narrowed to "not verified" + a high-risk country (lib/clientRisk.js), and the

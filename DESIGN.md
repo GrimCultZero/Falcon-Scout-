@@ -2597,3 +2597,41 @@ to L2's case (the approach); the card says which case was left out and why.
   fail, a bare "free" is no trigger word, the E1 shape = case link + link count), Part C a-e (the audit thresholds 20 reviews /
   4.2 rating / PageSpeed 50 / 365 days, the "asks for the audit" phrases incl. "go ahead", one draft per lead, up to 5 hooks and a
   hiring opening with no quick win, the Business Profile matched to the company or a by-hand line). See METRO_HANDOFF.md, P7.
+
+## 26. Catch-up scan: score the backlog with the analyser, best first (owner design 2026-12-08, Task 12)
+
+**Problem.** After a night or a few hours away the feed holds dozens of unread jobs. The owner trusts the analyser's score
+enough to triage with it, but not enough to open each one.
+
+**Decisions (owner, 2026-12-08; do not relitigate):**
+- **Manual only.** Two buttons under the feed filters: "Overnight scan" (jobs captured in the last 12 h) and "Quick scan"
+  (last 3 h). No timer, no schedule, no auto-start. A confirmation shows the count and a time estimate first; nothing runs
+  until Start.
+- **Who is scored:** visible feed jobs in the window only. Skipped: hidden (by the owner or by focus), applied (has a
+  proposal), starred, opened by the owner, already analysed. An existing analysis is REUSED in the results, never re-scored, so
+  a job is scored at most once by the scan. 50+ applicant jobs are NOT skipped: they are scored and tagged "50+ applicants,
+  check bids", and placed below same-score jobs without the tag.
+- **One analyser, no fork.** The analyser moved verbatim from JobDetail.jsx's analyse() to `frontend/src/lib/analyseJob.js`
+  (`runJobAnalysis`). The "Analyse this job" button and the scan both call it; both save through `analysisSaveBody`. The
+  enrich-first step ("Enrich & Analyse") stays in the button's wrapper, so the scan never enriches.
+- **No Upwork browsing.** The scan reads only what is stored (GET /jobs, GET /jobs/{id}) and calls /kb, /feed-config, /claude
+  and POST /jobs/{id}/analysis. No enrichment, no "Update bids", no page opened (ToS question T19 is still open).
+- **Running:** sequential, in the open page, in a module-level store (survives the 10 s feed refresh, job switches and view
+  switches). Each job is re-read just before its turn and re-checked against the skip rules. Stop lets the job in flight
+  finish (it already cost a call) and keeps every score. Any failed call (incl. the CLI usage limit) stops the scan with the
+  reason. A page reload stops it; the last results stay in localStorage until the next scan.
+- **Marking:** a scan score is saved exactly like a manual one plus `scored_by: "catch_up_scan"` and
+  `scored_from: "feed data only"` inside last_analysis_json (no new column). The job page says so and offers
+  "Enrich & re-analyse" (re-runs once the extension's fresher read lands). A manual re-analysis drops the marker.
+- **Results panel:** score 5+ by score, then 50+ below the rest, then fewer applicants, then newer posting. Each row: score,
+  verdict, first sentence of the summary, rate/budget, client spend, payment, country, applicants band, job age; a click opens
+  the job. Folded: "N scored under 5" and "N skipped (reasons)".
+- **"Opened" is new data.** `jobs.last_viewed` is Upwork's "client last viewed", not the owner. `jobs.opened_at` (added
+  2026-12-08) is set by POST /jobs/{id}/opened on an owner click (feed, notification, catch-up row), never on the auto-selected
+  first job or the restored selection. Jobs opened before that date have no record.
+- **Estimate:** /claude now times each `analysis` call per provider (`analysis_timings.local.json`, last 50, gitignored);
+  GET /analysis-timing gives the average of the last 20 for the current provider. With no timing yet, 40 s/job is assumed and
+  the dialog says so.
+- **Bid warning (12.6):** when the boost ladder is read, a 4th visible bid of 80+ connects shows "Bids too high (4th bid: X
+  connects). Owner rule: skip." With fewer than 4 bids the lowest visible one is used and the text says so. Nothing is hidden.
+- Dev knob: `localStorage.falconCatchUpMax = '10'` caps a scan (used for the live proof). Not in the UI.

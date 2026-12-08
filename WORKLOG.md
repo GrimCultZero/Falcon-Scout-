@@ -11660,3 +11660,20 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Oleh accepted Claude Code's own P7 decisions (A a-e, B a-f, C a-e); recorded in DESIGN.md.
 - Found: three Metro suites (p5_email, p5_linkedin, p6e) fail on a Saturday and pass on working days: they read the real calendar.
   See METRO_HANDOFF.md, P7.1.
+
+## 2026-12-08 - Task 12: the catch-up scan (branch feature/catch-up-scan, NOT merged: waits for the owner's OK)
+- Two manual buttons under the feed filters, "Overnight scan" (12 h) and "Quick scan" (3 h): count + time estimate first,
+  then one job at a time in the background, a live "Catch-up results" drawer (5+ best first, 50+ tagged and placed below
+  same-score jobs, folded under-5 and skipped lines), Stop keeps every score. Design and decisions: DESIGN.md 26.
+- The analyser is now ONE function, `frontend/src/lib/analyseJob.js`, moved verbatim out of JobDetail.jsx (a script cut the
+  exact lines; the /claude request body was compared byte for byte on 6 fixture jobs before and after re-indenting). The
+  button and the scan share it; nine source-check tests now read analyseJob.js instead of JobDetail.jsx.
+- New: `jobs.opened_at` (POST /jobs/{id}/opened on owner clicks; `last_viewed` is Upwork's client field, there was no record of
+  the owner opening a job), analysis-call timing in /claude (`analysis_timings.local.json`, GET /analysis-timing), the 12.6
+  bid warning (4th bid 80+ connects), and `/analysis-timing` in the Vite proxy list (forgetting it made the estimate fall back
+  silently: any new backend route needs a line in frontend/vite.config.js).
+- Live proof ran through tools/scratch_check.py (a COPY of the live DB, its own ports): killing the live backend so the watchdog
+  restarts it on the new code was refused by the permission classifier. Real CLI calls, real feed jobs; the scores live in the
+  copy only. The live DB gets the `opened_at` column the next time its backend restarts (backup taken first:
+  Dropbox\FalconScoutBackups\upwork_jobs-20261208-2345.db).
+- Gotcha: editing frontend/vite.config.js while scratch_check's Vite runs makes Vite restart and die; restart the launcher.

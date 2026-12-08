@@ -122,6 +122,11 @@ class Job(Base):
     # later. NULL = not marked. Surfaced via the "Starred" feed filter.
     starred_at = Column(DateTime, nullable=True, index=True)
 
+    # When the OWNER first opened this job in Falcon Scout (POST /jobs/{id}/opened, Task 12, 2026-12-08).
+    # Not `last_viewed`: that is Upwork's "client last viewed", scraped by the extension. NULL = never
+    # opened, or opened before this column existed (no record was kept before 2026-12-08).
+    opened_at = Column(DateTime, nullable=True)
+
     # ── Auto-enrichment bookkeeping ───────────────────────────────────────
     # The extension's background auto-enricher opens unenriched jobs in a hidden
     # Upwork tab and scrapes them. We count attempts (so a dead/expired/geo-blocked
