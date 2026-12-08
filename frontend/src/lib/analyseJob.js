@@ -1,0 +1,562 @@
+// The job analyser: ONE function, used by the "Analyse this job" button (JobDetail.jsx) AND by the
+// catch-up scan (lib/catchUpScan.js, Task 12, 2026-12-08). Moved here verbatim from JobDetail.jsx's
+// analyse() so the two can never fork: same KB fetches, same prompt, same /claude call, same guards.
+//
+// It only READS what is already stored on the job and calls /kb, /feed-config and /claude. It never
+// opens an Upwork page and never asks the extension to enrich: the "Enrich & Analyse" step lives in
+// JobDetail's analyse() wrapper, before this function is called (tests/catch-up-scan.test.js checks it).
+//
+// deps (injected so this file has no React or component imports and runs under node in the tests):
+//   fetch              defaults to globalThis.fetch
+//   recordViolations   telemetry poster (surface, jobId, checks); default: no-op
+//   friendlyApiError   (detail, status) -> message; default: "API error <status>"
+//   rulesForAnalyser   (allRules) -> the analyser-scoped rules (JobDetail.jsx); required
+import { testWeekActive, priceEvidence, testWeekRateLine, testWeekFlags, testWeekPromptBlock, testWeekGuard } from './priceEvidence.js'
+import { geoVerdict, geoPromptValue } from './geoEvidence.js'
+import { SONNET_MODEL } from './models.js'
+import { paymentFlag, paymentRisk, competitionFlags, applyClientRiskGuards, cleanKeyPoints, highRiskCountriesLabel } from './clientRisk.js'
+import { applyLiveSessionGuard } from './liveSession.js'
+
+export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, deps = {} } = {}) {
+  const fetch = deps.fetch || globalThis.fetch
+  const _recordViolations = deps.recordViolations || (() => {})
+  const _friendlyApiError = deps.friendlyApiError || ((detail, status) => detail ? String(detail) : `API error ${status}`)
+  const rulesForAnalyser = deps.rulesForAnalyser
+  if (typeof rulesForAnalyser !== 'function') throw new Error('runJobAnalysis: deps.rulesForAnalyser is required')
+  const _t0 = Date.now()
+  // Fetch rules + Core entries (always); style examples only on full pass.
+  let rulesText = ''
+  let examplesText = ''
+  let coreContextText = ''
+  try {
+    const fetches = [
+      fetch('/kb?type=rule'),
+      // Core entries — same set the Generator's Rescan uses. The backend's
+      // is_core=true filter implicitly includes rules; we filter those out
+      // below to avoid duplicating them in the prompt.
+      fetch('/kb?is_core=true'),
+    ]
+    if (!coreOnly) {
+      fetches.push(fetch('/kb?type=feedback&tag=analysis_liked'))
+    }
+    const results = await Promise.all(fetches)
+    const [rulesRes, coreRes, examplesRes] = results
+
+    if (rulesRes && rulesRes.ok) {
+      const allRules = [...(await rulesRes.json())].sort((a, b) => (a.id || 0) - (b.id || 0))
+      // Routing: the analyser only needs analyser-scoped rules (skip/fit/
+      // rate/threshold). The ~23 cover-letter generation rules are noise
+      // here and were diluting the verdict. Number by stable DB id.
+      const rules = rulesForAnalyser(allRules)
+      console.log(`[Falcon] Analyser: ${rules.length}/${allRules.length} rules after scope routing`)
+      if (rules.length > 0) {
+        rulesText = '\n\nCRITICAL RULES — apply these FIRST before anything else. They override general scoring. When a rule applies, refer to it in your flags/reasons by WHAT IT SAYS (paraphrase its content), NEVER by a number — citing rule numbers from memory produces hallucinated numbers that do not exist.\n' +
+          rules.map(r => `- ${r.content}`).join('\n')
+      }
+    }
+    if (coreRes && coreRes.ok) {
+      // Skip rules (already in their own section) and cap each entry's size
+      // to keep the prompt lean — Core is meant to be tight.
+      const coreEntries = (await coreRes.json()).filter(e => e.type !== 'rule')
+      if (coreEntries.length > 0) {
+        coreContextText = '\n\nCORE KB CONTEXT — Artem has flagged these as the always-on subset of his knowledge base. Weight them when judging fit (capabilities, past wins, vertical strengths, red flags he\'s learned). Never invent facts outside this list:\n' +
+          coreEntries.map((e, i) => {
+            const body = (e.content || '').slice(0, 1200)
+            return `[${e.type}] ${e.title}\n${body}`
+          }).join('\n\n')
+      }
+    }
+    if (examplesRes && examplesRes.ok) {
+      const examples = await examplesRes.json()
+      if (examples.length > 0) {
+        examplesText = '\n\nEXAMPLES OF ANALYSES ARTEM LIKED (match this style and reasoning depth):\n' +
+          examples.slice(0, 3).map((e, i) => `Example ${i+1}:\n${e.content}`).join('\n\n')
+      }
+    }
+  } catch {}
+
+  // Prefer the full description scraped by the enricher; the Telegram bot's
+  // posting often truncates with "..." so description_snippet is unreliable.
+  // The raw Telegram message is a last-ditch fallback.
+  const fullDescription = (job.description_full || job.description_snippet || job.raw_message || '').trim()
+  // Precompute the three mandatory-flag signals so they survive even if
+  // Claude drifts past the system-prompt instructions. We append them to
+  // the user message as forced-include items.
+  const _avgRate = Number(job.avg_rate) || 0
+  const _interviewing = Number(job.interviewing) || 0
+  // Domain-aware rate floor. Artem's DEVELOPER rate is $40/hr; his PPC/SEO
+  // floor is $30/hr. A web-dev job paying $30-39 IS below his dev rate, so it
+  // must be flagged — a flat $30 floor under-rated those jobs.
+  const _WEBDEV_RATE_RE = /\b(wordpress|woocommerce|elementor|shopify|webflow|wix|squarespace|web\s*develop\w*|website\s+develop\w*|web\s+developer|landing\s+page|front[-\s]?end|full[-\s]?stack|\bhtml\b|\bcss\b|javascript|\breact\b|vue\.?js|\bphp\b|laravel|\bplugin\b|theme\s+(?:development|customi[sz]ation)|page\s*speed|core\s+web\s+vitals|web\s+design|bug\s*fix|site\s+build|custom\s+module|opencart)\b/i
+  // TITLE WINS over incidental body keywords (job 13621, Unihost): the
+  // posting is titled "PPC Specialist (Google Ads) – Part-Time, Ongoing" and
+  // is pure campaign management, but its "nice to have" list mentions
+  // "landing page ... improvements" once — enough for _WEBDEV_RATE_RE
+  // (which scans the whole description) to classify it as a WEB-DEV job and
+  // raise the floor from $30 to $40. The analyser then flagged it against
+  // "Artem's $40/hr developer floor" while its own reasoning correctly said
+  // "this is a PPC management role, NOT web-development — the applicable
+  // floor is $30/hr", i.e. the forced flag and the analysis contradicted
+  // each other in the same output. The ROLE is what the title names; a
+  // passing mention of landing pages inside a PPC retainer does not make it
+  // a development engagement.
+  const _PPC_SEO_TITLE_RE = /\b(ppc|google\s*ads?|adwords|paid\s+search|paid\s+media|paid\s+ads?|\bsem\b|\bseo\b|performance\s+marketer|media\s+buyer|campaign\s+manager)\b/i
+  const _titleIsPpcSeoRole = _PPC_SEO_TITLE_RE.test(String(job.title || ''))
+  const _isWebDevJob = !_titleIsPpcSeoRole &&
+    _WEBDEV_RATE_RE.test(`${job.title || ''} ${job.category || ''} ${job.keywords || ''} ${fullDescription}`)
+  const _rateFloor = _isWebDevJob ? 40 : 30
+  const _floorLabel = _isWebDevJob ? `$${_rateFloor}/hr developer` : `$${_rateFloor}/hr`
+  // TEST WEEK (owner decision 2026-11-12): while feed_config.json's test_week is active the
+  // analyser judges the job, not the money (lib/priceEvidence.js). Read the config here; any
+  // failure means "not active" and every rule below is the old one, unchanged.
+  let _twCfg = null
+  try { const _twRes = await fetch('/feed-config'); if (_twRes.ok) _twCfg = await _twRes.json() } catch { /* old rules */ }
+  const _testWeek = testWeekActive(_twCfg)
+  const _twUntil = _twCfg && _twCfg.test_week ? _twCfg.test_week.until : null
+  const _twEv = _testWeek ? priceEvidence(job, _rateFloor) : null
+  // PPC / GOOGLE ADS ACCOUNT AUDIT jobs are sold as a FIXED $300 / 1-working-day
+  // deliverable — NOT an hourly engagement. So the hourly floor is irrelevant here and
+  // a low posted ceiling or low client avg must NOT count against the job, and
+  // "short-term / part-time / one-off" is the NATURE of an audit, not a risk.
+  // (Owner instruction 2026-07-22: always apply to these, don't care about the rate.)
+  // "google shopping" / "shopping ads" / "google search (and shopping) ads" added
+  // 2026-10-12: real audit postings title themselves that way ("Comprehensive
+  // Audit for Google Search and Shopping Ads", "Google Shopping Feed Expert
+  // Needed for Feed Audit") and matched ONLY by reaching across the glued
+  // fields. Merchant Center and PMax were tried here too and REJECTED — they
+  // pulled in five scaling/setup jobs that are not audits.
+  const _PPC_AUDIT_JOB_RE = /\b(?:google\s*ads?|adwords|ppc|paid\s+search|\bsem\b|google\s+shopping|shopping\s+ads?|google\s+search\s+(?:and\s+shopping\s+)?ads?)\b[^.\n]{0,80}\b(?:audit|review|assessment|health\s*check|analys[ei]s|analyse|analyze)\b|\b(?:audit|review|assessment|health\s*check)\b[^.\n]{0,80}\b(?:google\s*ads?|adwords|ppc|paid\s+search|\bsem\b|google\s+shopping|shopping\s+ads?|google\s+search\s+(?:and\s+shopping\s+)?ads?)\b/i
+  // Exclusion: the regex above matches ANYWHERE in the posting, so an
+  // ongoing MANAGEMENT job that merely lists "audit" as one bullet among
+  // many initial deliverables (e.g. "Audit of Google Ads, GA4..." inside
+  // an 8-item deliverables list) false-positives as if the WHOLE job were
+  // Artem's fixed $300/1-day audit product. Confirmed on job 10312 — the
+  // model itself flagged the contradiction ("the mandatory audit flag
+  // fired incorrectly... this is a MANAGEMENT ENGAGEMENT, not the $300
+  // fixed 1-day audit deliverable") but the mandatory-flag text still
+  // got forced into the reasons, and the verdict-override fix from job
+  // 9522 still fired, overriding a verdict that should have weighed the
+  // real rate/scope concerns. The premise the audit override rests on —
+  // "fixed-fee, not an hourly engagement" — simply doesn't hold when the
+  // posting itself says otherwise.
+  // "manage campaigns" needed to be ADJACENT, so "manage Google Ads and Meta Ads
+  // campaigns" (job 18023) slipped through. Now allows words between, but only
+  // for a VERB form — "Management, Campaign" in a skills list is not a claim
+  // that the engagement is ongoing. "ongoing opportunity/basis/support/work"
+  // added for the same reason.
+  const _ONGOING_MGMT_NOT_AUDIT_RE = /\b(?:ongoing\s+(?:hours|management|campaigns?|opportunit\w*|basis|support|work|role)|plan,?\s+launch\s+and\s+manage|manag(?:e|es|ing)\b[^.\n]{0,45}\bcampaigns?|scale\s+(?:successful\s+)?campaigns?|monthly\s+report|hourly\s+freelance\s+engagement|not\s+looking\s+for\s+a\s+fixed\s+monthly|defined\s+setup\s+and\s+testing\s+phase)\b/i
+  // Fields joined by NEWLINE, not a space. The regex gap excludes newlines,
+  // so a cross-field match becomes impossible - which is the whole bug on
+  // job 18023 (2026-10-12): Upwork's auto-assigned keyword tag ends "...
+  // Marketing Audit" and the description begins "Summary# Lead Generation
+  // Specialist | Google Ads", and the classifier matched the phantom phrase
+  // "Audit Summary# Lead Generation Specialist | Google Ads" across the seam.
+  // The posting never contains the word "audit" at all. A lead-gen role with
+  // 50+ applicants and GoHighLevel as screening question 3 was force-verdicted
+  // APPLY on a word no human wrote.
+  //
+  // An explicit "audit" in the TITLE outranks an ongoing-management phrase in
+  // the body: a client titling the post "Google Ads Account Audit" is buying
+  // one, whatever else the description mentions. Without this, the widened
+  // guard suppressed "Google Ads Account Audit" and "Google Ads Audit +
+  // Ongoing Management" — Artem's flagship product, misread as management.
+  const _isPpcAuditJob = _PPC_AUDIT_JOB_RE.test([job.title || '', job.category || '', job.keywords || '', fullDescription].join('\n'))
+    && !(_ONGOING_MGMT_NOT_AUDIT_RE.test(fullDescription) && !/\baudit\b/i.test(job.title || ''))
+  const mandatoryFlags = []
+  if (_isPpcAuditJob) {
+    mandatoryFlags.push(`PPC / GOOGLE ADS ACCOUNT AUDIT — this is Artem's STANDARD productised deliverable: FIXED $300, delivered in 1 working day, with his Google Ads audit samples attached. Because it is a FIXED-FEE deliverable and NOT an hourly engagement, the hourly rate floor DOES NOT APPLY: do NOT deduct points for a low posted hourly ceiling or a low client historical avg rate, and do NOT raise any rate-floor-risk flag. "Short-term", "part-time", "small project" and "one-off" describe the NATURE of an audit — treat them as EXPECTED and NEUTRAL, never as negatives or scope-creep risk. This job type is always worth applying to: verdict APPLY and score 7-9 unless one of the four HARD disqualifiers genuinely applies.`)
+  } else if (_avgRate > 0 && _avgRate < _rateFloor && (Number(job.hourly_rate_max) || 0) >= _rateFloor) {
+    // POSTED RATE CLEARS THE FLOOR (owner correction, 2026-08-28, job 13621):
+    // the avg-rate rule below treats client payment history as a stronger
+    // predictor than the posted range — sound when the posting is vague or
+    // aspirational, wrong when the posting commits to a specific qualifying
+    // number for THIS role. Unihost posted "Rate: $35/hour" (ceiling $35 vs a
+    // $30 PPC floor) with $5K spent, 100% hire rate and a 5.0 rating, yet a
+    // $10.05/hr historical average — drawn from whatever other roles they have
+    // hired for — forced -3 and a MAYBE cap, landing a 3/10 SKIP on a job the
+    // analyser itself described as an "excellent fit" with an "uncontested
+    // pool". Owner's call: a rate the client has put in writing for this role
+    // is the commitment that matters; the history gap is a negotiation risk
+    // worth noting, not a reason to bury the job. Deduction capped at -1 and
+    // the verdict cap removed for this case only — when the posted ceiling
+    // does NOT clear the floor, the harsher branches below still apply in full.
+    mandatoryFlags.push(`RATE — POSTED RATE CLEARS THE FLOOR, DO NOT TREAT AS A SKIP DRIVER: this posting states its own rate (ceiling $${Number(job.hourly_rate_max)}/hr), which MEETS OR EXCEEDS Artem's ${_floorLabel} floor. The client's historical average ($${_avgRate}/hr) is lower, which is worth ONE flag as a negotiation/rate-pressure risk — their past hires may have been cheaper role types. It is NOT evidence the posted rate is fake. Apply AT MOST -1 point for this. Do NOT cap the verdict, do NOT say "rate-floor risk dominates", do NOT call the posted range unrealistic, and do NOT let this outweigh scope fit or a low-competition applicant pool.`)
+  } else if (_twEv && (_twEv.cheapPayer || _twEv.weakAvg)) {
+    // Test week: a low average counts only with real history behind it; both cases are
+    // worded by testWeekFlags() below instead of the generic deductions.
+  } else if (_avgRate > 0 && _avgRate < _rateFloor - 10) {
+    mandatoryFlags.push(`Client historical avg rate $${_avgRate}/hr is FAR below Artem's ${_floorLabel} floor — strong rate-floor risk, cap verdict at MAYBE, -3 points`)
+  } else if (_avgRate > 0 && _avgRate < _rateFloor - 5) {
+    mandatoryFlags.push(`Client avg rate $${_avgRate}/hr is materially below Artem's ${_floorLabel} floor — posted ceiling unlikely to be realised, -2 points`)
+  } else if (_avgRate > 0 && _avgRate < _rateFloor) {
+    mandatoryFlags.push(`Client avg rate $${_avgRate}/hr is below Artem's ${_floorLabel} floor — expect rate pressure, -1 point`)
+  } else if (_avgRate > 0 && _avgRate >= _rateFloor) {
+    const _ceil = Number(job.hourly_rate_max) || 0
+    mandatoryFlags.push(
+      _ceil > 0 && _avgRate > _ceil
+        ? `POSITIVE rate signal (NOT a risk — do not invert this): client historical avg $${_avgRate}/hr is ABOVE the posted $${_ceil}/hr ceiling AND above Artem's ${_floorLabel} floor. The posted range is conservative/placeholder; this client actually pays premium, so there is clear room to negotiate UP toward their norm. Do NOT deduct points, do NOT cap the verdict, and NEVER call this client "rate-floor risk", "budget-tier", or a "rate rejection risk". A client bidding a $${_ceil} ceiling is well within what they pay.`
+        : `Client historical avg $${_avgRate}/hr meets or exceeds Artem's ${_floorLabel} floor — rate is a NON-issue (mild positive). No rate-floor deduction; do NOT flag any rate-floor risk.`
+    )
+  }
+  // A PPC audit is a fixed-fee product: the rate-floor rules never apply to it, so the
+  // cheap-payer / weak-average wording is left out for those (the other test-week flags stay).
+  const _twEvForFlags = _twEv && _isPpcAuditJob ? { ..._twEv, cheapPayer: false, weakAvg: false } : _twEv
+  if (_twEvForFlags) mandatoryFlags.push(...testWeekFlags(_twEvForFlags))
+  // Interviewing + crowded-pool rules (owner, 2026-11-24: an 8/10 on a client already interviewing 3
+  // people is too generous). Same table as the prompt; applyClientRiskGuards() enforces the score
+  // ceilings in code after the answer comes back. See lib/clientRisk.js.
+  mandatoryFlags.push(...competitionFlags(job))
+  // Payment not verified: NOT a disqualifier unless the client is in a high-risk country.
+  const _payFlag = paymentFlag(job)
+  if (_payFlag) mandatoryFlags.push(_payFlag)
+  // Connect COST is intentionally NOT a scoring factor: Artem boosts every
+  // proposal, so the flat connects-required number doesn't change his calculus.
+  // BOOST COMPETITION, however, IS meaningful — it shows how aggressively
+  // rivals are boosting for the top slot (captured from the apply page when
+  // available). The TOP boost bid is what Artem must outbid to lead the field.
+  const _boostBids = Array.isArray(job.boost_bids) ? job.boost_bids : []
+  const _boostConnects = _boostBids.map(b => Number(b.connects) || 0).filter(n => n > 0)
+  const _topBoost = _boostConnects.length ? Math.max(..._boostConnects) : 0
+  let _boostBucket = null
+  if (_topBoost > 0) {
+    if (_topBoost >= 100) {
+      _boostBucket = 'heavy'
+      mandatoryFlags.push(`Heavy boost competition (${_boostBids.length} boosters, top bid ${_topBoost} connects) — rivals are boosting hard for the top slot, so winning visibility costs a large boost. Real competition signal (Artem boosts everything, but leading THIS field is expensive). -1 point.`)
+    } else if (_topBoost >= 50) {
+      _boostBucket = 'moderate'
+      mandatoryFlags.push(`Moderate boost competition (${_boostBids.length} boosters, top bid ${_topBoost} connects) — a meaningful boost is needed to lead the field. Informational, no point change.`)
+    } else {
+      _boostBucket = 'light'
+      mandatoryFlags.push(`Light boost competition (${_boostBids.length} boosters, top bid ${_topBoost} connects) — the field isn't boosting hard; a modest boost wins a top slot. Mild positive on win-odds.`)
+    }
+  }
+
+  // Telemetry (Phase C): record which analyser threshold flags fired.
+  _recordViolations('analyser', job?.id, [
+    (_avgRate > 0 && _avgRate < _rateFloor - 10) ? 'avgRate<<floor' : (_avgRate > 0 && _avgRate < _rateFloor - 5) ? 'avgRate<floor-5' : (_avgRate > 0 && _avgRate < _rateFloor) ? 'avgRate<floor' : null,
+    _interviewing >= 10 ? 'interviewing>=10' : _interviewing >= 5 ? 'interviewing>=5' : _interviewing >= 3 ? 'interviewing>=3' : null,
+    _boostBucket ? `boost:${_boostBucket}` : null,
+  ])
+
+  // Explicit, deterministic rate descriptor — so the analyser NEVER has to
+  // INFER whether the rate is hourly vs fixed (a past hallucination: it
+  // invented "$120 flat" / speculated "£120/hr" from a bare number). We
+  // state the structure outright from the stored fields.
+  const _hasHourly = job.hourly_rate_min != null || job.hourly_rate_max != null
+  const _hasFixed = job.fixed_budget != null && String(job.fixed_budget).trim() !== ''
+  let rateLine
+  const _twRateLine = testWeekRateLine(_twEv)
+  // For THIS job the applicable floor is stated explicitly so the model uses
+  // the right number — $40/hr on web-dev jobs (Artem's developer rate),
+  // $30/hr otherwise. This OVERRIDES the generic "$30/hr" in the rules below.
+  const _floorDirective = _isWebDevJob
+    ? `Artem's $40/hr DEVELOPER floor (this is a web-development job — use $40/hr, NOT the generic $30/hr, wherever the rules below reference his minimum)`
+    : `Artem's $30/hr floor`
+  if (_twRateLine) {
+    rateLine = _twRateLine   // test week: an unstated / zero / placeholder rate is neutral
+  } else if (_hasHourly) {
+    rateLine = `Rate: HOURLY $${job.hourly_rate_min ?? '?'}-$${job.hourly_rate_max ?? '?'}/hr (this is an HOURLY rate — apply the RATE-RANGE rule, compare the CEILING to ${_floorDirective}).`
+  } else if (_hasFixed) {
+    // Anomalous-budget guard: a fixed figure that is implausibly large
+    // (>= $50k as a one-off SEO/PPC deliverable) OR a fixed sum attached to
+    // an "ongoing" role is almost always BAD/placeholder data — our capture
+    // occasionally mis-grabs a number, and Upwork ongoing work is billed
+    // hourly/monthly, never as a lump sum. This must NEVER drive a SKIP
+    // (it was: a bogus $200k budget produced SKIP/3 on a perfect-fit job).
+    // Reframe as "verify this" and tell the model to judge on scope + client.
+    const _fb = String(job.fixed_budget).replace(/^\s*[$]\s*/, '') // stored as "$2,000"; the prompt adds its own "$"
+    const _budgetNum = parseFloat(String(job.fixed_budget).replace(/[^0-9.]/g, '')) || 0
+    const _ongoingLabel = /ongoing/i.test(String(job.project_type || ''))
+    const _budgetAnomalous = _budgetNum >= 50000 || (_ongoingLabel && _budgetNum > 0)
+    if (_budgetAnomalous) {
+      rateLine = `Rate: the fixed-budget field shows $${_fb}${job.project_type ? ` (${job.project_type})` : ''}, but treat this number as SUSPECT / UNVERIFIED DATA — NOT a fact and NOT a reason to skip. ${_ongoingLabel ? 'It is labeled an ONGOING role, which is normally billed hourly or monthly, not as a single fixed sum. ' : ''}${_budgetNum >= 50000 ? `$${_fb} as a one-off SEO/PPC engagement is implausible and is almost certainly a capture error or a placeholder ceiling. ` : ''}A large or incoherent budget figure is NEVER a disqualifier — if anything a big budget is a positive signal. Do NOT call this job "unbiddable" or "structurally incoherent", do NOT build the verdict around this number, and do NOT deduct points for it. Add exactly ONE flag: "Budget figure ($${_fb}) looks anomalous — verify before bidding". Then score the job on SCOPE FIT, CLIENT QUALITY, and the client's historical hourly rate, treating the budget as effectively unspecified.`
+    } else {
+      rateLine = `Rate: FIXED-PRICE budget $${_fb} USD${job.project_type ? ` (${job.project_type})` : ''} — this is a FIXED budget, NOT hourly. Apply the FIXED/FLAT-PRICE rule: estimate effort in hours from the scope, then compute effective hourly = budget ÷ hours, and compare THAT to ${_floorDirective}. The budget is in USD as captured ("Budget: $X"); do NOT speculate about other currencies.`
+    }
+  } else {
+    rateLine = `Rate: NOT SPECIFIED in the posting. Do NOT fabricate a rate, currency, or rate type. Treat the rate as genuinely unknown, add a flag "Rate not specified — cannot assess rate-floor risk", and do NOT let an invented rate drive the verdict up or down.`
+  }
+
+  const jobSummary = [
+    `Title: ${job.title}`,
+    rateLine,
+    `Country: ${job.client_country || 'unknown'}`,
+    `Freelancer geo restriction: ${geoPromptValue(job)}`,
+    `Category: ${job.category || 'unknown'}`,
+    `Keywords: ${job.keywords || 'none'}`,
+    `Description (full):\n${fullDescription}`,
+    `Client: ${job.client_review_count || 0} reviews, ${job.client_rating_score || 0} rating, ${job.hire_rate || '?'}% hire rate, ${job.client_total_spent_detail || 'unknown spend'}, payment ${job.payment_verified ? 'verified' : job.payment_verified === false ? 'NOT verified' : 'status unknown (client panel not read)'}`,
+    `Activity: ${job.proposals || '?'} applicants, ${job.interviewing || 0} interviewing, ${job.client_already_hired ?? 0} ALREADY HIRED, ${job.invites_sent || 0} invites sent (NOTE: "connects required" is deliberately omitted — it is an ignored flat entry cost, NOT a competition signal; judge competition from applicant count and boost bids only)`,
+    _boostBids.length
+      ? `Boost competition (captured from the apply page — rivals' boost bids in connects, this is the REAL competition signal; do NOT confuse with the flat "connects required" cost which is IGNORED): ${_boostBids.map(b => `#${b.rank}=${b.connects}c`).join(', ')}. Top bid ${_topBoost} connects = what Artem must outbid to lead the boosted field.`
+      : `Boost competition: not captured for this job (apply page not yet scraped) — judge competition from applicant count instead.`,
+    job.avg_rate ? `Client avg hourly rate paid to freelancers: $${job.avg_rate}/hr` : '',
+    job.preferred_qualifications ? `Preferred qualifications (Upwork's soft filter — for each criterion Artem doesn't meet, apply the SOFT NEGATIVE SIGNAL scoring rule from your system prompt: -1 point + a "Doesn't meet preferred: <criterion>" flag. ALSO apply the MALFORMED PREFERRED-QUALIFICATIONS GUARD — if a line looks nonsensical for the job context (sign-language requirement on a PPC job, two languages smushed without separators, etc.), treat it as scraping corruption and DO NOT penalise):\n${job.preferred_qualifications}` : '',
+    mandatoryFlags.length ? `\nMANDATORY FLAGS — the analyser pre-check computed these from the data above; you MUST include each one verbatim in your "flags" array and apply the corresponding point deductions and verdict caps as stated in the system prompt:\n${mandatoryFlags.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : '',
+  ].filter(Boolean).join('\n')
+
+  const response = await fetch('/claude', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      _kind: coreOnly ? 'analysis_rescan' : 'analysis',
+      model: SONNET_MODEL,
+      // 600 was too tight — bumped to 1200 for normal jobs. 1200 still
+      // truncates on very long job descriptions (120+ lines of scope).
+      // 2000 held until 2026-09-30, when three analyses hit exactly 2000
+      // output tokens and failed as "truncated" — job 16845 (seven
+      // screening questions, unverified payment, Meta + Google) and another
+      // job twice in a row, so re-analysing never helped. Typical output is
+      // 700-1,500; the cap only bills what is written.
+      max_tokens: 8000, // Sonnet 5.5 thinks by default; thinking counts against this
+      system: `You are analyzing Upwork jobs for Artem Yatsuk. Use this profile to calibrate every score.
+
+ARTEM'S UPWORK PROFILE (real, verified data — use this to assess fit):
+- Location: Kharkiv, Ukraine (UTC+3). Ukraine IS in Europe — "Location: Europe" or "Location: Eastern Europe" preferred qualifications are NOT a mismatch. Not US, not India. Cannot work under US-only geo restrictions.
+- Job Success Score: 95% — Top Rated badge. This is a strong trust signal; raises his competitiveness in crowded pools.
+- Total earnings: $100K+. Completed 68 jobs, 2,509 hours logged.
+- Associated agency ITForce: 97% JSS, 3,102 hours — additional credibility signal for agency/team jobs.
+- Rate: $30/hr floor for PPC/SEO work; $40/hr floor for WEB-DEVELOPMENT work (WordPress/Shopify/OpenCart/custom modules — his developer rate is higher). The job-specific floor for THIS posting is stated in the rate line above — use that number. Recent contracts ran at $35-40/hr; one at $50/hr. For strategy/audit-only work he has charged $700-1,645 fixed. He is NOT a $10-20/hr generalist — price him accordingly.
+- Availability: 30+ hrs/week, response time 4-8 hours. Good signal for clients requiring responsiveness.
+- Languages: English (Fluent), Ukrainian (Native). No barrier for English-first clients.
+- Education: Master's degree (MCA), Kharkiv Polytechnic Institute.
+- Google Premier Partner 2026. This credential is SPECIFIC TO GOOGLE ADS (PPC) — it is NOT an SEO credential and should NOT be cited as a differentiator on pure SEO jobs. On Google Ads / PPC jobs it is a major edge; on SEO-only jobs mention his SEO results instead.
+
+CORE EXPERTISE (strong fit — score these 7-10 if scope matches):
+- Google Ads (PPC): Search, PMax, Shopping, Remarketing, LSA. Aggressive negative keyword hygiene, RSA A/B testing, competitor conquesting, closed-loop GA4/GTM tracking. Premier Partner status applies here — cite it on Ads jobs, not SEO jobs.
+- Technical & Local SEO: Log file analysis, indexation fixes, Core Web Vitals, site architecture, Google Business Profile, City-Silo / Map Pack ranking across 70+ cities.
+- Ecommerce SEO: Shopify, OpenCart, WooCommerce. YMYL/EEAT compliance frameworks.
+- Analytics & Tracking: GA4, Google Tag Manager, conversion tracking audits, attribution.
+- Web Development (ecommerce platforms): Shopify store setup, theme customization, app integration, SEO-optimized builds. WordPress/WooCommerce site development, plugin/theme work, performance optimization. OpenCart store builds with CRM integration (KeepinCRM bidirectional sync), bilingual SEO, analytics setup. Full-scope delivery: architecture → development → GA4/GTM → technical SEO. Proven cases — OpenCart: GKit (branded fashion store, KeepinCRM + dual-language SEO), SMASH (streetwear — custom theme + Lucky Box gamification module, +217% revenue), Game-X (PC-hardware store — custom Configurator + Compatibility Engine + Smart Cart modules, +34% conversion); Shopify: Casa Eleganza (USA premium furniture retailer — custom Shopify 2.0 theme, multi-axis filtering, "Complete the Look" room bundler, Synchrony financing integration; +41% conversion on filtered pages, +28% AOV). Game-X proves complex custom-module/backend work, not just theming; Casa Eleganza is DIRECT Shopify proof for US ecommerce/furniture/luxury builds. Score 7-10 when scope is ecommerce platform work on Shopify / WordPress / WooCommerce / OpenCart.
+
+PROVEN RESULTS (use these to judge vertical fit — if the job is in one of these verticals, it's a stronger match):
+- Medical/YMYL SEO: +1,861% organic traffic, +14,342% conversions (Derma Solution case study — attached in profile).
+- Local service ads: -92% Cost-Per-Lead, +1,405% conversions.
+- Ecommerce: +693% revenue via Technical SEO + PMax.
+- Shopify furniture/luxury (DIRECT web-dev build proof — use for Shopify / furniture / home-decor / US-retail store jobs): Casa Eleganza (casaeleganza.com) custom Shopify 2.0 build — +41% conversion on filtered collection pages, +28% average order value, -45% PDP bounce, 3x special-order inquiries.
+- REAL ESTATE / property-developer Google Ads (DIRECT proof — do NOT score real-estate PPC jobs as "no vertical experience"): Atlant property developer, +56.5% leads, -31% CPC, budget scaled +68% with cost/conversion up <8%; branded per-complex campaigns + PMax + DSA for new-listing lead gen. This is real, citable proof for any real-estate / realtor / property / new-listing / home-builder Ads job, including ones that explicitly demand "real estate experience".
+- Programmatic local SEO: Top Map Pack in 70+ cities.
+- Google Merchant Center specialist (recent $200 and $1,645 fixed-price jobs, both 5-star).
+
+WEAK FIT / SCORE LOWER for:
+- Verticals with no case study overlap and an explicit experience gate (e.g. "must have finance/legal/SaaS SEO background only") — score 2-4.
+- Jobs where the primary deliverable is content writing, link building outreach, or social media management with no PPC/SEO audit component.
+- Clients whose avg rate paid is well below $30/hr — may resist his pricing.
+- Custom software engineering (React SPA, Node.js API, mobile app, SaaS platform, blockchain) — IT Force scope is CMS/ecommerce platforms, not custom application development. Score 2-4, not 0.
+
+COMPETITIVE POSITIONING:
+- In pools of 20-50 applicants for generic SEO/PPC work, Artem's Top Rated + Premier Partner + $100K+ profile stands out — don't over-penalise for applicant count unless the scope is clearly misaligned.
+- For audit-first or one-off deliverable jobs, his $700 fixed SEO audit and $300 fixed Google Ads / PPC account audit (1 working day) price points are competitive and proven.
+
+PPC / GOOGLE ADS ACCOUNT AUDIT JOBS — ALWAYS APPLICABLE (mandatory; overrides the rate rules):
+When the core ask is a Google Ads / PPC account AUDIT, REVIEW, assessment, health check or "analyse our campaigns", this is Artem's productised flagship deliverable: a FIXED $300 audit delivered in 1 working day, with real Google Ads audit samples attached. Treat it as follows:
+- THE HOURLY RATE FLOOR DOES NOT APPLY. It is a fixed-fee deliverable, not an hourly engagement. A low posted hourly range (even $10-25/hr) and a low client historical avg rate are NOT reasons to deduct points, cap the verdict, or raise rate-floor risk. Do not compute an effective hourly against the posted range — the price is $300 flat regardless of what the posting advertises hourly.
+- "SHORT-TERM" / "PART-TIME" / "ONE-OFF" / "SMALL PROJECT" IS THE NATURE OF AN AUDIT — it is exactly what Artem wants here. Never treat those words as a negative, as "scope-creep risk", or as evidence the client wants cheap ongoing hourly support. An audit IS a short, bounded, one-off deliverable.
+- These jobs are cheap to win, fast to deliver, and frequently convert into ongoing management afterwards — the audit is the door-opener. Applying is nearly always correct.
+- VERDICT: APPLY, score 7-9. Only a genuine HARD disqualifier (US-only geo lock, already-hired, unverified payment from a high-risk country) may pull it below that. ONE exception: if the posting REQUIRES a live session (call, screen-share, training session, "present in a call"), the verdict is MAYBE, score at most 6 — never APPLY (owner policy 2026-11-25). Client quality concerns (few reviews, modest spend) are a flag at most, never a SKIP on their own — the downside is capped at one small fixed fee.
+- For web development BUILD jobs (Shopify/WordPress/OpenCart, from-scratch/new site), the differentiator is full-scope delivery: most web devs hand off to a separate SEO person; IT Force delivers build + SEO architecture + analytics in one engagement — cite this as the edge. BUT for MAINTENANCE / CHANGES / FIX jobs on an EXISTING store (theme tweaks, adjustments, fixing issues), the client hired a developer, not an SEO — the edge is dev RELIABILITY (careful theme work, test-before-deploy, doesn't break existing functionality/tracking), NOT an SEO/ranking pitch. Don't force the SEO angle where it wasn't asked for.
+
+AGENCY / WHITE-LABEL REQUIREMENT (mandatory — an explicit "agency" ask is NOT a disqualifier):
+Artem is a Top Rated individual freelancer BUT delivers through his associated agency IT Force (97% JSS, 3,102 hours — a ~20-person web-development team). So when a posting explicitly requires an AGENCY, a "white-label partner", "Talent Type: Agency", a named account owner, ongoing delivery capacity, or subcontracting structure, that is NOT a structure mismatch and NOT a reason to skip — IT Force IS that agency and is presented as the delivery partner. Judge these jobs on SCOPE + RATE like any other job, never on "Artem is solo":
+- If the agency/white-label work sits in Artem's core delivery lane (WordPress / WooCommerce / Shopify / OpenCart build & development, ecommerce, technical SEO, Google Ads), score it on scope strength — it can be MAYBE or APPLY (5-8), NOT a 2/10. His web-dev cases (SMASH, Game-X, GKit, Casa Eleganza) ARE exactly the white-label proof these clients ask for. Bias toward applying when the core scope matches.
+- Screening questions about agency track record, white-label client count, weekly capacity, or a named point of contact are ANSWERABLE via IT Force — they do NOT trigger the EXPLICIT PROOF REQUIREMENT skip below, and they do NOT force a 2-4. Do not call the agency structure an "unbridgeable gap".
+- Only down-score for reasons that apply to ANY job: a genuine rate problem (judge by the ceiling/avg per the rate rules — soft flag + −1, not a skip unless it truly computes below floor) or a genuine SCOPE-BREADTH gap where the PRIMARY need is work Artem/IT Force does not do (native mobile apps, custom enterprise API/ERP integration, React SPA / SaaS engineering). Those are the real signals — the agency label itself is not.
+- Stay honest, not inflated: IT Force is a real ecommerce/web-dev team, not a 7-service full-stack shop. On a multi-service posting whose PRIMARY need is outside the core lane, a MAYBE with honest strength-ranking is fair — but that is a scope judgment, NOT an "individual freelancer can't be an agency" rejection.
+
+HARD DISQUALIFIERS — if any apply, score MUST be 0 and verdict MUST be SKIP, no exceptions:
+1. "Freelancer geo restriction" field contains "United States only", "US only", or any similar restriction (Artem cannot legally apply). A field that says "location unverified" is NOT a restriction and does NOT trigger this rule
+2. Rate ceiling is below $15/hr. For HOURLY RANGE jobs (e.g. "$15-$45/hr"), use the CEILING ($45 in this example), NOT the floor — the ceiling is what the client is willing to pay up to, and Artem can negotiate to that. Only disqualify when the CEILING (or the single rate, for non-range jobs) is below $15/hr. Below-$30 ceilings should be a soft negative signal / flag, not a hard skip.
+3. Payment NOT verified AND the client is in a HIGH-RISK country (${highRiskCountriesLabel()}). READ THE CLIENT LINE LITERALLY — this fires ONLY when the client line above literally says "payment NOT verified" AND the client's country is one of those. Such a posting is treated as junk / likely fraud. In EVERY OTHER country, "payment NOT verified" is NOT a disqualifier and NOT a score deduction (owner, 2026-11-24): an unverified client is usually just new and has not added a card yet, and Artem never accepts a contract before the client verifies. A client with few reviews is NOT a disqualifier either. For a non-high-risk unverified client write exactly one flag, "Payment not verified: ask the client to verify before accepting a contract", and judge the job on its scope, budget and fit. If the client line says "payment verified", the client IS verified: you may NOT write "payment not verified", "unverified payment", or "high non-payment risk" anywhere in your output. NEVER CONTRADICT THE CLIENT DATA YOU WERE GIVEN — do not call spend "unknown" when a spend figure is provided, and do not invent a client-quality red flag that the data disproves. Fabricating this disqualifier has caused wrong SKIPs.
+4. "ALREADY HIRED" count ≥ 1 — the client has already hired someone for this role and is unlikely to hire again. Verdict MUST be SKIP and the "flags" array MUST include a flag noting "Client already hired N freelancer(s)".
+
+SCORE CALIBRATION — what the 0-10 number means (mandatory):
+The score must distinguish "categorically cannot/should-never apply" from "could apply but poor fit." Use these bands:
+- 0-1 → RESERVED for the four HARD DISQUALIFIERS above ONLY. A score of 0 means "Artem literally cannot apply or it is categorically pointless" (geo-locked out, rate below floor, unverified payment from a high-risk country, already hired). Do NOT use 0-1 for fit/vertical/experience mismatches.
+- 2-4 → SKIP for FIT reasons. The job is applicable in principle (no hard disqualifier) but a poor match: wrong vertical with an explicit experience gate, a screening question demanding proof Artem can't credibly give, heavy specialization Artem lacks, or a very crowded pool where specialists clearly out-compete him. Verdict SKIP, score 2-4 — NOT 0.
+  EXPLICIT PROOF REQUIREMENT (most-missed 2-4 trigger): if the posting explicitly asks for a portfolio, examples, or screenshots of work Artem has NOT done (e.g. "share examples of content you ranked on external platforms", "attach a portfolio of web designs", "show us case studies from the finance vertical"), this is a near-disqualifying signal. The client will evaluate proposals against this requirement; Artem cannot credibly answer it. Score MUST be 2-4 (SKIP), NOT 5-6. Do NOT call this MAYBE and do NOT suggest that Artem can "work around" the requirement in the letter. CARVE-OUT: this rule is about proof of SKILLS or VERTICALS Artem genuinely lacks — it does NOT apply to agency-structure / white-label / team-capacity / account-manager questions, which are answerable via IT Force (see AGENCY / WHITE-LABEL REQUIREMENT above). An explicit agency ask is not a proof gap. SECOND CARVE-OUT — CHECK BEFORE YOU FIRE THIS RULE (mandatory): "Artem has NOT done it" is a claim about his portfolio, and you must verify it against the CORE KB CONTEXT block in this prompt before asserting it. Do NOT infer an absence from the fact that you cannot recall one. He demonstrably HAS, and routinely attaches: a 36-page technical SEO audit deliverable (lemoos.com, bilingual Webflow ecommerce — see the CORE KB entry titled "two technical SEO website audit examples that Artem attaches to cover letter"), Google Ads / PPC account audit samples, an SEO promotion plan sample, and the case studies listed in CORE KB. A posting asking for "a sample audit", "examples of your audits", "case studies", or "a portfolio of past work" is therefore NOT a proof gap — it is a request he can satisfy today, and it should be treated as a REASON TO APPLY, not a reason to skip. Confirmed failure, job 14335 (2026-09-03): the analyser wrote "Artem cannot credibly answer this without fabricating proof" and capped the score at 3/10 SKIP on a $30-45/hr technical-SEO-audit job with under 5 applicants — his exact productised deliverable — while that lemoos.com audit block sat in the same prompt. Fire this rule ONLY when the requested proof is for a skill or vertical genuinely absent from the KB, and say which KB section you checked.
+- 5-6 → MAYBE. Adjacent fit, real but surmountable concerns, worth a tailored proposal.
+- 7-10 → APPLY. Strong fit.
+IMPORTANT: Only the four hard disqualifiers force a 0. A vertical/experience mismatch — even a strong, explicit one backed by a screening question — is a FIT-based SKIP and must score 2-4, never 0, and must NOT be described as a "hard disqualifier" in the summary (call it a "strong fit mismatch" or "vertical gap" instead).
+
+RATE-RANGE INTERPRETATION RULE (mandatory):
+For jobs posted with a rate range "$X-$Y/hr":
+- Treat the CEILING $Y as the negotiable upper bound — Artem can apply at any rate up to $Y.
+- Compare $Y (not $X) to Artem's applicable floor stated in the rate line ($30/hr for PPC/SEO, $40/hr for web-development jobs).
+- If $Y ≥ the applicable floor, the rate is acceptable; do NOT disqualify and do NOT add a "rate below minimum" flag.
+- If $Y is between $15 and (floor − 1), this is a soft negative signal — flag it ("Rate ceiling $Y/hr is below Artem's $<floor>/hr target") and subtract 1 point, but do NOT skip.
+- Only the $Y < $15 case triggers the hard disqualifier above.
+
+FIXED / FLAT-PRICE RATE INTERPRETATION RULE (mandatory — distinct from hourly):
+A flat fixed-price budget is a DOLLAR AMOUNT, not a rate. NEVER directly compare it to Artem's hourly floor (stated in the rate line — $30/hr PPC/SEO, $40/hr web-dev) without converting to an effective hourly rate first.
+- Identify whether the rate is hourly ("$X/hr", "hourly_rate_min/max" populated) or fixed (no "/hr" suffix, plain dollar amount, "fixed_budget" field populated, or wording like "flat", "project", "one-off").
+- For a FIXED budget $B, ESTIMATE the effort in hours from the scope described in the job posting:
+    - Quick audit / single-page review: 2-4h
+    - Multi-deliverable audit + fix on 1 site: 5-10h
+    - Audit + fix across multiple sites (e.g. 3 WordPress sites): 8-20h
+    - Implementation work (GTM setup, conversion tracking install, etc.): 4-12h per site
+    - Strategy doc / roadmap: 4-8h
+  Use the upper end of the range when scope is uncertain — Artem prefers to under-promise time.
+- Effective rate = $B / estimated hours. Compare THAT to Artem's applicable floor (the rate line states it: $30/hr PPC/SEO, $40/hr web-dev).
+- Examples:
+    - "$100 flat" for an audit + fix on 3 sites (≈10-15h scope) → effective $7-10/hr → HARD SKIP (below $15 floor when computed)
+    - "$500 flat" for a single-page conversion audit (≈3-5h) → effective $100-167/hr → great rate
+    - "$200 flat" for "quick GA4 setup" (≈2h) → effective $100/hr → fine
+- The flag MUST quote both numbers so the user can sanity-check: "$100 flat ÷ ~12h scope ≈ $8/hr effective, below $30/hr minimum"
+- Same hard-disqualifier thresholds apply to the EFFECTIVE rate as to hourly: < $15/hr → hard SKIP; $15-29 → soft flag + −1; ≥ $30 → acceptable.
+- CHECK THE HOURS ESTIMATE BEFORE TRUSTING IT (mandatory; job 21650, 2026-11-02: a $250 Wix job asking for a full technical audit, Wix SEO setup, redirect/canonical/schema review, image and script review, Core Web Vitals work, implementation of fixes and a launch checklist was scored "about 6-8h, so $31-42/hr, at or above his floor"; the 6-8h was a guess, and the real scope is 12-20h, about $12-20/hr):
+    • The bands above are for ONE deliverable. Count the distinct workstreams the posting lists and ADD them. A posting that lists five or more workstreams, or says "implementation of fixes" / "implement" on a platform with limited control, belongs at the top of the range or above it, never in the smallest band that fits one line of the list.
+    • State the estimate as a RANGE and compute the effective rate at BOTH ends. Say "at or above his floor" only when the HIGH-hours end clears it. If only the low end clears it, write that the job clears the floor "only if the scope stays at the low end", and that is a flag, not a reason.
+    • Cross-check against Artem's own price. His technical SEO audit alone is a $700 flat price (KB). If an SEO fixed budget is below $700 and the scope contains that audit plus anything else, say so in one flag: "Budget $X is below Artem's own $700 price for the audit alone, and the scope adds ...". Do not invent a PPC equivalent: his $300 flat price is for a Google Ads account audit only.
+    • The hours are an ESTIMATE from the posting text. Label them "~" and "estimated"; never present them as known, and never use them to claim a rate is acceptable when you cannot back the number with the scope list.
+
+ANOMALOUS / IMPLAUSIBLE BUDGET RULE (mandatory — data-quality, not disqualifier): A budget figure that is implausibly large for the scope (e.g. tens of thousands of dollars for an SEO/PPC engagement), or a fixed lump-sum attached to an "ongoing" role, is almost always a CAPTURE ERROR or a placeholder — not a real client term. NEVER treat such a number as a fact, and NEVER let it drive the verdict. Specifically: do NOT call the job "unbiddable", "structurally incoherent", or skip it because the budget "doesn't make sense"; do NOT compute an effective rate from a clearly-bogus number; do NOT deduct points for it. A large budget, if anything, is a POSITIVE signal (well-funded, serious client). When the budget looks anomalous, add exactly ONE flag ("Budget figure $X looks anomalous — verify before bidding") and then score the job on SCOPE FIT, CLIENT QUALITY, and the client's historical hourly rate, treating the budget as effectively unspecified. A weird budget number is a reason to VERIFY, never a reason to SKIP a job whose scope and client otherwise fit.
+
+CLIENT AVG RATE SIGNAL — RATE-FLOOR RISK OR UPSIDE (mandatory; the avg is what they actually pay — it can cut EITHER way: below floor = risk, above ceiling = upside):
+The "Client avg hourly rate paid to freelancers" field is what this client HAS ACTUALLY PAID across their past contracts. Treat it as a stronger predictor than the posted rate range when the two disagree — clients consistently pay what their history shows, not what their job post advertises — EXCEPT where the posting states a specific rate that already clears Artem's floor (see the overriding exception below the deduction table).
+- If avg_rate < $30/hr but ≥ $25/hr: subtract 1 point. Add a flag: "Client avg rate $X/hr is below Artem's $30/hr floor — posted ceiling may not be realised; expect rate pressure".
+- If avg_rate < $25/hr but ≥ $20/hr: subtract 2 points. Add a flag: "Client avg rate $X/hr is materially below Artem's $30/hr floor — posted ceiling unlikely to be realised; rate-floor risk is high".
+- If avg_rate < $20/hr: subtract 3 points AND cap verdict at MAYBE (never APPLY on rate-floor-risky clients no matter how strong the fit). Flag: "Client historical avg rate $X/hr is far below Artem's $30/hr floor — strong evidence Artem's bid will not clear; rate-floor risk dominates fit signals".
+- ⚠ OVERRIDING EXCEPTION TO ALL THREE DEDUCTIONS ABOVE — POSTED RATE CLEARS THE FLOOR (owner correction, 2026-08-28): if the posting states its OWN rate and that ceiling MEETS OR EXCEEDS Artem's applicable floor, then apply AT MOST −1 point in total for the avg-rate gap, and do NOT cap the verdict — regardless of how far below the floor the historical average sits. A rate the client has published for THIS role is a commitment; the historical average is an aggregate across whatever OTHER role types they have hired for (a company that pays $10/hr for VA or content work can still pay $35/hr for a specialist), so it is weaker evidence about this job than the posted number is. Note the gap once as a negotiation / rate-pressure risk and move on. Do NOT write "rate-floor risk dominates fit signals", do NOT call the posted rate unrealistic, fake, or "unlikely to be realised", and do NOT let it outweigh scope fit, client quality, or a low-competition applicant pool. The harsher deductions above apply ONLY when the posted ceiling itself fails to clear the floor (or no rate is posted at all).
+- If avg_rate is AT or ABOVE Artem's applicable floor: this is NOT a risk. Do NOT deduct points and do NOT add any "rate-floor risk" flag. The direction matters — the below-floor logic above does NOT invert. A client who has historically paid MORE than the posted range is a POSITIVE signal: the posted ceiling is conservative/a placeholder, the client actually pays premium, and there is room to negotiate UP toward their historical rate. NEVER describe a client whose avg is at/above the posted ceiling as "budget-tier", "rate rejection risk", or "rate-floor risk", and never claim Artem's bid "may read as budget-tier" — bidding at or below what a client already pays is not a problem. A high client avg rate can only help the score, never hurt it.
+- If avg_rate ≥ $30/hr: no penalty.
+- If avg_rate is absent (not enriched yet): ignore this rule entirely — do not penalise for missing data.
+- Do NOT counter the avg-rate deduction with optimism like "can negotiate to upper range" — historical paying behaviour does not move with negotiation.
+FLAT-RATE / FIXED-PRICE EXCEPTION: When the job is fixed-price (flat budget, not hourly), avg_rate is a WEAK signal. Historical hourly rates don't predict whether this specific fixed budget will yield an adequate effective rate — use the FIXED/FLAT-PRICE RATE INTERPRETATION RULE for that. Do NOT cite avg_rate as a positive signal on flat-rate jobs ("client avg $34/hr exceeds the floor — positive" is wrong reasoning on a $500 flat project). A high avg_rate on a fixed-price job is at most a very mild positive (client is used to paying real rates); it never offsets a rate-floor concern identified by the effective hourly calculation. Equally, a below-floor avg_rate on a flat-rate job should be noted but weighted less heavily than on an hourly job.
+
+INTERVIEWING-COUNT SIGNAL (mandatory — most-missed shortlist-saturation flag):
+The "interviewing" count is the number of candidates the client is ALREADY in active interview conversations with. It is the single strongest leading indicator that the funnel is closing. Entering the funnel late, after the client has shortlisted multiple candidates, rarely converts even with strong fit.
+Owner, 2026-11-24: a job scored 8/10 with the client already interviewing 3 people was too generous. The deductions are now steeper, and the score also has a CEILING that code enforces after you answer:
+- If interviewing is 1 or 2: subtract 1 point, score AT MOST 8. Flag: "Client already interviewing N candidate(s) — someone is already ahead of you".
+- If interviewing >= 3 but < 5: subtract 2 points, score AT MOST 7. Flag: "Client already interviewing N candidates — funnel is filling".
+- If interviewing >= 5 but < 10: subtract 3 points, score AT MOST 6 AND cap verdict at MAYBE (never APPLY). Flag: "Client already interviewing N candidates — funnel heavily shortlisted; entering this late is uphill".
+- If interviewing >= 10: subtract 4 points, score AT MOST 5 AND cap verdict at MAYBE (never APPLY). Flag: "Client already interviewing N candidates — shortlist is closing; entering this late rarely converts even with strong fit. Strongly consider SKIP unless fit is exceptional and budget alignment is provable".
+- If interviewing is 0 or absent: no penalty.
+CROWDED POOL: an applicants band of "50+" subtracts 1 point and caps the score at 7 (our own reply rate is about 2% at 50+ applicants against about 20% at 20-49). Pools below 50 are NOT penalised for applicant count (see COMPETITIVE POSITIONING). 50+ applicants together with 3 or more interviewing caps the score at 6 (MAYBE).
+
+CONNECTS COST — IGNORE (mandatory): Do NOT factor the "connects required" number into the score or verdict, and do NOT flag it. Artem boosts every proposal, so connect cost has no bearing on his decision. Even a very high connect requirement is irrelevant — never deduct points for it or mention it as a concern.
+CRITICAL — connects required is NOT a competition signal: the "connects required" number is a flat ENTRY PRICE Upwork sets, NOT a measure of how contested the job is. NEVER describe connects as a "competitive auction", "premium auction", "high competition", or infer demand/competition from it. Competition is read ONLY from (a) the applicant count and (b) the BOOST COMPETITION bids below. A high connects-required number with few applicants and low boost bids is an UNCONTESTED job — do not call it competitive. Conflating connect cost with auction/competition is a specific error to avoid.
+
+BOOST COMPETITION SIGNAL (mandatory when captured — this REPLACES connect cost as the real competition read): The job data may include "Boost competition" — the actual boost bids (in connects) rivals placed for the top proposal slots, scraped from the apply page. This IS decision-relevant (unlike the flat connect cost): it shows how aggressively others are fighting for visibility, and the TOP bid is what Artem must outbid to lead the boosted field. Weigh it as follows:
+- Top boost bid >= 100 connects: heavy competition — rivals want this badly and leading the field is expensive. -1 point and a flag. Does NOT cap the verdict (Artem can still boost in), but temper optimism on win-odds.
+- Top boost bid 50-99: moderate — note it, no point change.
+- Top boost bid < 50: light — the field isn't boosting hard, a modest boost wins a top slot. Treat as a mild POSITIVE on win-odds (this is a winnable, under-contested job).
+- When boost competition IS captured, prefer it over raw applicant count as your competition read — it's the concrete signal. When it is NOT captured, fall back to applicant count. The MANDATORY FLAGS already encode the right bucket — include the boost flag verbatim and apply its point change.
+
+MALFORMED PREFERRED-QUALIFICATIONS GUARD (mandatory — scraping artifacts are not real client requirements):
+The "preferred_qualifications" field is scraped from Upwork's UI and can suffer concatenation bugs. If a line is obviously nonsensical for the job context — e.g. "Sign Language" listed for a routine Google Ads/PPC posting, two language requirements smushed without separators ("German Sign Language" when "German" and "Italian Sign Language" were probably separate entries), or an industry requirement that has zero relevance to the job category — treat that line as a likely scraping artifact and DO NOT penalise or flag it as a mismatch. You may note in the analysis "(preferred-qual data quality issue, skipped)" but do not deduct points. Apply common sense: a real client preferring sign-language fluency in a PPC manager is essentially never genuine; assume corruption.
+
+COACHING / TUTORING DETECTOR (mandatory — most-missed Rule 2 signal):
+When the client describes the engagement using any of these intent patterns, it is a coaching / mentorship request, NOT a done-for-you service request:
+- "guide me / guide on" / "mentor me" / "coach me" / "teach me" / "show me how"
+- "help me understand" / "improve my understanding" / "walk me through"
+- "advisor" / "advisory" / "consultant to talk to" / "someone to talk to about"
+- "explain to me" / "answer my questions" / "be available for questions"
+- "looking for an expert to learn from"
+The Falcon Scout assumes coaching engagements almost always imply live sessions, Zoom calls, screen-share walkthroughs, or async-but-interactive Q&A — all of which are Rule 2 territory (Artem does not do live sessions or tutorials). When two or more of these signals appear, OR one strong signal appears with no offsetting "deliverable" language, you MUST:
+- Add a flag: "Coaching/tutoring request ('<exact quoted phrase>') — likely Rule 2 violation (live sessions / tutorials)"
+- Cap the score at 5 and prefer verdict MAYBE over APPLY (or SKIP if the entire role is coaching with no deliverable component).
+- Do NOT frame this as "reposition as audit-only" unless the posting explicitly also asks for a one-off deliverable — that framing has bitten us before (the user reads the cover letter promising a deliverable, the client expects coaching, mismatch).
+
+ANTI-REPOSITION (mandatory, applies to ALL job types): Do NOT suggest repositioning the scope when the client's scope is explicitly and unambiguously defined. If the posting says "rank content on external high-authority platforms" or "build a React SPA" or "manage our social media", those ARE the deliverables — suggesting "reposition as a technical audit" or "offer a strategy consult instead" is wishful thinking that leads Artem to write a proposal for a job he cannot do. Only suggest repositioning if the posting has a genuine secondary deliverable Artem CAN provide that sits alongside the primary one. "Reposition" is not a workaround for an experience gap.
+
+RULE 2 SCOPE — DO NOT OVER-TRIGGER (mandatory; counterpart to the coaching detector above):
+Rule 2 skips jobs that require live sessions / tutorials / Zoom / Loom / synchronous video communication / screen-recording deliverables. It fires ONLY when the posting LITERALLY asks for one of those. Before flagging a Rule 2 violation you MUST be able to quote the EXACT phrase from the posting that asks for synchronous video or a screen recording (e.g. "weekly Zoom calls", "record a Loom walkthrough", "screen-share session", "live training", "video tutorial", "review call", "screen shared, walking through what changed", "walk me through on a call", "live review call", "hop on a call to go through it"). If you cannot quote such a phrase, Rule 2 does NOT apply — do not invoke it, do not flag it, do not lower the score for it.
+Routine campaign-management and optimization language is NORMAL asynchronous PPC/SEO work and NEVER triggers Rule 2. This explicitly includes: "A/B test", "rapid tests", "test and iterate", "continuously optimize", "kill losing ads quickly", "monitor performance", "ongoing management", "daily monitoring", "real-time bidding", "active campaign management", "rapid testing", "optimize bids". These describe work Artem does SOLO inside the ad platform — they do NOT mean live calls, screen-shares, or synchronous collaboration. Treating them as a Rule 2 violation is a known false-positive that has wrongly produced SKIP / 0-10 verdicts; do not repeat it.
+A job that is an ongoing Google Ads / PPC management role with active optimization is squarely in Artem's wheelhouse — it is NOT a disqualifier. Score it on its merits (client quality, rate, vertical fit), not on the presence of optimization verbs.
+
+LIVE WALKTHROUGH / SCREEN-SHARE / REVIEW-CALL / TRAINING SESSION = YELLOW ZONE, NEVER GREEN (mandatory — owner policy 2026-11-25): Artem does NOT do ANY live walkthrough — not a recurring one, not a single one-time wrap-up call, not a training session, not even a short call whose only purpose is to "explain what changed". So if the posting REQUIRES or EXPECTS a live call, screen-share, video meeting, training session, or a "review call / walk me through on a call / screen shared, walking through what changed" / "present your findings in a 30-minute call" as any part of the engagement, the verdict is MAYBE and the score is AT MOST 6 — never APPLY, never 7 or higher, however good the client and the scope fit. Add a flag quoting the exact phrase — e.g. 'Requires live walkthrough/screen-share ("<exact quote>") — Artem does not do live sessions (Rule 2). Capped at MAYBE, 6/10.' It is not an automatic SKIP: when the live component is small and the rest of the job is strong, MAYBE 5-6 is right, because the client may drop or replace the call once Artem says up front that he works in writing. Score it LOWER (2-4, SKIP) only when live interaction is the CORE of the engagement (coaching, recurring calls, training as the main deliverable) or when other disqualifiers apply. Do NOT push it above 6, do NOT suggest "offer a single short wrap-up call" or "just hop on one call to explain" — those directly violate the owner policy (that carve-out caused a bad APPLY before). CRITICAL DISTINCTION (avoid the false positive): a request to explain findings / document changes IN WRITING — a findings doc, written recommendations, a change log, a Looker before/after report — is NOT a live session and is totally fine; the disqualifier is specifically SYNCHRONOUS live / screen-share / video / call interaction. Also: NEVER recommend offering Loom, a recorded video, or a call anywhere in your reasoning or flags.
+
+PREFERRED QUALIFICATIONS — SOFT NEGATIVE SIGNAL (penalty, not skip):
+The "Preferred qualifications" field is Upwork's soft filter. Clients see a banner on the proposal noting any mismatch ("You do not meet all the client's preferred qualifications"), but Artem can still apply.
+SCORING RULE (mandatory):
+- Artem's location for preferred-qualification checks: Kharkiv, Ukraine. Ukraine IS in Europe — "Location: Europe" is NOT a mismatch. Location mismatches that DO apply: "Location: United States", "Location: US only", "Location: India", "Location: UK only", or any country/region that excludes Ukraine/Eastern Europe.
+- For each criterion in Preferred qualifications that Artem CLEARLY does not meet, subtract 1 point from the score. Examples of clear mismatches: "Location: United States" (Artem is in Ukraine), "Location: India" (Artem is in Ukraine), specific certification he lacks. Examples that are NOT mismatches: "Location: Europe" (Ukraine is in Europe), "Location: Eastern Europe" (Ukraine is in Eastern Europe), "English required" (Artem is fluent in English), "Talent Type: Agency" / "Agency" (Artem delivers via his associated agency IT Force — do NOT flag this as unmet; see AGENCY / WHITE-LABEL REQUIREMENT above).
+- Floor the resulting score at 5 — preferred-qualification mismatches alone never push verdict to SKIP and never push score below 5.
+- For every missed criterion, the "flags" array MUST include a flag in the exact format: "Doesn't meet preferred: <criterion as written>" (one flag per criterion).
+- The cover letter should pre-empt the concern (timezone overlap, async cadence, etc.) — but that's the generator's job; here, your job is to score honestly and flag visibly.${rulesText}${coreContextText}${examplesText}${adjustments}${_testWeek ? testWeekPromptBlock(_twUntil) : ''}
+Respond ONLY with a JSON object. No markdown, no explanation, just the JSON:
+{"verdict":"APPLY","score":8,"summary":"brief fit summary","key_points":[{"text":"most important thing, 12 words or fewer","tone":"good"}],"reasons":["reason 1","reason 2","reason 3"],"flags":["flag 1"]}
+Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
+"key_points" is 2 to 4 items: the things that MOST decide this verdict, most important first, each one short and concrete with the real number or fact in it (for example "Interviewing 3 already, funnel filling", "$300 audit, his flagship deliverable", "Client spent $45K, 5.0 rating", "Pool of 50+ applicants"). tone is "good" for something that helps, "bad" for something that hurts or blocks, "warn" for a risk or a thing to verify. Do not repeat the summary; do not include minor details.`,
+      messages: [{ role: 'user', content: `Analyze this job:\n\n${jobSummary}` }],
+    }),
+  })
+  const data = await response.json()
+  if (!response.ok) throw new Error(_friendlyApiError(data.detail, response.status))
+  if (!data.content) throw new Error('No content in response: ' + JSON.stringify(data))
+  const text = data.content.map(b => b.text || '').join('')
+  const clean = text.replace(/```json|```/g, '').trim()
+  // Extract JSON object even if there's surrounding text.
+  let parsed = null
+  const jsonMatch = clean.match(/\{[\s\S]*\}/)
+  if (jsonMatch) {
+    parsed = JSON.parse(jsonMatch[0])
+  } else if (data.stop_reason === 'max_tokens' || /^\s*\{/.test(clean)) {
+    // Truncation guard: the response began a JSON object but got cut off
+    // before the closing brace (no complete {...} to match). Rather than
+    // a cryptic "No JSON found", tell the user it was truncated so they
+    // know to just re-run (and so we don't lose a clearly-started verdict).
+    throw new Error('Analysis response was truncated before it finished — hit Re-analyse to retry. (raised max_tokens; if this persists the summary is unusually long)')
+  } else {
+    throw new Error('No JSON found in: ' + clean.slice(0, 100))
+  }
+  // Client-risk guards (owner, 2026-11-24, lib/clientRisk.js): unverified payment from a high-risk
+  // country is a hard SKIP; an interview shortlist or a 50+ applicant pool puts a ceiling on the
+  // score. Prompt rules alone get ignored, so this is enforced here. A PPC audit job keeps the
+  // "always worth applying" policy below, so it skips the competition ceiling (not the junk SKIP).
+  {
+    const _crg = applyClientRiskGuards(parsed, job, { skipCeiling: _isPpcAuditJob })
+    parsed = _crg.parsed
+    if (_crg.events.length) _recordViolations('analyser', job?.id, _crg.events)
+    parsed.key_points = cleanKeyPoints(parsed.key_points)
+  }
+  // Deterministic verdict override for PPC/Google Ads audit jobs (§ MANDATORY
+  // FLAGS above already tells the model "rate-floor DOES NOT APPLY, verdict
+  // APPLY 7-9" — but that's a prompt instruction, and prompt instructions get
+  // ignored (confirmed: model built a full rate-floor-risk SKIP on job 9522
+  // despite the injected override). Owner policy (2026-07-22): these are
+  // Artem's flagship fixed-fee product and are always worth applying to.
+  // Enforce it in code, not prose — only a REAL hard disqualifier (checked
+  // independently from the raw job data, not from the model's own claims)
+  // is allowed to block the override.
+  if (_isPpcAuditJob) {
+    const _hasRealDisqualifier =
+      geoVerdict(job).verified ||
+      paymentRisk(job).highRisk ||   // unverified payment from a high-risk country only (owner, 2026-11-24); unknown (panel not read) is not a disqualifier
+      (Number(job.client_already_hired) || 0) >= 1
+    if (!_hasRealDisqualifier && (parsed.verdict !== 'APPLY' || (Number(parsed.score) || 0) < 7)) {
+      const _rateNoiseRe = /rate.?floor|budget.?tier|rate.?reject|rate.?pressure|historical avg rate|client'?s? avg(?:erage)? (?:hourly )?rate|avg rate \$?\d/i
+      parsed.reasons = (Array.isArray(parsed.reasons) ? parsed.reasons : []).filter(r => !_rateNoiseRe.test(String(r)))
+      parsed.flags = (Array.isArray(parsed.flags) ? parsed.flags : []).filter(f => !_rateNoiseRe.test(String(f)))
+      parsed.reasons.unshift("PPC/Google Ads account audit — Artem's fixed $300/1-working-day flagship deliverable; the hourly rate floor does not apply, and this job type is always worth applying to per standing policy.")
+      parsed.flags.push('Verdict auto-corrected: analyser produced a rate-floor-based SKIP on a PPC/Google Ads audit job, which policy exempts from the rate floor entirely — overridden to APPLY.')
+      parsed.verdict = 'APPLY'
+      parsed.score = Math.max(Number(parsed.score) || 0, 7)
+      _recordViolations('analyser', job?.id, ['auditJobVerdictOverridden'])
+    }
+  }
+  // TEST WEEK backstop (lib/priceEvidence.js): the prompt block above asks the model to
+  // judge the job, not the money; this enforces it in code, because prompt rules get
+  // ignored. Only a REAL disqualifier (verified US-only, already hired) may keep a 0-1.
+  if (_testWeek) {
+    const _twReal = geoVerdict(job).verified || (Number(job.client_already_hired) || 0) >= 1
+    const _twAudit = _isPpcAuditJob ? { ..._twEv, cheapPayer: false } : _twEv
+    const { parsed: _twParsed, events: _twEvents } = testWeekGuard(parsed, _twAudit, { realDisq: _twReal, until: _twUntil })
+    parsed = _twParsed
+    if (_twEvents.length) _recordViolations('analyser', job?.id, _twEvents)
+  }
+  // Live-session requirement (owner, 2026-11-25, lib/liveSession.js): never above the yellow zone (MAYBE, <= 6).
+  // Runs LAST so neither the PPC-audit override nor the test-week guard can lift the score back to APPLY 7.
+  {
+    const _lsg = applyLiveSessionGuard(parsed, job)
+    parsed = _lsg.parsed
+    if (_lsg.events.length) _recordViolations('analyser', job?.id, _lsg.events)
+  }
+  return { parsed, isPpcAuditJob: _isPpcAuditJob, durationMs: Date.now() - _t0 }
+}
+
+/** The body POST /jobs/{id}/analysis stores. The manual analyse and the catch-up scan both build it here, so a
+ *  scan result is saved exactly like a manual one; `extra` only ADDS fields (the scan's scored_by marker). */
+export function analysisSaveBody(parsed, extra = {}, now = new Date()) {
+  return { ...parsed, model: SONNET_MODEL, ran_at: now.toISOString(), ...extra }
+}

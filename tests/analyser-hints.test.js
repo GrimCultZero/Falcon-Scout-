@@ -89,7 +89,9 @@ const ROOT = path.join(__dirname, '..');
   assert(/NEVER do any of the following on ANY job/.test(gen) && !/on a MAYBE or APPLY job/.test(gen), 'the never-refuse list now applies to every job, not only MAYBE/APPLY');
 
   // ── the analyser side is unchanged by this ──────────────────────────────────
-  assert(/HARD DISQUALIFIERS — if any apply, score MUST be 0/.test(jd), 'the analyser keeps its own hard-disqualifier wording (that is the analyser\'s business; the generator no longer reads it)');
+  // The analyser moved verbatim from JobDetail.jsx to lib/analyseJob.js on 2026-12-08 (Task 12, shared with the catch-up scan).
+  const an = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8');
+  assert(/HARD DISQUALIFIERS — if any apply, score MUST be 0/.test(an), 'the analyser keeps its own hard-disqualifier wording (that is the analyser\'s business; the generator no longer reads it)');
 
   console.log(bad ? `\n${bad} FAILURES` : '\nall pass');
   process.exit(bad ? 1 : 0);

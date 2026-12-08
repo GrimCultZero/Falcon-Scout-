@@ -10,6 +10,7 @@ import SettingsTab from './components/SettingsTab'
 import BackupChip from './components/BackupChip'
 import FocusTestChip from './components/FocusTestChip'
 import HealthStrip from './components/HealthStrip'
+import { CatchUpButtons, CatchUpPanel } from './components/CatchUpScan'
 import { FEED_LIMIT } from './lib/feedLimit'
 import { aiProviderChipView, authReasonFromBridgeStatus } from './lib/aiProviderChip'
 import { getNotifySettings, notifyPermission, passesNotifyFilter, notifyNewJobs } from './lib/notifications'
@@ -165,6 +166,10 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
   const _restored = _loadDashState()
 
   const [jobs, setJobs] = useState([])
+  // Task 12: record that the OWNER opened a job (first open only; the backend keeps the first time). Called on a
+  // click in the feed, a notification click or a catch-up result click. NOT on the auto-selected first job or the
+  // selection restored after a reload: those are not the owner looking at the job. The catch-up scan skips opened jobs.
+  const markOpened = (id) => { if (id != null) fetch(`/jobs/${id}/opened`, { method: 'POST' }).catch(() => {}) }
   const [selectedId, setSelectedId] = useState(() => _restored.selectedId ?? null)
   const [selectedJob, setSelectedJob] = useState(null)
   // Ahrefs/website-inspect results, reported up by the header's AhrefsBar
@@ -435,7 +440,7 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
     )
     if (!fresh.length) return
     fresh.forEach(j => notifiedJobIdsRef.current.add(j.id))
-    notifyNewJobs(fresh, (id) => { setView('jobs'); setSelectedId(id); fetchSelectedJob(id) })
+    notifyNewJobs(fresh, (id) => { setView('jobs'); setSelectedId(id); fetchSelectedJob(id); markOpened(id) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
     // NOTE: deps are [jobs] only — fetchSelectedJob is a useCallback defined
     // later in this component, so putting it in the deps array would reference
@@ -688,7 +693,14 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
   const handleSelect = useCallback((id) => {
     setSelectedId(id)
     fetchSelectedJob(id)
+    markOpened(id)
   }, [fetchSelectedJob])
+
+  // Catch-up result click: show the feed view, then open the job like a feed click.
+  const openFromCatchUp = useCallback((id) => {
+    setView('jobs')
+    handleSelect(id)
+  }, [handleSelect])
 
   // Star / unstar a job (green tick) — used by the ✓ button on JobList cards.
   const toggleStar = useCallback(async (jobId, currentlyStarred) => {
@@ -709,6 +721,7 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
   return (
     <div style={{ display:'flex', flexDirection:'column', height:'100%', background:'var(--bg)', color:'var(--text)', fontFamily:'Inter, sans-serif', overflow:'hidden' }}>
       <FeedSettings open={feedSettingsOpen} onClose={() => setFeedSettingsOpen(false)} onSaved={() => {}} />
+      <CatchUpPanel onOpenJob={openFromCatchUp} />
       <style>{`
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
         /* Splash animations — only opacity & transform (GPU-composited, no layout/repaint). */
@@ -1008,6 +1021,7 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
                   title="Focus test: hide jobs admitted only via the soft-floor relaxation (unverified payment / low stated budget), if they get noisy. They're still captured and tagged either way — this only hides them from this view."
                 >hide tagged</button>
               </div>
+              <CatchUpButtons />
               <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
                 {feedScrolled ? (
                   <button

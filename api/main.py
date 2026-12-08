@@ -111,6 +111,10 @@ def _ensure_job_columns():
             conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN ahrefs_data_json TEXT")
         if "ahrefs_captured_at" not in existing:
             conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN ahrefs_captured_at DATETIME")
+        # Task 12 (2026-12-08): when the OWNER first opened the job in Falcon Scout. `last_viewed` is
+        # Upwork's "client last viewed", not the owner; nothing recorded an open before this.
+        if "opened_at" not in existing:
+            conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN opened_at DATETIME")
 
         # The feed filters `hidden_at IS NULL` and sorts by captured_at DESC
         # with LIMIT 200. A COMPOSITE index on (hidden_at, captured_at) lets
@@ -1668,6 +1672,9 @@ def _serialize(j: Job) -> dict:
         "hidden_at": j.hidden_at.isoformat() if j.hidden_at else None,
         "starred": j.starred_at is not None,
         "starred_at": j.starred_at.isoformat() if j.starred_at else None,
+        # When the owner first opened the job in Falcon Scout (POST /jobs/{id}/opened). The catch-up
+        # scan skips opened jobs. NULL for every job opened before 2026-12-08: no record existed.
+        "opened_at": j.opened_at.isoformat() if getattr(j, "opened_at", None) else None,
         "client_already_hired": j.client_already_hired,
         "description_full": j.description_full,
         "preferred_qualifications": j.preferred_qualifications,
@@ -2424,6 +2431,21 @@ def unstar_job(job_id: int):
         session.commit()
         session.refresh(job)
         return _serialize(job)
+
+
+@app.post("/jobs/{job_id}/opened")
+def mark_job_opened(job_id: int):
+    """The owner opened this job in Falcon Scout (a click in the feed, a notification, a catch-up result).
+    Keeps the FIRST open time; a later open changes nothing. Read by the catch-up scan (Task 12), which
+    skips jobs the owner has already looked at."""
+    with Session(engine) as session:
+        job = session.get(Job, job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+        if job.opened_at is None:
+            job.opened_at = datetime.now(timezone.utc)
+            session.commit()
+        return {"ok": True, "opened_at": job.opened_at.isoformat()}
 
 
 @app.post("/jobs/{job_id}/analysis")
@@ -7003,12 +7025,58 @@ def _build_outcome_stats_prompt_section() -> str:
     return "\n".join(lines)
 
 
+# ── Analysis call timing (Task 12, 2026-12-08) ───────────────────────────────
+# The catch-up scan's confirmation shows "31 jobs to score, about 15 minutes (via CLI)". Nothing timed
+# the analyser before, so /claude now records how long each successful `analysis` call took, with the
+# provider it went through (the CLI bridge is much slower than the API). The last 50 are kept in
+# analysis_timings.local.json (gitignored via *.local.json). Record-only: nothing else reads it.
+_ANALYSIS_TIMINGS_FILE = ROOT / "analysis_timings.local.json"
+_ANALYSIS_TIMINGS_KEEP = 50
+_ANALYSIS_TIMED_KINDS = {"analysis"}
+
+
+def _load_analysis_timings(path=None) -> list:
+    path = Path(path or _ANALYSIS_TIMINGS_FILE)
+    try:
+        rows = _json_mod.loads(path.read_text(encoding="utf-8"))
+        return [r for r in rows if isinstance(r, dict) and isinstance(r.get("seconds"), (int, float))]
+    except (OSError, ValueError):
+        return []
+
+
+def _record_analysis_timing(kind: str, provider: str, seconds: float, path=None) -> None:
+    if kind not in _ANALYSIS_TIMED_KINDS or not (seconds > 0):
+        return
+    path = Path(path or _ANALYSIS_TIMINGS_FILE)
+    rows = _load_analysis_timings(path)
+    rows.append({"ts": datetime.now(timezone.utc).isoformat(), "provider": provider, "seconds": round(seconds, 1)})
+    try:
+        path.write_text(_json_mod.dumps(rows[-_ANALYSIS_TIMINGS_KEEP:]), encoding="utf-8")
+    except OSError as e:
+        print(f"[analysis-timing] could not save: {e}")
+
+
+def _analysis_timing_summary(provider: str, rows: list, last: int = 20) -> dict:
+    mine = [r["seconds"] for r in rows if r.get("provider") == provider][-last:]
+    return {"provider": provider, "count": len(mine),
+            "avg_seconds": round(sum(mine) / len(mine), 1) if mine else None,
+            "recent_seconds": mine}
+
+
+@app.get("/analysis-timing")
+def analysis_timing():
+    """Average duration of the recent analysis calls for the CURRENT provider (cli/api)."""
+    return _analysis_timing_summary(_get_ai_provider(), _load_analysis_timings())
+
+
 @app.post("/claude")
 async def claude_proxy(request: dict):
     """Proxy Claude API calls from the frontend to avoid CORS issues."""
     import httpx
     import os
     import json as json_lib
+    import time as _time_mod
+    _t0 = _time_mod.monotonic()
 
     api_key = os.getenv("ANTHROPIC_API_KEY")
     # In CLI mode the key is not needed — skip the guard so the request
@@ -7079,6 +7147,7 @@ async def claude_proxy(request: dict):
                     raise HTTPException(status_code=502, detail=f"CLI bridge error: {br_resp.text}")
                 text = br_resp.json().get("content", "")
                 print(f"[CLI bridge] {kind}: got {len(text)} chars back")
+                _record_analysis_timing(kind, "cli", _time_mod.monotonic() - _t0)
                 return {
                     "id": "cli-bridge",
                     "type": "message",
@@ -7207,6 +7276,7 @@ async def claude_proxy(request: dict):
             import json as _json
             parsed = _json.loads(raw)
             _record_usage(kind, model, parsed)
+            _record_analysis_timing(kind, "api", _time_mod.monotonic() - _t0)
             # Log cache results so the first post-deploy test is easy to verify.
             _u = (parsed or {}).get("usage") or {}
             _cc = _u.get("cache_creation_input_tokens") or 0

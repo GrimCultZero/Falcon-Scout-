@@ -54,7 +54,8 @@ const ROOT = path.join(__dirname, '..');
   assert(geoPromptValue({ geo_restriction: 'Worldwide' }, NOW) === 'Worldwide' && geoPromptValue({}, NOW) === 'none', 'Worldwide and "nothing known" pass through unchanged');
 
   // wiring in JobDetail.jsx: analyser only
-  const jd = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'JobDetail.jsx'), 'utf8').replace(/\r\n/g, '\n');
+  // The analyser moved verbatim from JobDetail.jsx to lib/analyseJob.js on 2026-12-08 (Task 12, shared with the catch-up scan).
+  const jd = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'JobDetail.jsx'), 'utf8').replace(/\r\n/g, '\n') + '\n' + fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8').replace(/\r\n/g, '\n');
   assert(/import \{ geoVerdict, geoPromptValue \} from '\.\.\/lib\/geoEvidence'/.test(jd), 'JobDetail imports the evidence rule');
   assert(/`Freelancer geo restriction: \$\{geoPromptValue\(job\)\}`/.test(jd), "the analyser's job summary uses geoPromptValue (not the raw field)");
   assert(/does NOT trigger this rule/.test(jd), 'the HARD DISQUALIFIERS text says an unverified location does not trigger rule 1');

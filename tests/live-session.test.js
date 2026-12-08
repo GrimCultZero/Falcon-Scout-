@@ -49,11 +49,12 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   assert(r.parsed.score === 6 && r.parsed.verdict === 'MAYBE', "the analyser's own Rule 2 flag is honoured when the description is missing")
 
   // wiring: runs after the PPC-audit override and the test-week guard, so nothing can lift it again
-  const jd = fs.readFileSync(SRC, 'utf8')
+  // The analyser moved verbatim from JobDetail.jsx to lib/analyseJob.js on 2026-12-08 (Task 12, shared with the catch-up scan).
+  const jd = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8')
   const iGuard = jd.indexOf('applyLiveSessionGuard(parsed, job)')
   assert(iGuard > jd.indexOf("['auditJobVerdictOverridden']") && iGuard > jd.indexOf('testWeekGuard(parsed'),
     'JobDetail runs the live-session guard AFTER the audit override and the test-week guard')
-  assert(/import \{ applyLiveSessionGuard \} from '\.\.\/lib\/liveSession'/.test(jd), 'JobDetail imports the guard')
+  assert(/import \{ applyLiveSessionGuard \} from '\.\/liveSession\.js'/.test(jd), 'the analyser imports the guard')
 
   // the prompt tells the model the same thing the code enforces: yellow, not hard SKIP, and no APPLY 7-9 for audit jobs
   assert(/LIVE WALKTHROUGH[^\n]*= YELLOW ZONE, NEVER GREEN/.test(jd) && !/LIVE WALKTHROUGH[^\n]*= HARD SKIP/.test(jd),

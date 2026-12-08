@@ -100,7 +100,8 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   assert(cleanKeyPoints(undefined).length === 0 && cleanKeyPoints('nope').length === 0, 'missing or malformed -> none (older cached analyses)')
 
   // ── wiring in JobDetail.jsx ────────────────────────────────────────────────
-  const src = fs.readFileSync(SRC, 'utf8').replace(/\r\n/g, '\n')
+  // The analyser moved verbatim from JobDetail.jsx to lib/analyseJob.js on 2026-12-08 (Task 12, shared with the catch-up scan).
+  const src = fs.readFileSync(SRC, 'utf8').replace(/\r\n/g, '\n') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8').replace(/\r\n/g, '\n')
   const has = (re, msg) => assert(re.test(src), msg)
   has(/from '\.\.\/lib\/clientRisk'/, 'JobDetail imports the client-risk library')
   has(/mandatoryFlags\.push\(\.\.\.competitionFlags\(job\)\)/, 'competition flags feed the analyser pre-check')
