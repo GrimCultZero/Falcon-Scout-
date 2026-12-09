@@ -11711,3 +11711,6 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
     - its own end check asked 127.0.0.1:5180, but vite preview listens on [::1] only, so it logged "DID NOT FINISH" on a
       working restart;
     - the launcher's lines were missing from restart.log (it logs to falconscout-start.log, now copied in, read only).
+- 2026-12-09: Task 13 merged to main (1a1ea53, --no-ff, owner's OK) and the working copy switched to main. node
+  tests/run_all.mjs --python on main: 85 JS, 69 Python, 0 failing. The running backend (pid 9020) was started from the
+  branch, so it already has /admin/restart; the frontend watchdog rebuilds the page from main.
