@@ -231,6 +231,18 @@ order = helper.watchdog_kill_order(plan6["watchdogs"], procs6)
 check(26000 in plan6["watchdogs"] and order[0] == 26000, "the forever-wrapper is stopped, and first (it would start a new frontend watchdog)")
 check(order.index(28896) < order.index(27184), "the watchdog interpreters go before their cmd windows")
 
+sl = tmp / "start.log"
+sl.write_text("old line\n", encoding="utf-8")
+off = sl.stat().st_size
+with sl.open("a", encoding="utf-8") as fh:
+    fh.write("09.12.2026  2:05:19 started: backend frontend\n\n09.12.2026  2:05:28 RESULT: backend up, frontend up\n")
+check(helper.new_lines(sl, off) == ["09.12.2026  2:05:19 started: backend frontend", "09.12.2026  2:05:28 RESULT: backend up, frontend up"],
+      "the launcher's own log lines of THIS run are copied into restart.log")
+check(helper.new_lines(sl, 10**9) and helper.new_lines(tmp / "missing.log", 0) == [], "a rotated log is read whole; a missing one gives nothing")
+_hs = (ROOT / "tools" / "launcher" / "restart_falcon.py").read_text(encoding="utf-8")
+check('START_LOG = r"C:\\Users\\syzov\\Scripts\\falconscout-start.log"' in _hs and "start_log.open(" not in _hs and 'open("w"' not in _hs.split("START_LOG")[1].split("def page_status")[0],
+      "the launcher's log is only READ (nothing in C:\\Users\\syzov\\Scripts is edited)")
+
 ns_text = """
   Proto  Local Address          Foreign Address        State           PID
   TCP    127.0.0.1:8000         0.0.0.0:0              LISTENING       29144
@@ -238,6 +250,13 @@ ns_text = """
   TCP    127.0.0.1:8000         127.0.0.1:50000        ESTABLISHED     29144
   TCP    [::1]:5180             [::]:0                 LISTENING       7540
 """
+seen_urls = []
+def fake_get(url, timeout=5):
+    seen_urls.append(url)
+    return (200, "") if url.startswith("http://[::1]") else (0, "refused")
+check(helper.page_status(fake_get) == 200 and seen_urls[0].startswith("http://[::1]:5180"),
+      "the page check asks [::1] too (vite preview listens on IPv6 localhost only; 127.0.0.1 alone read 'down' on a working restart)")
+check(helper.page_status(lambda u, timeout=5: (0, "")) == 0, "both hosts down: not up")
 check(helper.parse_netstat(ns_text) == {8000: [29144], 27184: [28776], 5180: [7540]}, "netstat: LISTENING sockets only, IPv4 and IPv6")
 
 # source-level promises

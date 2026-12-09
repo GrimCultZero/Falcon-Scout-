@@ -11697,3 +11697,17 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Backlog fixed on the way: test_focus_filter_wiring.py now uses the permanent (no "until") focus block; test_country_codes.py
   failed on "DMA" (Dominica, one job 2026-12-02): added to api/country_codes.py.
 - Gotcha: tests/bridge-port.test.js forbids the bridge port numbers anywhere in api/ (even a docstring).
+- Live proof (2026-12-09, owner-approved restarts in this task):
+  - Bootstrap 01:49: the live backend ran code from before Task 12, so the first restart ran the helper by hand
+    (`restart_falcon.py --stage spawn`), after a fresh backup (Dropbox\FalconScoutBackups\upwork_jobs-20261209-0148.db).
+    The old backend had no /admin/shutdown (404), so it was forced after 20 s. That start added jobs.opened_at
+    (integrity ok). The helper then hung: the launcher's windows inherited its output pipe. Fixed in e5aad48.
+  - The button press 02:05: POST /admin/restart 202, watchdogs stopped, POST /admin/shutdown 202. uvicorn logged Shutting
+    down -> Application shutdown complete -> Finished server process [48112], then exited by itself (no force). Vite tree
+    stopped, ports free 02:05:18, launcher up 02:05:28. The page reloaded itself 27.2 s after the click. Boot
+    98887eefd696 -> feb9b0c4440a, backend pid 48112 -> 9020, CLI bridge 28776 unchanged. The feed's next cycle ran normally
+    (154 kept, 0 insert errors).
+  - Two helper-side defects found by the press and fixed after it (no second press):
+    - its own end check asked 127.0.0.1:5180, but vite preview listens on [::1] only, so it logged "DID NOT FINISH" on a
+      working restart;
+    - the launcher's lines were missing from restart.log (it logs to falconscout-start.log, now copied in, read only).

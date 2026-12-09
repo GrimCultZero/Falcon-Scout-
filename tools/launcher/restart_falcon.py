@@ -260,6 +260,37 @@ def http(url: str, method: str = "GET", headers: dict | None = None, timeout: fl
         return 0, str(e)
 
 
+START_LOG = r"C:\Users\syzov\Scripts\falconscout-start.log"
+
+
+def new_lines(path: Path, offset: int) -> list[str]:
+    """The non-empty lines appended to `path` after byte `offset` (the launcher's own log, read only)."""
+    try:
+        with Path(path).open("rb") as f:
+            if offset > Path(path).stat().st_size:
+                offset = 0          # the launcher rotated its log (over 200 KB): read the fresh file whole
+            f.seek(offset)
+            data = f.read()
+    except OSError:
+        return []
+    return [l.strip() for l in data.decode("utf-8", "replace").splitlines() if l.strip()]
+
+
+PAGE_HOSTS = ("[::1]", "127.0.0.1")
+
+
+def page_status(get=None) -> int:
+    """HTTP status of the page server. vite preview listens on [::1]:5180 only (IPv6 localhost), so 127.0.0.1 alone
+    reads "down" while the page serves (first button run, 2026-12-09: "page HTTP 0" on a working restart)."""
+    get = get or http
+    code = 0
+    for host in PAGE_HOSTS:
+        code, _ = get(f"http://{host}:{FRONTEND_PORT}/", timeout=5)
+        if code == 200:
+            return 200
+    return code
+
+
 def _token() -> str:
     t = os.environ.get("FALCON_ADMIN_TOKEN")
     if t:
@@ -344,6 +375,8 @@ def run() -> int:
     # The launcher's output goes to a FILE, never a pipe: the windows it opens with `start` inherit the handle, so a
     # pipe would never reach end-of-file and the helper would wait forever (seen on the first live run, 2026-12-09).
     out_path = log_path().with_name("restart-launcher.out")
+    start_log = Path(START_LOG)
+    start_from = start_log.stat().st_size if start_log.exists() else 0
     with out_path.open("w", encoding="utf-8", errors="replace") as out:
         proc = subprocess.Popen(["cmd", "/c", str(LAUNCHER)], cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW)
@@ -352,19 +385,16 @@ def run() -> int:
             log(f"launcher exit code {code}")
         except subprocess.TimeoutExpired:
             log(f"launcher still waiting after {UP_TIMEOUT_SECONDS} s (left running)")
-    try:
-        for line in out_path.read_text(encoding="utf-8", errors="replace").splitlines():
-            if line.strip():
-                log(f"  launcher: {line.strip()}")
-    except OSError:
-        pass
+    # The launcher writes its own log (READ only here): copy this run's lines into restart.log.
+    for line in new_lines(start_log, start_from) + new_lines(out_path, 0):
+        log(f"  launcher: {line}")
 
     # 6. up?
     deadline = time.time() + UP_TIMEOUT_SECONDS
     hc = pc = 0
     while time.time() < deadline:
         hc, _ = http(f"http://127.0.0.1:{BACKEND_PORT}/health", timeout=10)
-        pc, _ = http(f"http://127.0.0.1:{FRONTEND_PORT}/", timeout=5)
+        pc = page_status()
         if hc == 200 and pc == 200:
             break
         time.sleep(2)
