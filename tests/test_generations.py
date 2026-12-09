@@ -165,7 +165,9 @@ for f in fn:
     for n in ast.walk(f):
         if (isinstance(n, ast.Name) and n.id in ("Generation", "_generations")):
             users.add(f.name)
-check(users <= {"record_generation", "record_proposal_submitted", "generation_stats"}, f"in api/main.py only the record / submit / stats handlers touch generations (found: {sorted(users)})")
+# letters_recent_openers (Task 14 F) reads generation OPENINGS for the record-only previewRepeatsRecent warning;
+# it never feeds the letter text.
+check(users <= {"record_generation", "record_proposal_submitted", "generation_stats", "letters_recent_openers"}, f"in api/main.py only the record / submit / stats handlers (and the record-only recent-openers warning feed) touch generations (found: {sorted(users)})")
 others = [p.name for p in (ROOT / "api").glob("*.py") if p.name not in ("main.py", "generations.py", "db.py") and re.search(r"\bGeneration\b|\bgenerations\b", p.read_text(encoding="utf-8"))]
 check(not others, f"no other backend module reads it (found: {others})")
 jd = (ROOT / "frontend" / "src" / "components" / "JobDetail.jsx").read_text(encoding="utf-8")

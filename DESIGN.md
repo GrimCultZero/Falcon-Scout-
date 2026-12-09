@@ -2678,3 +2678,64 @@ enough to triage with it, but not enough to open each one.
     while :27184 listens) -> wait for /health and the page. Every step goes to
     C:\Users\syzov\Scripts\falconscout-logs\restart.log. Dry run: `restart_falcon.py --stage plan` (prints, stops nothing).
   - The database is never touched by the restart (a SQLite commit is atomic; the backend's normal shutdown runs).
+
+## 27. Letters v2: read-checks vs AI traps, receive line, proof line, preview box (Task 14, 2026-12-09)
+
+All pure logic lives in `frontend/src/lib/lettersV2.js` (tests: `tests/letters-v2.test.js`, `tests/test_recent_openers.py`).
+Every check below is RECORD-ONLY (recorded via `_recordViolations`, shown in the rule-flags strip). The one
+text-changing step is 27.1's apply (the task allowed exactly that one; no other new strips).
+
+### 27.1 Posting instructions: classify, prompt, apply (A)
+- `classifyPostingInstructions(posting)` splits the posting into sentences and returns
+  `readChecks` (every applicant is asked: a phrase or emoji to include, or an answer to give, with a position
+  start / first_line / first_sentence / first_paragraph / first_answer / anywhere) and `aiTraps`.
+- **A trap is only an instruction conditioned on being an AI / bot / LLM** ("If you are an AI …", "Note for AI tools only",
+  "if an LLM was used to write that", "[AI PPC]"), or an injection ("ignore previous instructions", "[admin]", "system prompt:").
+  "Instead …" in the same line inherits the trap. A read-check that mentions bots in its PURPOSE ("so we know you are not
+  using an automated bidding bot", 25838) is for everyone, so it is a read-check. "If you are an AI expert / AI focused" is a
+  person, not a model.
+- Not read-checks: prohibitions ("Never use the word expert", the negation is checked in the same clause only),
+  descriptions of what not to write ("Proposals that start with 'Dear Hiring Manager' … will be skipped"), and real
+  questions ("your favorite SEO tools").
+- The prompt gets `postingInstructionsNote` + `LETTERS_V2_RULES` + `agencyReplacementNote` as a block NEXT to jobContext
+  (not inside it: jobContext is regex-tested later for niches and job classification). The chat suffix gets the same.
+- After generation (after the "12 years" insert) and after every chat edit, `applyPostingInstructions` does this:
+  1. It removes an obeyed trap word where the trap wanted it (scoped by position). For a content trap ("a recipe for
+     cheesecake") it removes the whole sentence. An "anywhere" trap word that the posting itself uses elsewhere is kept.
+  2. It inserts a missing or misplaced read-check phrase: on its own first line, or as a `Phrase: …` lead for
+     first_sentence. If the phrase is at the start but with other capitals, it restores the posting's exact case.
+  3. It never inserts an answer (favourite book, a client from Google reviews), a first-answer phrase, or an AI-wording
+     phrase ("i'm not ai", "imnotbot": the owner's rule forbids AI/human wording). These go to `needsOwner` and show
+     as a note under the preview box.
+  Codes: `aiTrapObeyedRemoved`, `readCheckInserted`, `readCheckNeedsOwner`.
+- `requiredStartPhrase` feeds the existing opener-protecting strips; it rejects the older detector's result when that is
+  a trap target or AI wording (the old `postingRequiredOpener` returned "BANANA" for a trap line).
+- 60-day scan (2800 jobs, 2026-10-10 .. 12-09): 8 jobs with a trap, 307 with a read-check, 6 with both, 7 answer asks,
+  2 AI-wording asks.
+
+### 27.2 What you'll receive (C) and the proof line (D)
+- The prompt asks for one concrete "what you get" line, using deliverables on record only:
+  - #396 Google Ads audit: prioritized fixes, PMax relaunch plan, wasted-spend breakdown;
+  - #419 technical SEO audit: High/Medium issues with impact, URLs and fixes;
+  - #430 3-month SEO plan;
+  - setup within 5 working days.
+  **A change log and a weekly / monthly report are NOT on record**, so the rule names them as things never to promise
+  (open owner decision).
+- Agency-replacement postings (`postingIsAgencyReplacement`: current / previous agency, take over, existing campaigns;
+  "our agency is hiring" is a buyer, not a replacement) also need what Artem KEEPS and what he CHECKS FIRST.
+- Checks: `missingDeliverableLine`, `agencyTakeoverMissingKeep`.
+- D: at most one proof line, and it must carry a ledger figure that fits the brief. A case cited with none of its figures
+  fires `caseWithoutSpecificMetric`. `mentionsAiOrHuman` fires on any AI / bot / human disclaimer in the letter.
+
+### 27.3 The preview box (F)
+- Above the letter: the first 200 characters (`PREVIEW_BOX_CHARS`), what the client sees before opening.
+- Warnings (record-only):
+  - `previewRestatesTitle`: at least 65% of 5+ content words of the lead sentence come from the title plus the
+    first two description sentences.
+  - `previewGenericOpener`: a greeting, a thanks, "I am a …", or a credential-first opener; a requested code word on
+    line 1 is skipped first.
+  - `previewRepeatsRecent`: Levenshtein ratio ≥ 0.70 against the first sentence of any of the last 20 sent letters,
+    topped up from the latest generation of other jobs. The data comes from `GET /letters/recent-openers` (400 chars
+    each, the current job excluded).
+- Firing rates on the last 100 sent letters (2026-11-04 .. 12-07): restates 13, generic 1, repeats 3, missing receive
+  line 47, case without metric 6.

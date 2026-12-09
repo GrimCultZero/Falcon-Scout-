@@ -97,7 +97,7 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
   const jd = read('frontend', 'src', 'components', 'JobDetail.jsx');
   assert(/NEVER STATE WHAT ARTEM LACKS/.test(jd) && /SAY NOTHING about the gap/.test(jd) && /CLAIMING a case, result, number, timeframe or experience Artem does not have is never fine/.test(jd), 'the generator prompt carries the rule, and keeps the ban on invented claims');
   assert(/const _adm = stripAdmissions\(text\)/.test(jd) && /statedWhatArtemLacks/.test(jd), 'the generate chain runs the post-check and records when it fired');
-  assert(/stripAdmissions\(text\)\.text/.test(jd.slice(jd.indexOf('onProposalRewrite={(text)'), jd.indexOf('onProposalRewrite={(text)') + 400)), 'a chat rewrite goes through the same post-check');
+  assert(/stripAdmissions\(text\)\.text/.test(jd.slice(jd.indexOf('onProposalRewrite={(text)'), jd.indexOf('onProposalRewrite={(text)') + 700)), 'a chat rewrite goes through the same post-check (Task 14 A.3 runs on its result)');
   assert(/invented|invent/i.test(jd) && /_fixCaseCountClaim|findCaseFactConflicts/.test(jd), 'the existing guards against invented cases and numbers are still wired');
 
   console.log(bad ? `\n${bad} FAILURES` : '\nall pass');

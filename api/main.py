@@ -6781,6 +6781,14 @@ def generation_stats():
     return _generations.weekly_stats(rows)
 
 
+@app.get("/letters/recent-openers")
+def letters_recent_openers(limit: int = 20, exclude_job_id: int | None = None):
+    """Task 14 F, record-only: the openings of the owner's last 20 sent letters (else generations), for the
+    preview's previewRepeatsRecent warning. Read-only."""
+    with Session(engine) as session:
+        return {"items": _generations.recent_openers(session, Proposal, Generation, limit=limit, exclude_job_id=exclude_job_id)}
+
+
 @app.get("/bid-signals")
 def bid_signals_card():
     """T12, record-only: reply / open rate by the bid snapshots taken at submit. A hint, never a filter."""

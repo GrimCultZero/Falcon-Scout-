@@ -69,7 +69,7 @@ const DATA = path.join(__dirname, '.letters.json');
   assert(G.dropPastLetterCodeWord(plain, '') === plain, 'a past letter with no code word is shown as it was');
 
   // ── wiring ────────────────────────────────────────────────────────────────
-  assert(/const _requiredOpenerPhrase = postingRequiredOpener\(fullDescription\) \|\|/.test(src), 'generator: the required phrase comes from postingRequiredOpener (old regex as fallback)');
+  assert(/const _requiredOpenerPhrase = requiredStartPhrase\(_postingInstr, postingRequiredOpener\(fullDescription\) \|\|/.test(src), 'generator: the required phrase comes from the Task 14 classifier; postingRequiredOpener (then the old regex) is a filtered fallback');
   assert(/stripUnrequestedOpenerWord\(text, _requiredOpenerPhrase\)[\s\S]{0,400}?'unrequestedOpenerWord'/.test(src), 'generator: an unrequested word is removed and recorded (unrequestedOpenerWord)');
   assert(/const text = dropPastLetterCodeWord\(match \? match\[1\] : raw, _entryPosting\)/.test(src), 'past-letter examples go through dropPastLetterCodeWord with their own posting');
   assert(/Math\.min\(mk\.length, k\.length\) >= 30 && \(k\.includes\(mk\) \|\| mk\.includes\(k\)\)/.test(src), 'a loose title match needs two specific (30+ character) titles — a bare "Google Ads Specialist" no longer lends its reply');
