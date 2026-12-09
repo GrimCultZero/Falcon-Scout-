@@ -302,6 +302,17 @@ class Proposal(Base):
     title_has_audit    = Column(Boolean, nullable=True)
     # T13 (record-only): the style variant of the generated letter this proposal was sent from (generations.style_variant)
     style_variant      = Column(String, nullable=True)
+    # Task 14 G (record-only, api/letters_experiment.py): the Short reply experiment. letter_variant is NOT
+    # style_variant (that is the T13 opening-shape class). Copied from the linked generation at submit.
+    letter_variant       = Column(String, nullable=True)    # "short_reply" | "standard"
+    variant_suggested    = Column(String, nullable=True)    # what Falcon Scout suggested (jobs scored 5+)
+    observation_source   = Column(String, nullable=True)    # "owner" | "generated" (Short reply only)
+    first_line_rule      = Column(Integer, nullable=True)   # 1 price/scope/timing Qs, 2 agency replacement, 3 observation
+    minutes_post_to_send = Column(Integer, nullable=True)   # job posted_date -> submitted_at
+    boosted              = Column(Boolean, nullable=True)   # connects_bid > jobs.connects_required
+    reply_quality        = Column(String, nullable=True)    # "qualified" | "polite" | "none"
+    reply_quality_source = Column(String, nullable=True)    # "auto" | "manual"
+    reply_first_sentence = Column(Text, nullable=True)      # first substantive sentence of the first reply
     created_at         = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at         = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -351,6 +362,11 @@ class Generation(Base):
     digit_bomb_case = Column(String, nullable=True)      # T22: the ledger case id the letter opened with
     digit_bomb_score = Column(Integer, nullable=True)    # T22: the auto match score (NULL = armed by hand, or no bomb)
     style_variant   = Column(String, nullable=True)      # T22: "digit-bomb" when a Digit Bomb opened the letter
+    # Task 14 G (record-only): the Short reply experiment, see api/letters_experiment.py
+    letter_variant     = Column(String, nullable=True)   # "short_reply" | "standard"; a chat edit inherits it
+    variant_suggested  = Column(String, nullable=True)
+    observation_source = Column(String, nullable=True)
+    first_line_rule    = Column(Integer, nullable=True)
     proposal_id     = Column(Integer, nullable=True, index=True)
     edit_ratio      = Column(Float, nullable=True)
 

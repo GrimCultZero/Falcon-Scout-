@@ -42,6 +42,8 @@ from fastapi import Request  # noqa: E402
 from fastapi.responses import JSONResponse as _AdminJSON  # noqa: E402
 import generations as _generations  # noqa: E402  (T10: record-only drafts + edit ratio)
 import bid_signals as _bid_signals  # noqa: E402  (T12: record-only bid snapshots)
+import letters_experiment as _letters_exp  # noqa: E402  (Task 14 G: record-only Short reply experiment)
+_letters_exp.install_reply_listener(Proposal)   # every write of client_reply_text sets reply_quality / reply_first_sentence
 import json as _json_mod
 
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{ROOT / 'upwork_jobs.db'}")
@@ -143,12 +145,19 @@ def _ensure_job_columns():
             conn.exec_driver_sql("ALTER TABLE proposals ADD COLUMN analysis_json TEXT")
         for _col, _type in (("boost_ladder_json", "TEXT"), ("boost_ladder_at", "DATETIME"), ("applicants_band", "TEXT"),
                             ("connects_bid", "INTEGER"), ("client_spend_band", "TEXT"), ("title_has_audit", "BOOLEAN"),
-                            ("style_variant", "TEXT")):                      # T12 / T13 snapshots
+                            ("style_variant", "TEXT"),                       # T12 / T13 snapshots
+                            ("letter_variant", "TEXT"), ("variant_suggested", "TEXT"), ("observation_source", "TEXT"),
+                            ("first_line_rule", "INTEGER"), ("minutes_post_to_send", "INTEGER"), ("boosted", "BOOLEAN"),
+                            ("reply_quality", "TEXT"), ("reply_quality_source", "TEXT"), ("reply_first_sentence", "TEXT")):  # Task 14 G
             if _col not in proposals_cols:
                 conn.exec_driver_sql(f"ALTER TABLE proposals ADD COLUMN {_col} {_type}")
         gen_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(generations)").fetchall()}
         if gen_cols and "digit_bomb_score" not in gen_cols:        # T22: the table predates the auto-bomb score
             conn.exec_driver_sql("ALTER TABLE generations ADD COLUMN digit_bomb_score INTEGER")
+        for _col, _type in (("letter_variant", "TEXT"), ("variant_suggested", "TEXT"), ("observation_source", "TEXT"),
+                            ("first_line_rule", "INTEGER")):        # Task 14 G
+            if gen_cols and _col not in gen_cols:
+                conn.exec_driver_sql(f"ALTER TABLE generations ADD COLUMN {_col} {_type}")
         if "first_reply_at" not in proposals_cols:
             # When the client FIRST wrote back in this thread. Owner, 2026-10-16:
             # "we count a reply ONLY the 1st message from a NEW client … if someone
@@ -4014,6 +4023,16 @@ def _serialize_proposal(p: Proposal) -> dict:
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
         "analysis_json": _json_mod.loads(p.analysis_json) if p.analysis_json else None,
+        # Task 14 G (record-only)
+        "letter_variant": p.letter_variant,
+        "variant_suggested": p.variant_suggested,
+        "observation_source": p.observation_source,
+        "first_line_rule": p.first_line_rule,
+        "minutes_post_to_send": p.minutes_post_to_send,
+        "boosted": p.boosted,
+        "reply_quality": p.reply_quality,
+        "reply_quality_source": p.reply_quality_source,
+        "reply_first_sentence": p.reply_first_sentence,
     }
 
 
@@ -4428,8 +4447,9 @@ def record_proposal_submitted(data: dict):
             # T9, record-only: snapshot the analyser verdict the proposal went out under.
             # Only when empty (immutable once set) and only if the analysis predates the submission.
             _calibration.fill_snapshot(existing, job, submitted_at)
-            _generations.link_latest(session, Generation, existing, submitted_at)   # T10, record-only (also carries the T13 style variant)
+            _linked = _generations.link_latest(session, Generation, existing, submitted_at)   # T10, record-only (also carries the T13 style variant)
             _bid_signals.fill_snapshot(existing, job, submitted_at)                  # T12, record-only
+            _letters_exp.fill_snapshot(existing, job, _linked, submitted_at)        # Task 14 G, record-only (after T12: needs connects_bid)
             session.commit()
             session.refresh(existing)
             return _serialize_proposal(existing)
@@ -4454,8 +4474,9 @@ def record_proposal_submitted(data: dict):
         session.add(p)
         session.commit()
         session.refresh(p)
-        _generations.link_latest(session, Generation, p, submitted_at)   # T10, record-only (also carries the T13 style variant)
+        _linked = _generations.link_latest(session, Generation, p, submitted_at)   # T10, record-only (also carries the T13 style variant)
         _bid_signals.fill_snapshot(p, job, submitted_at)                  # T12, record-only
+        _letters_exp.fill_snapshot(p, job, _linked, submitted_at)        # Task 14 G, record-only
         session.commit()
         return _serialize_proposal(p)
 
@@ -6763,10 +6784,14 @@ def record_generation(data: dict):
     with Session(engine) as session:
         if not session.get(Job, job_id):
             raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-        g = Generation(job_id=job_id, kind=_generations.clean_kind(data.get("kind")),
+        kind = _generations.clean_kind(data.get("kind"))
+        meta = _letters_exp.clean_meta(data)                     # Task 14 G: short_reply / standard, record-only
+        if kind == "chat":
+            meta = _letters_exp.inherit_for_chat(session, Generation, job_id, meta)
+        g = Generation(job_id=job_id, kind=kind,
                        model=(str(data.get("model") or "").strip() or None), provider=_get_ai_provider(),
                        text=text, fired_checks=_generations.clean_checks(data.get("fired_checks")),
-                       **_generations.with_variant(_generations.clean_bomb(data), text))
+                       **_generations.with_variant(_generations.clean_bomb(data), text), **meta)
         session.add(g)
         session.commit()
         return {"id": g.id}
@@ -6787,6 +6812,43 @@ def letters_recent_openers(limit: int = 20, exclude_job_id: int | None = None):
     preview's previewRepeatsRecent warning. Read-only."""
     with Session(engine) as session:
         return {"items": _generations.recent_openers(session, Proposal, Generation, limit=limit, exclude_job_id=exclude_job_id)}
+
+
+@app.get("/letters/variant-suggestion")
+def letters_variant_suggestion(job_id: int):
+    """Task 14 G, record-only: Short reply or Standard for a job scored 5+, alternating. The owner can override;
+    the suggestion and the variant used are both recorded on the generation."""
+    with Session(engine) as session:
+        job = session.get(Job, job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+        return _letters_exp.suggest_variant(session, Generation, job)
+
+
+@app.get("/letters/experiment")
+def letters_experiment_card():
+    """Task 14 G, record-only: the Dashboard "Letters v2 experiment" card."""
+    with Session(engine) as session:
+        rows = [{"letter_variant": p.letter_variant, "variant_suggested": p.variant_suggested, "status": p.status,
+                 "first_reply_at": p.first_reply_at, "client_reply_text": p.client_reply_text,
+                 "reply_quality": p.reply_quality, "minutes_post_to_send": p.minutes_post_to_send,
+                 "boosted": p.boosted, "auto_captured": p.auto_captured}
+                for p in session.query(Proposal).filter(Proposal.letter_variant.isnot(None)).all()]
+    return _letters_exp.experiment_card(rows)
+
+
+@app.post("/proposals/{proposal_id}/reply-quality")
+def set_reply_quality(proposal_id: int, data: dict):
+    """Task 14 G: the owner's override in Outcomes. Body {reply_quality: "qualified" | "polite" | "none" | null};
+    null hands it back to the rule."""
+    with Session(engine) as session:
+        p = session.get(Proposal, proposal_id)
+        if not p:
+            raise HTTPException(status_code=404, detail="Proposal not found")
+        _letters_exp.set_manual_quality(p, (data or {}).get("reply_quality"))
+        session.commit()
+        session.refresh(p)
+        return _serialize_proposal(p)
 
 
 @app.get("/bid-signals")

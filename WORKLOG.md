@@ -11737,3 +11737,28 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   - AI-wording read-checks;
   - "existing campaigns" alone counts as an agency-replacement signal;
   - G's style_variant meaning clashes with T13's opening-shape classification.
+
+
+## 2026-12-09 — Task 14 Part 2: Short reply, short screening answers, experiment tracking (branch feature/letters-v2)
+- Backup before the schema change: C:\Users\syzov\Dropbox\FalconScoutBackups\upwork_jobs-20261209-2315.db.
+- B: "Short reply" mode (`frontend/src/lib/shortReply.js`, `generateShortReply` in JobDetail). A toggle next to Generate
+  and next to Redo, plus the one-sentence observation box. First-line rule 1 / 2 / 3 recorded; shape checks record-only.
+- E: numbered screening answers of 1-3 sentences in Short reply mode; `screeningAnswerTooLong` record-only.
+- G: new module `api/letters_experiment.py`.
+  - Fields: letter_variant, variant_suggested, observation_source, first_line_rule, minutes_post_to_send, boosted,
+    reply_quality (+ source), reply_first_sentence. Added to proposals and generations.
+  - Routes: /letters/variant-suggestion, /letters/experiment, /proposals/{id}/reply-quality.
+  - UI: the Outcomes override select and the Dashboard card "Letters v2 experiment". DESIGN.md §27.4-27.5.
+- Proof on a scratch copy (8 proposal_short CLI calls, no repair calls), each run exposed something fixed with a test:
+  - 28034, rule 1: the typed observation was dropped -> it now comes right after the first line, never dropped;
+  - 27555: the price ask sat in a bullet under "Please include in your application" (rule recorded 2 instead of 1), and
+    the model answered the list as labelled paragraphs after "Artem" (326 words) -> list headers carry the ask, listed
+    asks become numbered answers before "Artem";
+  - 28223, rule 2: the grounding gate removed an unledgered "1." answer and left the bare number ->
+    `shortReplyEmptyNumberedAnswer`; numbered answers only for lists of 2+; under rule 2 the observation is the check;
+  - every first draft was 112-121 words with a credential sentence -> aim 80-95, no credential sentence. Final three:
+    28034 100 words, 28223 96, 28257 (observation left empty) 99.
+- Two sends recorded on the scratch copy carried the variant fields onto proposals (minutes 510 / 402, boosted true /
+  false); the card shows n = 2 Short reply, "not enough data".
+- Open owner decisions: letter_variant as a new column (style_variant untouched); no forced "12 years" sentence in Short
+  reply; boosted NULL when unknown; a question mark alone counts as a qualified reply; no backfill of old replies.

@@ -986,6 +986,24 @@ export default function Outcomes({ active = false }) {
                       </span>
                     )}
                     {p.client_reply_text ? <span style={{ color: '#00c8d4', marginLeft: 8 }}>● response received</span> : null}
+                    {/* Task 14 G: reply quality, set by rule when the reply arrived; the owner's override wins */}
+                    {!isKb && p.id != null && (p.client_reply_text || p.reply_quality) ? (
+                      <select data-testid="reply-quality" value={p.reply_quality || ''} onClick={(e) => e.stopPropagation()}
+                        title={`Reply quality (Letters v2 experiment). ${p.reply_quality_source === 'manual' ? 'Set by you.' : 'Set by rule: qualified = shares details / scope / budget, asks about availability, a next step or the price, or says go ahead; polite = thanks only.'}${p.reply_first_sentence ? ` First sentence: "${p.reply_first_sentence}"` : ''}`}
+                        onChange={async (e) => {
+                          const v = e.target.value
+                          try {
+                            const r = await fetch(`/proposals/${p.id}/reply-quality`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reply_quality: v || null }) })
+                            if (r.ok) { const u = await r.json(); setProposals(ps => ps.map(x => (x.id === p.id ? { ...x, reply_quality: u.reply_quality, reply_quality_source: u.reply_quality_source } : x))) }
+                          } catch (_) { /* the select stays as it was */ }
+                        }}
+                        style={{ marginLeft: 8, fontSize: 10.5, padding: '0 4px' }}>
+                        <option value="">{p.reply_quality ? 'back to rule' : 'quality: rule'}</option>
+                        <option value="qualified">qualified{p.reply_quality === 'qualified' && p.reply_quality_source !== 'manual' ? ' (rule)' : ''}</option>
+                        <option value="polite">polite{p.reply_quality === 'polite' && p.reply_quality_source !== 'manual' ? ' (rule)' : ''}</option>
+                        <option value="none">none</option>
+                      </select>
+                    ) : null}
                   </div>
                   {/* Client tier badge row — sourced from job_snapshot. Each
                       badge silently omitted when its field is null so older

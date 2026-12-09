@@ -23,6 +23,7 @@ import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
 import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, agencyReplacementNote, lettersV2Checks, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
 //  RULE ROUTING (DESIGN.md §16 — hallucination mitigation, Phase 2)
@@ -3356,6 +3357,11 @@ const _INFO_ONLY_CODES = new Set([
 
 // T10, record-only: store every letter that lands in the textarea so the owner's edits can be
 // measured at submit time. Fire-and-forget: a failure here never touches the letter.
+// Task 14 G (record-only): the letter variant of the job's latest generation ("standard" / "short_reply") with the
+// suggestion shown and, for a Short reply, where the observation came from and which first-line rule was used.
+// Set by generate() / generateShortReply(); a chat edit sends the same, and the backend also inherits it.
+const _letterMeta = {}
+function _setLetterMeta(jobId, meta) { if (jobId != null) _letterMeta[jobId] = meta }
 function _recordGeneration(jobId, kind, text, model, bomb = null) {
   if (jobId == null || !text || /^Error generating cover letter/.test(text)) return
   try {
@@ -3363,6 +3369,7 @@ function _recordGeneration(jobId, kind, text, model, bomb = null) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ job_id: jobId, kind, model: model || null, text, fired_checks: _getRunViolations(),
+        ...(_letterMeta[jobId] || {}),
         ...(bomb ? { digit_bomb_case: bomb.case, digit_bomb_score: bomb.score, style_variant: 'digit-bomb' } : {}) }),
     }).catch(() => {})
   } catch (_) {}
@@ -6044,6 +6051,21 @@ function ProposalColumn({
   // Task 14 F: the exact first 200 characters the client sees before opening, and three record-only
   // warnings recomputed from the textarea on every edit. previewRepeatsRecent compares with the openings
   // of the owner's last 20 sent letters (GET /letters/recent-openers, fetched once per job).
+  // Task 14 B / G: the Short reply box and the A/B suggestion (jobs scored 5+, alternating; record-only).
+  const [shortOpen, setShortOpen] = useState(false)
+  const [shortObservation, setShortObservation] = useState('')
+  const [variantSuggestion, setVariantSuggestion] = useState(null)
+  useEffect(() => {
+    let live = true
+    setVariantSuggestion(null)
+    setShortObservation('')
+    if (job?.id == null) return undefined
+    fetch(`/letters/variant-suggestion?job_id=${encodeURIComponent(job.id)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (live && d && d.suggested) { setVariantSuggestion(d); setShortOpen(d.suggested === 'short_reply') } })
+      .catch(() => {})
+    return () => { live = false }
+  }, [job?.id])
   const [recentOpeners, setRecentOpeners] = useState([])
   useEffect(() => {
     let live = true
@@ -6356,6 +6378,7 @@ function ProposalColumn({
     // Captured now (not re-read after the awaits below) so the completion
     // handlers can tell whether the user has since navigated to a different job.
     const _jobIdAtCallTime = job?.id
+    _setLetterMeta(_jobIdAtCallTime, { letter_variant: 'standard', variant_suggested: variantSuggestion?.suggested || null })   // Task 14 G
     // Give the module-scope strip helpers something to attribute their
     // telemetry to — see _setCurrentJobId's comment.
     _setCurrentJobId(_jobIdAtCallTime)
@@ -9846,6 +9869,161 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
     }
   }
 
+  // ── Task 14 B / E: the "Short reply" (lib/shortReply.js) ──────────────────────
+  // Its own lean path, not a flag inside generate(): the standard letter's deterministic INSERTS (audit offer, manual-
+  // audit claim, audit-sample mention, "12 years", pricing paragraph) would each break the 60-110-word shape. What
+  // every letter gets stays: markdown / dash cleanup, the never-state-what-Artem-lacks strip, the grounding check,
+  // the placeholder gate, A.3 (read-check insert / AI-trap removal), the numbered-answer coverage + one repair call,
+  // and the record-only checks. One proposal call (+ the repair call only when a screening answer is missing).
+  const generateShortReply = async (observationArg) => {
+    if (generatingRef.current) {
+      console.warn('[Falcon] generateShortReply() called while a generation is already running — ignored')
+      return
+    }
+    generatingRef.current = true
+    setLoading(true)
+    setFeedback(null)
+    setRuleFlags([])
+    _beginViolationRun()
+    const _jobIdAtCallTime = job?.id
+    _setCurrentJobId(_jobIdAtCallTime)
+    const _isStale = () => currentJobIdRef.current !== _jobIdAtCallTime
+    const observation = cleanObservation(observationArg)
+    try {
+      const postingText = (job.description_full || job.description_snippet || job.raw_message || '').trim()
+      const titleDesc = `${job.title || ''}\n${postingText}`
+      const rule = firstLineRule(titleDesc)
+      _setLetterMeta(_jobIdAtCallTime, { letter_variant: 'short_reply', variant_suggested: variantSuggestion?.suggested || null,
+        observation_source: observation ? 'owner' : 'generated', first_line_rule: rule })
+      const instr = classifyPostingInstructions(postingText)
+      const sq = screeningFromJob(job, postingText)
+      let kbRules = ''
+      try {
+        const rr = await fetch('/kb?type=rule')
+        if (rr.ok) {
+          const all = [...(await rr.json())].sort((a, b) => (a.id || 0) - (b.id || 0))
+          const scopes = jobScopes([job?.title, job?.keywords, job?.category, postingText, job?.preferred_qualifications].filter(Boolean).join(' '))
+          if (!postingAsksForWhiteLabel(titleDesc)) scopes.delete('agency')
+          const rules = rulesForGenerator(all, scopes)
+          if (rules.length) kbRules = '\n\nKB RULES (they constrain WHAT you write; the SHORT REPLY SHAPE above wins over any rule about length, sections, extra paragraphs, attachments or closing offers):\n' + rules.map(r => `- ${r.content}`).join('\n')
+        }
+      } catch (_) { /* the facts block still binds */ }
+      const p = buildShortReplyPrompt({ title: job.title || '', postingText, rule, observation, instr,
+        facts: `\n\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`, kbRules, screeningBlock: shortScreeningBlock(sq) })
+      const res = await fetch('/claude', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ _kind: 'proposal_short', model: SONNET_MODEL, max_tokens: 6000, system: p.system,
+          messages: [{ role: 'user', content: p.user }] }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(_friendlyApiError(data.detail, res.status))
+      if (data.stop_reason === 'max_tokens') throw new Error('the short reply hit the token limit and was cut off; try again')
+      let text = data.content.map(b => b.text || '').join('')
+      text = _stripLeadingSignoff(_cleanPasteText(text)).trim()
+      const _adm = stripAdmissions(text)
+      if (_adm.removed.length || _adm.rewritten.length) {
+        _recordViolations('generator', job?.id, ['statedWhatArtemLacks'])
+        text = _adm.text
+      }
+      // E: numbered screening answers, the same coverage check and one repair call as the standard letter
+      if (sq) {
+        const _cov = screeningCoverage(text, sq)
+        if (_cov.missing.length) {
+          _recordViolations('generator', job?.id, ['screeningQuestionsUnanswered'])
+          try {
+            const _missingQs = sq.questions.filter(q => _cov.missing.includes(q.n))
+            const _rr = await fetch('/claude', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ _kind: 'proposal_repair', model: SONNET_MODEL, max_tokens: 3000,
+                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. Figures only from the facts below; a figure not on record is left out silently. Never write anything about AI, bots or being human.\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
+                messages: [{ role: 'user', content: 'Write the missing answer(s) now.' }] }),
+            })
+            const _rd = await _rr.json()
+            if (_rr.ok) {
+              const _answered = []
+              for (const para of (_rd.content || []).map(b => b.text || '').join('').trim().split(/\n{2,}/)) {
+                const m = para.match(/^\s*(?:\*\*)?(\d{1,2})\s*[.)]/)
+                if (m && _cov.missing.includes(Number(m[1]))) _answered.push({ n: Number(m[1]), text: _cleanPasteText(para).trim() })
+              }
+              if (_answered.length) {
+                text = insertNumberedAnswers(text, _answered)
+                _recordViolations('generator', job?.id, ['screeningAnswerRepairCallInserted'])
+              }
+              if (screeningCoverage(text, sq).missing.length) _recordViolations('generator', job?.id, ['screeningQuestionsStillUnansweredAfterRepair'])
+            }
+          } catch (repairErr) {
+            console.warn('[Falcon] Short reply: repair call for missing screening answers threw:', repairErr)
+          }
+        }
+      }
+      // A.3 (Task 14 Part 1) applies to every letter
+      const _pi = applyPostingInstructions(text, instr, { postingText })
+      text = _pi.text
+      if (_pi.trapRemoved.length) _recordViolations('generator', job?.id, ['aiTrapObeyedRemoved'])
+      if (_pi.inserted.length) _recordViolations('generator', job?.id, ['readCheckInserted'])
+      if (_pi.needsOwner.length) _recordViolations('generator', job?.id, ['readCheckNeedsOwner'])
+      text = _gcShadow(text, job)
+      // record-only checks: Letters v2 (C / D / F) and the Short reply shape (B / E)
+      let _recent = []
+      try {
+        const rr = await fetch(`/letters/recent-openers?limit=20&exclude_job_id=${encodeURIComponent(job.id)}`)
+        if (rr.ok) _recent = (await rr.json()).items || []
+      } catch (_) { /* no repeat check without the list */ }
+      const _phr = instr.readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase)
+      const _codes = [
+        ...lettersV2Checks(text, { postingText: titleDesc }),
+        ...previewWarnings(text, { title: job.title || '', description: postingText, recent: _recent, phrases: _phr }).codes,
+        ...shortReplyChecks(text, { postingText: titleDesc, rule }),
+        ...(screeningAnswersTooLong(text).length ? ['screeningAnswerTooLong'] : []),
+      ]
+      if (_codes.length) _recordViolations('generator', job?.id, _codes)
+      console.log(`[Falcon] Short reply: rule ${rule}, observation ${observation ? 'owner' : 'generated'}, ${wordCount(replyBody(text))} words in the reply body, checks: ${_codes.join(', ') || 'none'}`)
+      setRuleFlags(_getRunViolations().filter(n => !_INFO_ONLY_CODES.has(n)))
+      const _finalText = _blockPlaceholders(text, job)
+      _recordGeneration(_jobIdAtCallTime ?? job?.id, 'generate', _finalText, SONNET_MODEL)
+      if (_isStale()) {
+        if (_jobIdAtCallTime != null) {
+          const staleValue = { proposal: _finalText, feedback: null }
+          proposalCacheRef.current[_jobIdAtCallTime] = staleValue
+          _lsSave('proposalDraft', _jobIdAtCallTime, staleValue)
+        }
+      } else {
+        setProposal(_finalText)
+      }
+    } catch (e) {
+      if (!_isStale()) setProposal(`Error generating cover letter: ${e.message}`)
+    } finally {
+      setLoading(false)
+      generatingRef.current = false
+    }
+  }
+
+  // The Short reply box: the owner's one sentence, then "Write short reply". Shown under the Generate button and
+  // under the letter toolbar.
+  const _suggestChip = variantSuggestion?.suggested ? (
+    <span data-testid="variant-suggestion" title={`Letters v2 experiment (jobs scored 5+, alternating). Score ${variantSuggestion.score}. ${variantSuggestion.reason || ''}. You can use either; both are recorded.`}
+      style={{ fontSize: 10, color: 'var(--text3)', whiteSpace: 'nowrap' }}>
+      Suggested: <b style={{ color: 'var(--text2)' }}>{variantSuggestion.suggested === 'short_reply' ? 'Short reply' : 'Standard'}</b>
+    </span>
+  ) : null
+  const shortReplyPanel = shortOpen ? (
+    <div data-testid="short-reply-panel" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--bg2)' }}>
+      <label style={{ fontSize: 10.5, color: 'var(--text2)' }}>
+        {OBSERVATION_PROMPT}
+        <input data-testid="short-reply-observation" type="text" value={shortObservation} onChange={(e) => setShortObservation(e.target.value)}
+          placeholder="Optional. Left empty, the generator writes its own (recorded as generated)."
+          onKeyDown={(e) => { if (e.key === 'Enter' && hasEnrichment && !loading) generateShortReply(shortObservation) }}
+          style={{ display: 'block', width: '100%', marginTop: 4, fontSize: 12, padding: '5px 8px', boxSizing: 'border-box' }} />
+      </label>
+      <button data-testid="short-reply-generate" onClick={() => generateShortReply(shortObservation)} disabled={!hasEnrichment || loading}
+        className="btn-secondary" style={{ paddingTop: 4, paddingBottom: 4, fontSize: 11.5 }}>
+        ✎ Write short reply (60-110 words)
+      </button>
+    </div>
+  ) : null
+
   // What leaves the textarea (clipboard, Upwork, a saved proposal) is checked once
   // more: a placeholder TYPED into the box, or one that predates the gate, goes out
   // otherwise. The textarea is updated too, so what is pasted is what is on screen.
@@ -9985,6 +10163,15 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             <LogoCanvas />
             {hasEnrichment ? 'Generate Cover Letter' : 'Enrich first'}
           </button>
+          {/* Task 14 B: the second button, "Short reply", opens the one-sentence box */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button data-testid="short-reply-toggle" onClick={() => setShortOpen(o => !o)} disabled={!hasEnrichment}
+              className="btn-ghost" style={{ paddingTop: 3, paddingBottom: 3, paddingLeft: 10, paddingRight: 10, fontSize: 11 }}>
+              {shortOpen ? '▾' : '▸'} Short reply
+            </button>
+            {_suggestChip}
+          </div>
+          {shortReplyPanel}
           {/* Placeholder fills the leftover column height so there's no blank
               void — shows where the generated letter will appear. */}
           <div style={{
@@ -10277,6 +10464,11 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           <button onClick={() => generate(null, { ...(digitBombArmed ? { digitBombCaseId } : {}) })} className="btn-ghost" style={{ paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}>
             ↺ Redo
           </button>
+          <button data-testid="short-reply-toggle-toolbar" onClick={() => setShortOpen(o => !o)} className="btn-ghost"
+            title="Task 14: a 60-110-word reply built on one sentence of yours"
+            style={{ paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}>
+            {shortOpen ? '▾' : '▸'} Short reply
+          </button>
           <button
             onClick={() => generate(null, { coreOnly: true, ...(digitBombArmed ? { digitBombCaseId } : {}) })}
             title="Re-pull rules + Core KB entries only, then rewrite the proposal — fast and cheap. Use after adding a new rule or sending an entry to Core."
@@ -10323,6 +10515,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           >{flagged ? '✓ 🚩' : '🚩'}</button>
         </div>
       )}
+      {proposal && hasEnrichment && !loading && shortReplyPanel}
 
       </div>{/* end cover letter section */}
 

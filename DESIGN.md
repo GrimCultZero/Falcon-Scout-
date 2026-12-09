@@ -2739,3 +2739,57 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
     each, the current job excluded).
 - Firing rates on the last 100 sent letters (2026-11-04 .. 12-07): restates 13, generic 1, repeats 3, missing receive
   line 47, case without metric 6.
+
+
+### 27.4 Short reply (B) and screening answers (E)
+- A second letter mode next to "Generate cover letter" (and next to Redo once a letter exists): "Short reply", with an
+  optional one-sentence box "What did you notice, or what would you check first? (one sentence)".
+- Its own lean path, `generateShortReply` in JobDetail, NOT a flag on `generate()`. The standard letter's inserts (audit
+  offer, manual-audit claim, audit sample, the forced "12 years" sentence, the pricing insert) would break a 60-110 word
+  shape, so the short path does not run them. What it keeps from every letter: stripAdmissions (never state a lack), the
+  A.3 read-check / trap apply, the grounding gate (`_gcShadow`), the placeholder gate, the screening coverage check with
+  its one repair call, and all record-only checks.
+- Prompt (`frontend/src/lib/shortReply.js` `buildShortReplyPrompt`): the same facts block and case facts as the standard
+  letter, the Part 1 rules, then the shape. 60-110 words, aim 80-95; no headings, lists, em-dashes, case block,
+  pleasantries, greeting or credential sentence; signed "Artem".
+- Order: first line by rule, first action, one receive line, at most one proof line, one direct question, "Artem".
+- First line, recorded as `first_line_rule`:
+  1. The posting asks Artem's price / what's included / timing / availability (`directQuestions`): answer it first with
+     real figures. A "Please include in your application" header carries the ask to the bullets under it.
+  2. Agency replacement (`postingIsAgencyReplacement`): what Artem keeps and what he checks first.
+  3. Otherwise: the observation.
+- The owner's observation is kept in substance in every rule (under 1 and 2 it comes right after the first line; under 2
+  it IS the "checks first" part). Left empty, the generator writes one and the letter is recorded
+  `observation_source = generated`.
+- E: listed asks of two or more items are answered after the reply as numbered answers, 1-3 sentences, answer first;
+  "Artem" stays last. The existing numbering / coverage / repair logic is unchanged.
+- Record-only codes: `shortReplyLengthOff`, `shortReplyHasHeading`, `shortReplyHasList`, `shortReplyHasEmDash`,
+  `shortReplyHasGreeting`, `shortReplyHasPleasantry`, `shortReplyNotSignedArtem`, `shortReplyCaseBlock`,
+  `shortReplyNoQuestion`, `shortReplyRule1NoFigureFirst`, `shortReplyEmptyNumberedAnswer`, `screeningAnswerTooLong`.
+  No new text-changing step.
+- Proof (2026-12-09, scratch copy, 8 CLI calls): the first drafts ran 112-121 words when aiming at 110 and spent ~15
+  words on a credential sentence; with "aim 80-95, no credential sentence" the three final drafts were 100 / 96 / 99.
+
+### 27.5 Tracking the experiment (G)
+- New column `letter_variant` ("short_reply" / "standard") on generations and proposals. T13's `style_variant` stays the
+  opening-shape class; the two are different things and neither is repurposed.
+- Every generation carries `letter_variant`, `variant_suggested`, and for Short reply `observation_source` and
+  `first_line_rule` (JobDetail `_letterMeta`, sent by `_recordGeneration`). A chat edit with no variant inherits the
+  job's latest generation's fields (`letters_experiment.inherit_for_chat`).
+- At submit (`fill_snapshot`, both submit branches, empty fields only): the linked generation's fields, plus
+  - `minutes_post_to_send`: jobs.posted_date (Upwork's "+0000" form) to submitted_at; NULL when unknown or negative;
+  - `boosted`: the Connects bid above jobs.connects_required; NULL when either is unknown (never guessed False).
+- Reply quality: a SQLAlchemy "set" listener on `Proposal.client_reply_text` sets `reply_quality` and
+  `reply_first_sentence` once, on the FIRST reply text (every write path: inbox sync, Outcomes, extension). Rule:
+  access / budget / scope / timing / a call / go-ahead wording, or any question mark -> qualified; otherwise polite.
+  The owner's override in Outcomes (`POST /proposals/{id}/reply-quality`, source "manual") always wins; clearing it
+  hands the value back to the rule.
+- A/B suggestion (`GET /letters/variant-suggestion`): only jobs with an analysis score of 5+. A job keeps its
+  suggestion; a new job gets the opposite of the last suggestion recorded for another job ("short_reply" first). Shown
+  as a chip; the Short reply box opens by itself when Short reply is suggested. Suggested vs used is counted on the card.
+- Dashboard card "Letters v2 experiment" (`GET /letters/experiment`): per variant n, opened %, qualified %, polite %,
+  hires, median minutes post -> send, boosted share (of rows where it is known). "not enough data" under n = 30. A second
+  row with only letters sent within 6 h and not boosted. Auto-captured proposals and proposals with no variant (every
+  letter sent before 2026-12-09) are not in it. A reply with no stored quality is judged by the rule on its text.
+- Nothing that writes a letter reads these results (record-only, tested).
+- Open decisions: whether a question mark alone should count as qualified; whether old replies should be backfilled.

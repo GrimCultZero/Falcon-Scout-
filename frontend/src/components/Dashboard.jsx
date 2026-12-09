@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import CalibrationCard from './CalibrationCard'
 import EditRatioCard from './EditRatioCard'
 import RateDimensionsCard from './RateDimensionsCard'
+import LettersExperimentCard from './LettersExperimentCard'
 
 const STATUS_COLOR = {
   sent: '#3b82f6', viewed: '#8b5cf6', replied: '#00c8d4',
@@ -357,6 +358,13 @@ export default function Dashboard({ active = false }) {
       <div style={{ marginTop: 20 }}>
         <Section title="Letter style" hint="opened and replied by the style of the letter's opening">
           <RateDimensionsCard url="/style-variants" testid="style-variants-card" active={active} />
+        </Section>
+      </div>
+
+      {/* Short reply vs Standard (Task 14 G, record-only). */}
+      <div style={{ marginTop: 20 }}>
+        <Section title="Letters v2 experiment" hint="Short reply vs Standard · per variant, n always shown · not enough data under n = 30">
+          <LettersExperimentCard active={active} />
         </Section>
       </div>
     </div>
