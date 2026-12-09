@@ -341,15 +341,23 @@ def run() -> int:
     env = {**os.environ, "FALCON_NO_BROWSER": "1"}
     env.pop("FALCON_ADMIN_TOKEN", None)
     log(f"starting: {LAUNCHER.name} (FALCON_NO_BROWSER=1)")
+    # The launcher's output goes to a FILE, never a pipe: the windows it opens with `start` inherit the handle, so a
+    # pipe would never reach end-of-file and the helper would wait forever (seen on the first live run, 2026-12-09).
+    out_path = log_path().with_name("restart-launcher.out")
+    with out_path.open("w", encoding="utf-8", errors="replace") as out:
+        proc = subprocess.Popen(["cmd", "/c", str(LAUNCHER)], cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL,
+                                stdout=out, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW)
+        try:
+            code = proc.wait(timeout=UP_TIMEOUT_SECONDS)
+            log(f"launcher exit code {code}")
+        except subprocess.TimeoutExpired:
+            log(f"launcher still waiting after {UP_TIMEOUT_SECONDS} s (left running)")
     try:
-        r = subprocess.run(["cmd", "/c", str(LAUNCHER)], cwd=str(ROOT), env=env, capture_output=True, text=True,
-                           errors="replace", timeout=UP_TIMEOUT_SECONDS, creationflags=CREATE_NO_WINDOW)
-        for line in (r.stdout or "").splitlines() + (r.stderr or "").splitlines():
+        for line in out_path.read_text(encoding="utf-8", errors="replace").splitlines():
             if line.strip():
                 log(f"  launcher: {line.strip()}")
-        log(f"launcher exit code {r.returncode}")
-    except subprocess.TimeoutExpired:
-        log(f"launcher still waiting after {UP_TIMEOUT_SECONDS} s")
+    except OSError:
+        pass
 
     # 6. up?
     deadline = time.time() + UP_TIMEOUT_SECONDS

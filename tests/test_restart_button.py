@@ -246,6 +246,9 @@ code = "\n".join(l for l in hs.splitlines() if not l.strip().startswith("#"))
 check('"FALCON_NO_BROWSER": "1"' in code and "falconscout-streamdeck.cmd" in code, "the helper restarts through the Stream Deck launcher with FALCON_NO_BROWSER=1")
 check("/IM" not in code and '"/T"' not in code and "taskkill /T" not in code, "never taskkill by image name, never a /T tree kill (per PID only)")
 check("/admin/shutdown" in code and "GRACE_SECONDS = 20" in code, "graceful stop first (POST /admin/shutdown), forced after 20 s")
+launch = hs[hs.index("starting: {LAUNCHER.name}"):hs.index("# 6. up?")]
+check("capture_output" not in launch and "subprocess.PIPE" not in launch and "stdout=out" in launch and "proc.wait(timeout=" in launch,
+      "the launcher's output goes to a file, not a pipe (its windows inherit the handle: a pipe never ends; first live run hung)")
 check("27184" in code and "PROTECTED_PORTS = (27183, 27184)" in code, ":27183 and :27184 are protected ports")
 check(r"falconscout-logs\restart.log" in hs, "logs to C:\\Users\\syzov\\Scripts\\falconscout-logs\\restart.log")
 vite = (ROOT / "frontend" / "vite.config.js").read_text(encoding="utf-8")
