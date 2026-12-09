@@ -150,11 +150,13 @@ const src = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'Jo
   assert(!V.missingDeliverableLine('I can audit the account by hand within 1 working day. You get a prioritized fix list and a PMax relaunch action plan.\n\nArtem'), 'missingDeliverableLine silent: "You get a prioritized fix list …"');
   assert(!V.missingDeliverableLine('The site fixes go to your developer as tickets with the exact URLs.'), 'missingDeliverableLine silent: tickets to the developer');
   assert(V.postingIsAgencyReplacement('We are not happy with our current agency and want someone to take over our existing campaigns.'), 'agency replacement: "current agency" / "take over" / "existing campaigns"');
+  assert(V.postingIsAgencyReplacement('Review an existing account, fix the foundations, and potentially take over ongoing management.') && V.postingIsAgencyReplacement('Google Ads Specialist for Shopify — Account Audit, Tracking Fixes & Takeover'), 'takeover: "take over ongoing management" / "Takeover" in the title (27555)');
   assert(!V.postingIsAgencyReplacement('Our agency is hiring a Google Ads specialist for client accounts.'), '"our agency is hiring" is an agency buyer, not a replacement');
   assert(V.postingIsAgencyReplacement('Our agency has been underperforming for months.'), '"our agency has been underperforming" is a replacement');
   const AGENCY_POST = 'We are switching from our previous agency and need someone to take over.';
   assert(V.agencyTakeoverMissingKeep('I can run your account. You get a monthly plan.', AGENCY_POST), 'agencyTakeoverMissingKeep fires: nothing kept, nothing checked first');
   assert(!V.agencyTakeoverMissingKeep('I keep the campaigns that work and the learning they have built; the first thing I check is conversion tracking.', AGENCY_POST), 'agencyTakeoverMissingKeep silent: keeps + checks first');
+  assert(!V.agencyTakeoverMissingKeep("I'd keep your account history rather than rebuild from scratch.\n\nThe first three things I'd investigate:\n\n1. Whether purchase events fire.", AGENCY_POST), 'agencyTakeoverMissingKeep silent: "The first three things I\'d investigate" (proof run 27555)');
   assert(!V.agencyTakeoverMissingKeep('I can run your account.', 'We need a new Google Ads setup.'), 'agencyTakeoverMissingKeep silent on a non-replacement posting');
   assert(!/change log|weekly report/i.test(V.LETTERS_V2_RULES.split('Never promise')[0]) && /Never promise a change log, a weekly or monthly report/.test(V.LETTERS_V2_RULES), 'the rule offers only deliverables on record; change log / weekly report are named as NOT on record');
 
