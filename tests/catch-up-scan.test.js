@@ -12,7 +12,7 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
 
 const NOW = Date.parse('2026-12-08T22:00:00Z')
 const hAgo = (h) => new Date(NOW - h * 3600000).toISOString().replace('T', ' ').replace('Z', '')   // DB style: UTC, no zone
-const job = (id, o = {}) => ({ id, title: `Job ${id}`, captured_at: hAgo(1), posted_date: new Date(NOW - 3600000).toISOString(),
+const job = (id, o = {}) => ({ id, title: `Google Ads job ${id}`, captured_at: hAgo(1), posted_date: new Date(NOW - 3600000).toISOString(),
   description_full: 'Manage our Google Ads search campaigns.', proposals: '5 to 10', client_country: 'Canada', payment_verified: true,
   hourly_rate_min: 30, hourly_rate_max: 50, client_total_spent_detail: '$12K total spent', ...o })
 
@@ -47,9 +47,59 @@ const job = (id, o = {}) => ({ id, title: `Job ${id}`, captured_at: hAgo(1), pos
   assert(ids(sel.queue) === '1,2,3,9', 'Overnight scan (12 h) adds the 3.1 h-old job and still not the 13 h-old one')
   assert(sel.queue[0].id === 1, 'the queue starts with the newest posting')
   sel = S.selectScanJobs(visible, hidden, { hours: 12, now: NOW, max: 2 })
-  assert(sel.queue.length === 2 && sel.skipped.filter(s => s.reason === 'over the scan limit').length === 2, 'a max caps the queue; the rest are listed as over the limit')
+  assert(sel.queue.length === 2 && sel.remainder.length === 2 && !sel.skipped.some(s => /limit|cap/.test(s.reason)),
+    'a max caps the queue; the rest wait in the remainder (not counted as skipped)')
   assert(S.skipReason(job(1, { proposal_status: 'sent', opened_at: hAgo(1), last_analysis_at: hAgo(1) })) === 'applied', 'applied wins over opened and analysed')
   assert(S.skippedSummary([{ reason: 'opened' }, { reason: 'opened' }, { reason: 'hidden' }]) === '2 opened, 1 hidden', 'skipped summary counts per reason')
+
+  // ── 13.1 title lane: the scan scores only titles in the owner's lanes ─────
+  const junk = ['B2B Phone Sales Representative – AI Technology for the Construction Industry | Base + Performance', 'Need Wix Designer / Wix Website Designer / Wix Expert for Wix Studio Audit & Wix Website Redesign',
+    'WordPress Developer Needed', 'Ecommerce management, ebay , etsy, amazon', 'Customer Success Manager - – Multiple Agency Opportunities',
+    'US based PR Specialist for Kitchen, Home & Beauty Brands (part-time)', 'B2B Phone Sales Representative', 'Need Wix Designer', 'Customer Success Manager', 'US based PR Specialist']
+  for (const t of junk) assert(!S.titleInLane(t) && S.skipReason(job(1, { title: t })) === 'title not SEO / GEO / Google Ads', `junk title skipped: "${t}"`)
+  // 20 real titles from the live feed's last 12 h (DB copy, 2026-12-09)
+  const real = ['Google Ads Media Buyer', 'Local Search Optimization | Google Maps & Organic SEO', 'Senior AI Search Optimisation Specialist — GEO, AEO & Technical SEO.',
+    'Fix Google Ads Advertiser Verification & Launch Initial Campaign', 'Backlink Building for Website', 'SEM and PPC Advertising Specialist',
+    'Paid Media Manager for Google and Meta Ads', 'Framer Website Improvements and Local SEO', 'WordPress Technical SEO, GA4 Analytics, Conversion Tracking and MemberPress Optimisation',
+    'AEO / Technical SEO Consultant: Markdown (.md) Page Versions + llms.txt for an HTML Website', 'Local SEO & Google Maps Heatmap Specialist – Geo-Grid Audit and Ranking Strategy',
+    'Google Ads Specialist (Shopping/PMax) - E-commerce, 20h/week', 'Get My Management Privileges Back on my Google Business Profile', 'Google Business Profile (GMB) Specialist – USA Market',
+    'Off-Page SEO: Looking For Link Building + Brand Mentions', 'WordPress SEO Fix for WooCommerce Store — Search Console, Rank Math & Indexing (79 Products)',
+    'Written review of a Google Search Ads setup for therapy practices (fixed USD 275, no call)', 'Google Ad Management - PPC', 'SEO/PPC Specialist for Ads', 'Google Ads  Manager']
+  assert(real.length === 20, '20 real titles in the list')
+  for (const t of real) assert(S.titleInLane(t) && S.skipReason(job(1, { title: t })) === null, `real lane title scored: "${t}"`)
+  for (const t of ['Senior Amazon PPC Specialist', 'Senior Amazon PPC Specialist - Proven Brand Scaling Experience', 'Amazon PPC Management Specialist',
+    'Amazon Ads manager', 'Amazon Seller Central and PPC Manager for Luxury Skincare Brand (Part-Time, Ongoing)', 'TikTok PPC expert', 'Meta Ads Specialist / Media Buyer', 'Facebook PPC campaign'])
+    assert(!S.titleInLane(t), `marketplace / social ad title skipped: "${t}"`)
+  for (const t of ['Amazon PPC and Google Ads manager', 'Amazon SEO and Google Shopping', 'Meta, Google & TikTok Ads Specialist', 'Guest Posting Expert Needed', 'Medical Weight Loss & Telehealth Growth Expert — Meta, Google, LegitScript & GoHighLevel'])
+    assert(S.titleInLane(t), `a Google/SEO word or a link-building word keeps it: "${t}"`)
+  for (const t of ['Geometry tutor', 'Semester planner app', 'Museo website', 'Geography teacher', 'Google Maps API integration for a delivery app', 'Google Maps scraper for leads', 'Google Sheets automation expert', 'Seoul travel blog writer'])
+    assert(!S.titleInLane(t), `whole words only, no false match: "${t}"`)
+  for (const t of ['GEO specialist', 'AEO + GEO audit', 'seo', 'Search Engine Optimization for a dentist', 'AI visibility audit', 'LLM visibility', 'Google Ad Grants manager', 'AdGrants nonprofit', 'Performance Max fix', 'Merchant Centre suspension', 'Google Tag Manager setup', 'Local search ranking', 'paid search lead'])
+    assert(S.titleInLane(t), `lane word recognised: "${t}"`)
+  assert(S.skipReason(job(1, { title: 'Customer Success Manager', last_analysis: { score: 6 }, last_analysis_at: hAgo(1) })) === 'already analysed',
+    'an already-analysed off-lane job is still reused (the title rule only stops NEW calls)')
+  sel = S.selectScanJobs([job(1), job(2, { title: 'WordPress Developer Needed' }), job(3, { title: 'Senior Amazon PPC Specialist' })], [], { hours: 3, now: NOW })
+  assert(ids(sel.queue) === '1' && sel.skipped.filter(s => s.reason === 'title not SEO / GEO / Google Ads').length === 2 && S.skippedSummary(sel.skipped) === '2 title not SEO / GEO / Google Ads',
+    'off-lane titles are skipped with the reason and counted in the "Not scored" summary')
+
+  // ── 13.2 per-run cap: 60, newest first, "Score next 60" ───────────────────
+  const many = Array.from({ length: 112 }, (_, i) => job(100 + i, { captured_at: hAgo(1), posted_date: new Date(NOW - (i + 1) * 60000).toISOString() }))
+  const shuffled = [...many].sort((a, b) => (a.id * 7919) % 113 - (b.id * 7919) % 113)
+  assert(S.SCAN_CAP === 60 && S.scanCap(null) === 60 && S.scanCap('') === 60 && S.scanCap(10) === 10 && S.scanCap(0) === 0 && S.scanCap('abc') === 60 && S.scanCap(-3) === 60,
+    'the cap is 60; a whole-number falconCatchUpMax overrides it; junk values fall back to 60')
+  sel = S.selectScanJobs(shuffled, [], { hours: 12, now: NOW, max: S.scanCap(null) })
+  assert(sel.queue.length === 60 && sel.remainder.length === 52, `112 jobs: 60 now, 52 wait (got ${sel.queue.length} / ${sel.remainder.length})`)
+  assert(sel.queue.map(j => j.id).join(',') === many.slice(0, 60).map(j => j.id).join(','), 'the cap takes the 60 NEWEST postings, newest first')
+  assert(sel.remainder.map(j => j.id).join(',') === many.slice(60).map(j => j.id).join(','), 'the 52 older ones are the remainder, newest first')
+  assert(S.confirmText(60, { provider: 'cli', count: 20, avg_seconds: 14 }, 12, { more: 52 })
+    .startsWith("60 of 112 jobs will be scored now, about 14 minutes (via CLI). 52 more can be scored after with 'Score next 60'."), 'the confirmation states the cap (owner wording)')
+  assert(/^5 jobs to score/.test(S.confirmText(5, null, 3)), 'under the cap the confirmation is the plain count')
+  assert(S.waitingText([{ why: 'cap' }, { why: 'cap' }], 60) === '2 not scored yet (over the 60 cap)', 'the folded line: N not scored yet (over the 60 cap)')
+  assert(S.waitingText([{ why: 'stopped' }, { why: 'cap' }], 60) === '2 not scored yet (1 over the 60 cap, 1 left when the scan stopped)', 'jobs left by a Stop are named in the same line')
+  sel = S.selectScanJobs(shuffled, [], { hours: 12, now: NOW, max: S.scanCap(10) })
+  assert(sel.queue.length === 10 && sel.remainder.length === 102, 'the knob (falconCatchUpMax = 10) overrides the 60')
+  sel = S.selectScanJobs([job(1, { captured_at: hAgo(30) }), job(2), job(3)], [], { hours: 3, now: NOW, only: [1, 3] })
+  assert(ids(sel.queue) === '1,3', '"only" picks just the waiting ids, even when they have aged out of the window')
 
   // ── 12.5 ranking ───────────────────────────────────────────────────────────
   const row = (id, score, o = {}) => S.scanRow(job(id, o), { score, verdict: score >= 7 ? 'APPLY' : score >= 5 ? 'MAYBE' : 'SKIP', summary: `Summary ${id}. Second sentence.` })
@@ -117,7 +167,7 @@ const job = (id, o = {}) => ({ id, title: `Job ${id}`, captured_at: hAgo(1), pos
         const body = JSON.parse(opts.body); claudeBodies.push(body)
         const title = body.messages[0].content.match(/Title: (.*)/)[1]
         if (failOn && title === failOn) return { ok: false, status: 502, json: async () => ({ detail: failText }) }
-        const score = { 'Job 1': 8, 'Job 2': 3, 'Job 3': 6 }[title] ?? 5
+        const score = { 'Google Ads job 1': 8, 'Google Ads job 2': 3, 'Google Ads job 3': 6 }[title] ?? 5
         return ok({ content: [{ text: JSON.stringify({ verdict: score >= 7 ? 'APPLY' : score >= 5 ? 'MAYBE' : 'SKIP', score, summary: `${title} summary. More.`, reasons: ['r'], flags: [], key_points: [] }) }] })
       }
       throw new Error(`UNEXPECTED fetch ${url}`)
@@ -192,7 +242,7 @@ const job = (id, o = {}) => ({ id, title: `Job ${id}`, captured_at: hAgo(1), pos
 
   // a failure (CLI usage limit) stops cleanly and keeps what is done
   await quiet(async () => {
-    const be = makeBackend(baseJobs, { failOn: 'Job 2' })
+    const be = makeBackend(baseJobs, { failOn: 'Google Ads job 2' })
     const store = S.createCatchUpStore({ storage: mem() })
     await store.prepare('quick', { fetch: be.fetch, now: NOW })
     await store.start(deps(be.fetch))
@@ -211,6 +261,56 @@ const job = (id, o = {}) => ({ id, title: `Job ${id}`, captured_at: hAgo(1), pos
     await store.start(deps(be.fetch))
     const sc = store.getState().scan
     assert(be.claudeBodies.length === 2 && sc.skipped.some(s => s.id === 2 && s.reason === 'opened'), 'a job opened mid-scan is skipped at its turn, not scored')
+  })()
+
+  // 13.2 "Score next N" runs the same scan on the remainder only (cap 2 here through the knob, 6 jobs)
+  await quiet(async () => {
+    const six = [1, 2, 3, 4, 5, 6].map(i => job(i, { captured_at: hAgo(1), posted_date: new Date(NOW - i * 60000).toISOString() }))
+    const be = makeBackend(six)
+    const storage = mem()
+    const store = S.createCatchUpStore({ storage })
+    await store.prepare('quick', { fetch: be.fetch, now: NOW, max: 2 })
+    let p = store.getState().plan
+    assert(ids(p.queue) === '1,2' && p.remainder.map(w => w.id).join(',') === '3,4,5,6' && p.knob === 2 && p.cap === 2,
+      'first run: the 2 newest now, 4 waiting (knob 2 overrides 60)')
+    assert(/^2 of 6 jobs will be scored now, .* 4 more can be scored after with 'Score next 2'\./.test(p.text), `confirmation with the knob: "${p.text}"`)
+    await store.start(deps(be.fetch))
+    let sc = store.getState().scan
+    assert(sc.phase === 'done' && sc.waiting.map(w => w.id).join(',') === '3,4,5,6' && be.claudeBodies.length === 2, 'after the run the 4 wait in the folded line; only 2 calls were made')
+    // meanwhile: a new job arrives (newest of all), and the owner opens job 3
+    be.db.set(99, job(99, { captured_at: hAgo(0.01), posted_date: new Date(NOW).toISOString() }))
+    be.db.get(3).opened_at = new Date().toISOString()
+    await store.prepareNext({ fetch: be.fetch, now: NOW, max: 2 })
+    p = store.getState().plan
+    assert(p.next && ids(p.queue) === '4,5' && p.remainder.map(w => w.id).join(',') === '6', `"Score next 2" picks only the remainder, newest first (got ${ids(p.queue)}; waiting ${p.remainder.map(w => w.id)})`)
+    assert(!p.queue.some(j => j.id === 99) && !p.remainder.some(w => w.id === 99), 'a job that arrived after the first run is not pulled into "Score next"')
+    assert(p.skipped.some(s => s.id === 3 && s.reason === 'opened'), 'same skip rules: the job opened meanwhile is skipped')
+    await store.start(deps(be.fetch))
+    sc = store.getState().scan
+    assert(sc.rows.map(r => r.id).sort().join(',') === '1,2,4,5' && be.claudeBodies.length === 4, 'the results keep the first run\'s scores and add the new ones (4 calls in all, nothing re-scored)')
+    assert(sc.waiting.map(w => w.id).join(',') === '6', 'one job still waits')
+    // a Stop leaves the unprocessed jobs waiting too, first in line
+    await store.prepareNext({ fetch: be.fetch, now: NOW, max: 60 })
+    assert(ids(store.getState().plan.queue) === '6' && store.getState().plan.remainder.length === 0, 'the last waiting job is the whole next run')
+    store.cancel()
+    assert(store.getState().scan.waiting.length === 1, 'Cancel keeps the waiting line')
+  })()
+
+  await quiet(async () => {
+    const five = [1, 2, 3, 4, 5].map(i => job(i, { captured_at: hAgo(1), posted_date: new Date(NOW - i * 60000).toISOString() }))
+    const be = makeBackend(five)
+    const storage = mem()
+    const store = S.createCatchUpStore({ storage })
+    await store.prepare('quick', { fetch: be.fetch, now: NOW, max: 3 })
+    const unsub = store.subscribe(() => { const sc = store.getState().scan; if (sc && sc.phase === 'running' && sc.done === 1) store.stop() })
+    await store.start(deps(be.fetch))
+    unsub()
+    const sc = store.getState().scan
+    assert(sc.phase === 'stopped' && sc.waiting.map(w => `${w.id}:${w.why}`).join(',') === '2:stopped,3:stopped,4:cap,5:cap',
+      `Stop: the jobs not reached wait first, then the over-cap ones (got ${sc.waiting.map(w => `${w.id}:${w.why}`)})`)
+    assert(S.waitingText(sc.waiting, sc.cap) === '4 not scored yet (2 over the 3 cap, 2 left when the scan stopped)', 'the folded line names both')
+    const reloaded = S.createCatchUpStore({ storage })
+    assert(reloaded.getState().scan.waiting.length === 4, 'the waiting line survives a page reload')
   })()
 
   // a reload while running comes back stopped, keeping the scores
@@ -239,6 +339,10 @@ const job = (id, o = {}) => ({ id, title: `Job ${id}`, captured_at: hAgo(1), pos
   const app = read('frontend', 'src', 'App.jsx')
   assert(/'\/analysis-timing': 'http:\/\/localhost:8000'/.test(read('frontend', 'vite.config.js')), 'the Vite proxy forwards /analysis-timing (without it the estimate silently fell back to the assumption)')
   assert(/<CatchUpButtons \/>/.test(app) && /<CatchUpPanel onOpenJob=/.test(app), 'App mounts the buttons and the panel')
+  assert(/data-testid="catchup-waiting"/.test(ui) && /data-testid="catchup-next"/.test(ui) && /store\.prepareNext\(/.test(ui) && /waitingText\(waiting/.test(ui),
+    'the panel shows the folded "not scored yet" line with the Score next button, which asks first (prepareNext)')
+  assert(/falconCatchUpMax/.test(ui) && /max: _maxJobs\(\)/.test(ui), 'the falconCatchUpMax knob still reaches both prepare calls')
+  assert((cs.match(/function titleInLane/g) || []).length === 1 && !/titleInLane|LANE_PATTERNS/.test(ui), 'one shared title function, in catchUpScan.js only')
   assert(!/setInterval\([^)]*(prepare|start)\(|setTimeout\([^)]*(prepare|start)\(/.test(cs + ui), 'no timer starts a scan: manual only')
   assert(/markOpened\(id\)/.test(app) && !/if \(data\.length > 0 && !selectedId\) \{?[^\n]*markOpened/.test(app), 'opened is recorded on owner clicks, not on the auto-selected first job')
 

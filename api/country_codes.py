@@ -16,7 +16,7 @@ ALPHA3_TO_NAME = {
     "ATG": "Antigua and Barbuda", "AUS": "Australia", "AUT": "Austria", "AZE": "Azerbaijan", "BHR": "Bahrain", "BGD": "Bangladesh", "BLR": "Belarus",
     "BEL": "Belgium", "BLZ": "Belize", "BOL": "Bolivia", "BIH": "Bosnia and Herzegovina", "BRA": "Brazil", "BGR": "Bulgaria",
     "KHM": "Cambodia", "CMR": "Cameroon", "CAN": "Canada", "CHL": "Chile", "CHN": "China", "COL": "Colombia",
-    "CRI": "Costa Rica", "HRV": "Croatia", "CYP": "Cyprus", "CZE": "Czech Republic", "DNK": "Denmark",
+    "CRI": "Costa Rica", "HRV": "Croatia", "CYP": "Cyprus", "CZE": "Czech Republic", "DNK": "Denmark", "DMA": "Dominica",
     "DOM": "Dominican Republic", "ECU": "Ecuador", "EGY": "Egypt", "SLV": "El Salvador", "EST": "Estonia",
     "ETH": "Ethiopia", "FIN": "Finland", "FRA": "France", "GEO": "Georgia", "DEU": "Germany", "GHA": "Ghana",
     "GRC": "Greece", "GTM": "Guatemala", "HND": "Honduras", "HKG": "Hong Kong", "HUN": "Hungary", "ISL": "Iceland",

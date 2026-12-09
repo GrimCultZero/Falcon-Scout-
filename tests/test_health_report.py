@@ -266,7 +266,9 @@ backup_stub = types.SimpleNamespace(backup_status=lambda: {"last_backup_at": "20
 ns = {"Session": Session, "engine": engine, "Job": Job, "SyncRun": SyncRun, "datetime": datetime, "timedelta": timedelta,
       "timezone": timezone, "_json_mod": _json_mod, "ROOT": ROOT, "Path": Path,
       "_backup_module": lambda: backup_stub, "_get_ai_provider": lambda: state["provider"],
-      "_ping_cli_bridge": fake_ping, "_bridge_port": fake_port}
+      "_ping_cli_bridge": fake_ping, "_bridge_port": fake_port,
+      # Task 13.3: /health also carries the Restart button's block and the /claude calls in flight
+      "Request": object, "_admin": types.SimpleNamespace(health_block=lambda h: {"token": "t"}, busy=lambda: {"claude_calls": 0})}
 exec(compile(ast.Module(body=nodes, type_ignores=[]), "main_health", "exec"), ns)
 ns["_PASSIVE_DEBUG_FILE"] = tmp / "messages_passive_debug.json"      # never the real file
 

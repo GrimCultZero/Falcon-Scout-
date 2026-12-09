@@ -11681,3 +11681,33 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   its next restart: that restart loads POST /jobs/{id}/opened and GET /analysis-timing and adds jobs.opened_at (one ALTER TABLE).
   Until then, on the live page: the estimate assumes 40 s/job (GET /analysis-timing 404s and is ignored), owner clicks are not
   recorded as "opened" (POST /opened 404s silently), so the scan cannot skip jobs the owner opened; scoring and saving work.
+
+## 2026-12-09 - Task 13: scan title pre-filter, 60 cap, Restart button (branch feature/scan-cap-restart, NOT merged)
+- 13.1: the catch-up scan scores a job only when its TITLE names one of the owner's lanes (`titleInLane`, catchUpScan.js);
+  the rest stay visible in the feed and show under "skipped" as "title not SEO / GEO / Google Ads". On a copy of the live DB
+  (12 h window, 2026-12-09 ~01:30 Kyiv): 207 unscored jobs, 133 pass, 74 skipped. Reading the first 78 skips added guest posts,
+  "Google + marketing / another ad platform" and an Amazon-title rule; "paid ads / paid media" without Google stays skipped
+  (owner's call). Decisions: DESIGN.md 26.1.
+- 13.2: one run scores at most 60 (newest posting first); the rest wait under "N not scored yet (over the 60 cap)" with
+  "Score next 60". falconCatchUpMax still overrides. Jobs left by a Stop join the same waiting line.
+- 13.3: "⟳ Restart" in the header -> POST /admin/restart (token from GET /health, own origin only, no CORS, port 8000 only)
+  -> detached tools/launcher/restart_falcon.py: watchdogs, then uvicorn gracefully (POST /admin/shutdown = in-process SIGINT,
+  forced after 20 s), then vite, then falconscout-streamdeck.cmd with FALCON_NO_BROWSER=1. Never the bridge. Log:
+  C:\Users\syzov\Scripts\falconscout-logs\restart.log. `restart_falcon.py --stage plan` is a dry run (stops nothing).
+- Backlog fixed on the way: test_focus_filter_wiring.py now uses the permanent (no "until") focus block; test_country_codes.py
+  failed on "DMA" (Dominica, one job 2026-12-02): added to api/country_codes.py.
+- Gotcha: tests/bridge-port.test.js forbids the bridge port numbers anywhere in api/ (even a docstring).
+- Live proof (2026-12-09, owner-approved restarts in this task):
+  - Bootstrap 01:49: the live backend ran code from before Task 12, so the first restart ran the helper by hand
+    (`restart_falcon.py --stage spawn`), after a fresh backup (Dropbox\FalconScoutBackups\upwork_jobs-20261209-0148.db).
+    The old backend had no /admin/shutdown (404), so it was forced after 20 s. That start added jobs.opened_at
+    (integrity ok). The helper then hung: the launcher's windows inherited its output pipe. Fixed in e5aad48.
+  - The button press 02:05: POST /admin/restart 202, watchdogs stopped, POST /admin/shutdown 202. uvicorn logged Shutting
+    down -> Application shutdown complete -> Finished server process [48112], then exited by itself (no force). Vite tree
+    stopped, ports free 02:05:18, launcher up 02:05:28. The page reloaded itself 27.2 s after the click. Boot
+    98887eefd696 -> feb9b0c4440a, backend pid 48112 -> 9020, CLI bridge 28776 unchanged. The feed's next cycle ran normally
+    (154 kept, 0 insert errors).
+  - Two helper-side defects found by the press and fixed after it (no second press):
+    - its own end check asked 127.0.0.1:5180, but vite preview listens on [::1] only, so it logged "DID NOT FINISH" on a
+      working restart;
+    - the launcher's lines were missing from restart.log (it logs to falconscout-start.log, now copied in, read only).

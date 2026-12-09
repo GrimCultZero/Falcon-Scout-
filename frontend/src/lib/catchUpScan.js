@@ -34,7 +34,51 @@ export const SKIP_REASONS = {
   hidden: 'hidden',
   applied: 'applied',
   starred: 'starred (done)',
-  limit: 'over the scan limit',
+  title: 'title not SEO / GEO / Google Ads',
+}
+
+// Per-run cap (Task 13.2, owner 2026-12-09): one run scores at most this many jobs, newest posting first; the rest
+// wait for "Score next 60". localStorage.falconCatchUpMax, when set, overrides it (dev knob, owner OK'd).
+export const SCAN_CAP = 60
+
+// ── title lane (Task 13.1, owner "option 3") ──────────────────────────────────
+// The focus filter keeps a job when its DESCRIPTION strongly mentions SEO / Google Ads / AI search, so the feed
+// also shows "B2B Phone Sales Representative" or "Need Wix Designer". Those stay visible; the scan just does not
+// spend a CLI call on them. A job is scored only when its TITLE names one of the owner's lanes. Whole words, so
+// "geo" never matches "geometry", "sem" never "semester", "seo" never the inside of another word.
+const LANE_PATTERNS = [
+  /\bseos?\b/, /\bgeo\b/, /\baeo\b/,
+  /\bsearch engine (optimi[sz]\w*|marketing)\b/, /\bgenerative engine optimi[sz]\w*/, /\banswer engine optimi[sz]\w*/,
+  /\bai[\s-]*(search|visibility)\b/, /\bllm[\s-]*(visibility|search|seo)\b/,
+  /\bgoogle[\s-]*ads?\b/, /\badwords\b/, /\bad[\s-]*grants?\b/, /\badgrants?\b/,
+  // "Paid Media Manager for Google and Meta Ads": Google named next to ad words anywhere in the title; also Google
+  // listed beside another ad platform ("Meta, Google, LegitScript") or with marketing ("Social, Google ... Marketing").
+  /\bgoogle\b.*\b(ads?|ppc|paid|advertis\w*|campaigns?|media[\s-]*buy\w*|marketing)\b/,
+  /\b(ads?|ppc|paid|advertis\w*|media[\s-]*buy\w*)\b.*\bgoogle\b/,
+  /\bgoogle\b.*\b(meta|facebook|tiktok|bing|microsoft|linkedin)\b/, /\b(meta|facebook|tiktok|bing|microsoft|linkedin)\b.*\bgoogle\b/,
+  /\bppc\b/, /\bsem\b/, /\bpaid[\s-]+search\b/, /\bsearch[\s-]+ads?\b/,
+  /\bgoogle[\s-]+shopping\b/, /\bmerchant[\s-]+cent(er|re)\b/, /\bperformance[\s-]+max\b/, /\bp[\s-]?max\b/,
+  /\bgoogle[\s-]+business[\s-]+profile\b/, /\bgbp\b/, /\bgoogle[\s-]+my[\s-]+business\b/, /\bgmb\b/,
+  // Google Maps in the ranking / local SEO sense, not a Maps API build or a Maps scraping job.
+  /\bgoogle[\s-]+maps\b(?![\s-]*(api|platform|sdk|javascript|integrations?|scrap\w*|data|extract\w*|leads?)\b)/,
+  /\blink[\s-]*build\w*/, /\bbacklinks?\b/, /\bguest[\s-]*post\w*/,
+  /\bsearch[\s-]+console\b/, /\bga4\b/, /\bgoogle[\s-]+analytics\b/, /\bgoogle[\s-]+tag[\s-]+manager\b/, /\bconversion[\s-]+tracking\b/,
+  /\blocal[\s-]+search\b/,
+]
+// Not the owner's lane: marketplace and social ad buying, unless the title also names Google or SEO.
+const NOT_LANE_PHRASES = /\b(amazon|tiktok|meta|facebook)[\s-]+(ppc|ads?|advertising|sem)\b/g
+const GOOGLE_OR_SEO = /\bgoogle\b|\bseos?\b|\bsearch engine\b/
+
+/** True when the job TITLE names one of the owner's lanes (SEO / GEO / AEO / AI search / Google Ads / PPC ...). */
+export function titleInLane(title) {
+  let t = String(title || '').toLowerCase().replace(/\s+/g, ' ').trim()
+  if (!t) return false
+  if (!GOOGLE_OR_SEO.test(t)) {
+    t = t.replace(NOT_LANE_PHRASES, ' ')
+    // "Amazon Seller Central and PPC Manager": on an Amazon title the ad words mean Amazon's ads too.
+    if (/\bamazon\b/.test(t)) t = t.replace(/\b(ppc|sem|ads?|advertising)\b/g, ' ')
+  }
+  return LANE_PATTERNS.some(re => re.test(t))
 }
 
 // ── selection ─────────────────────────────────────────────────────────────────
@@ -53,8 +97,18 @@ export function skipReason(job) {
   if (job.starred || job.starred_at) return SKIP_REASONS.starred
   if (job.opened_at) return SKIP_REASONS.opened
   if (job.last_analysis_at || job.last_analysis) return SKIP_REASONS.analysed
+  if (!titleInLane(job.title)) return SKIP_REASONS.title
   return null
 }
+
+/** The cap for one run: the falconCatchUpMax knob when set (a whole number, 0 or more), else SCAN_CAP. */
+export function scanCap(knob = null) {
+  const n = Number(knob)
+  return knob != null && knob !== '' && Number.isInteger(n) && n >= 0 ? n : SCAN_CAP
+}
+
+/** What the scan state keeps of a job that is waiting for "Score next N" (the full job is re-read then). */
+export const waitingEntry = (j, why = 'cap') => ({ id: j.id, title: j.title || 'Untitled', postedAt: j.posted_date || j.captured_at || null, why })
 
 const _postedMs = (j) => {
   const p = parseTs(j && j.posted_date)
@@ -62,18 +116,22 @@ const _postedMs = (j) => {
 }
 
 /**
- * Split the jobs captured in the last `hours` into: the queue to score (newest posting first), the jobs that
- * already carry an analysis (their score is REUSED in the results, never re-scored), and the skipped ones with
- * a reason. `visible` is the normal feed (GET /jobs); `hidden` is GET /jobs?filter_type=hidden, counted only so
- * the "N skipped" line can say how many were hidden. `max` caps the queue (the rest is skipped as over the limit).
+ * Split the jobs captured in the last `hours` into: the queue to score now (newest posting first, at most `max`),
+ * the jobs waiting over the cap (`remainder`, newest first: "Score next 60" scores them), the jobs that already carry
+ * an analysis (their score is REUSED in the results, never re-scored), and the skipped ones with a reason. `visible`
+ * is the normal feed (GET /jobs); `hidden` is GET /jobs?filter_type=hidden, counted only so the "N skipped" line can
+ * say how many were hidden. `only` (ids) restricts the selection to those jobs and ignores the window: "Score next 60"
+ * passes the previous run's remainder, which was inside the window when that run began.
  */
-export function selectScanJobs(visible, hidden = [], { hours, now = Date.now(), max = null } = {}) {
+export function selectScanJobs(visible, hidden = [], { hours, now = Date.now(), max = null, only = null } = {}) {
   const queue = []
   const reused = []
   const skipped = []
   const seen = new Set()
+  const want = only ? new Set([...only].map(String)) : null
+  const take = (j) => j && !seen.has(j.id) && (want ? want.has(String(j.id)) : inWindow(j, hours, now))
   for (const j of visible || []) {
-    if (!j || seen.has(j.id) || !inWindow(j, hours, now)) continue
+    if (!take(j)) continue
     seen.add(j.id)
     const why = skipReason(j)
     if (!why) { queue.push(j); continue }
@@ -81,17 +139,13 @@ export function selectScanJobs(visible, hidden = [], { hours, now = Date.now(), 
     if (why === SKIP_REASONS.analysed && j.last_analysis && Number.isFinite(Number(j.last_analysis.score))) reused.push(j)
   }
   for (const j of hidden || []) {
-    if (!j || seen.has(j.id) || !inWindow(j, hours, now)) continue
+    if (!take(j)) continue
     seen.add(j.id)
     skipped.push({ id: j.id, title: j.title, reason: SKIP_REASONS.hidden })
   }
   queue.sort((a, b) => _postedMs(b) - _postedMs(a))
-  let capped = queue
-  if (Number.isFinite(max) && max >= 0 && queue.length > max) {
-    capped = queue.slice(0, max)
-    for (const j of queue.slice(max)) skipped.push({ id: j.id, title: j.title, reason: SKIP_REASONS.limit })
-  }
-  return { queue: capped, reused, skipped }
+  const cap = Number.isFinite(max) && max >= 0 ? max : Infinity
+  return { queue: queue.slice(0, cap), remainder: queue.slice(cap), reused, skipped }
 }
 
 export function skippedSummary(skipped) {
@@ -192,8 +246,10 @@ export function durationText(seconds) {
   return `about ${h} h${m ? ` ${m} min` : ''}`
 }
 
-/** "31 jobs to score, about 15 minutes (via CLI)". timing = GET /analysis-timing ({provider, count, avg_seconds}). */
-export function confirmText(count, timing, hours) {
+/** "31 jobs to score, about 15 minutes (via CLI)". timing = GET /analysis-timing ({provider, count, avg_seconds}).
+ *  With jobs over the cap (`more`): "60 of 112 jobs will be scored now, about 14 minutes (via CLI). 52 more can be
+ *  scored after with 'Score next 60'." */
+export function confirmText(count, timing, hours, { more = 0, cap = SCAN_CAP } = {}) {
   if (!count) return `Nothing to score in the last ${hours} hours.`
   const measured = timing && timing.count > 0 && Number(timing.avg_seconds) > 0
   const per = measured ? Number(timing.avg_seconds) : FALLBACK_SECONDS_PER_JOB
@@ -201,7 +257,24 @@ export function confirmText(count, timing, hours) {
   const basis = measured
     ? `Based on the average of the last ${timing.count} analysis call${timing.count === 1 ? '' : 's'}: ${Math.round(per)} s each.`
     : `No analysis call has been timed yet, so this assumes ${per} s per job.`
+  if (more > 0) {
+    return `${count} of ${count + more} jobs will be scored now, ${durationText(count * per)}${via}. `
+      + `${more} more can be scored after with '${nextLabel(cap)}'. ${basis}`
+  }
   return `${count} job${count === 1 ? '' : 's'} to score, ${durationText(count * per)}${via}. ${basis}`
+}
+
+export const nextLabel = (cap = SCAN_CAP) => `Score next ${cap}`
+
+/** The folded line under the results: "52 not scored yet (over the 60 cap)"; jobs left when a scan stopped are named too. */
+export function waitingText(waiting, cap = SCAN_CAP) {
+  const list = waiting || []
+  if (!list.length) return ''
+  const over = list.filter(w => w.why !== 'stopped').length
+  const left = list.length - over
+  const why = !left ? `over the ${cap} cap` : !over ? 'left when the scan stopped'
+    : `${over} over the ${cap} cap, ${left} left when the scan stopped`
+  return `${list.length} not scored yet (${why})`
 }
 
 // ── the run (12.4) ────────────────────────────────────────────────────────────
@@ -245,51 +318,89 @@ export function createCatchUpStore({ storage = null } = {}) {
   let stopRequested = false
   let state = { plan: null, scan: _load(storage), busy: false }
   if (state.scan && (state.scan.phase === 'running' || state.scan.phase === 'stopping')) {
-    state.scan = { ...state.scan, phase: 'stopped', current: null,
+    state.scan = { ...state.scan, phase: 'stopped', current: null, waiting: _leftOver(state.scan),
       error: 'The page was reloaded while the scan was running. Every score finished before that is kept.' }
     _save(storage, state.scan)
   }
   const emit = () => subs.forEach(f => { try { f() } catch { /* a bad listener never breaks the scan */ } })
   const setState = (patch) => { state = { ...state, ...patch }; emit() }
   const setScan = (patch) => { state = { ...state, scan: { ...state.scan, ...patch } }; _save(storage, state.scan); emit() }
+  const running = () => state.scan && (state.scan.phase === 'running' || state.scan.phase === 'stopping')
+
+  // Count, cap and estimate; shared by the two scan buttons and "Score next 60". `only` = the waiting ids.
+  async function plan(def, kind, { fetch, now, max, feedLimit, only = null, carry = null }) {
+    setState({ busy: true })
+    try {
+      const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url} returned HTTP ${r.status}`); return r.json() }
+      const [visible, hidden, timing] = await Promise.all([
+        get(`/jobs?limit=${feedLimit}`),
+        get(`/jobs?filter_type=hidden&limit=${feedLimit}`),
+        get('/analysis-timing').catch(() => null),
+      ])
+      const cap = scanCap(max)
+      const sel = selectScanJobs(visible, hidden, { hours: def.hours, now, max: cap, only })
+      if (only) {
+        // A waiting job the feed no longer returns (pruned or hidden meanwhile) is still accounted for.
+        const found = new Set([...sel.queue, ...sel.remainder, ...sel.skipped].map(j => String(j.id)))
+        for (const id of only) if (!found.has(String(id))) {
+          const w = (carry && carry.waiting || []).find(x => String(x.id) === String(id))
+          sel.skipped.push({ id, title: w ? w.title : `job ${id}`, reason: SKIP_REASONS.hidden })
+        }
+      }
+      setState({ busy: false, plan: { kind, label: def.label, hours: def.hours, queue: sel.queue,
+        remainder: sel.remainder.map(j => waitingEntry(j, 'cap')), reused: sel.reused, skipped: sel.skipped, timing,
+        text: only && !sel.queue.length
+          ? 'Nothing left to score: every waiting job was opened, analysed, applied to or hidden meanwhile.'
+          : confirmText(sel.queue.length, timing, def.hours, { more: sel.remainder.length, cap }),
+        cap, knob: max != null && max !== '' && scanCap(max) === Number(max) ? Number(max) : null, next: !!only, carry } })
+    } catch (e) {
+      setState({ busy: false, plan: { kind, label: def.label, hours: def.hours, queue: [], remainder: [], reused: [], skipped: [],
+        error: _errText(e), cap: scanCap(max), next: !!only, carry } })
+    }
+  }
 
   return {
     getState: () => state,
     subscribe(f) { subs.add(f); return () => subs.delete(f) },
 
-    /** Step 1 (12.3): count and estimate; nothing is scored until start(). */
+    /** Step 1 (12.3): count and estimate; nothing is scored until start(). `max` = the falconCatchUpMax knob or null. */
     async prepare(kind, { fetch = globalThis.fetch, now = Date.now(), max = null, feedLimit = 800 } = {}) {
       const def = SCAN_KINDS[kind]
       if (!def) throw new Error(`unknown scan kind ${kind}`)
-      if (state.scan && (state.scan.phase === 'running' || state.scan.phase === 'stopping')) return
-      setState({ busy: true })
-      try {
-        const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url} returned HTTP ${r.status}`); return r.json() }
-        const [visible, hidden, timing] = await Promise.all([
-          get(`/jobs?limit=${feedLimit}`),
-          get(`/jobs?filter_type=hidden&limit=${feedLimit}`),
-          get('/analysis-timing').catch(() => null),
-        ])
-        const sel = selectScanJobs(visible, hidden, { hours: def.hours, now, max })
-        setState({ busy: false, plan: { kind, label: def.label, hours: def.hours, queue: sel.queue, reused: sel.reused,
-          skipped: sel.skipped, timing, text: confirmText(sel.queue.length, timing, def.hours), max } })
-      } catch (e) {
-        setState({ busy: false, plan: { kind, label: def.label, hours: def.hours, queue: [], reused: [], skipped: [], error: _errText(e) } })
-      }
+      if (running()) return
+      await plan(def, kind, { fetch, now, max, feedLimit })
     },
 
-    cancel() { setState({ plan: null }) },
+    /** "Score next 60" (13.2): the same scan on the jobs still waiting from the last run. Same skip rules (a job opened,
+     *  analysed or hidden meanwhile is skipped or reused); the results so far stay in the panel. */
+    async prepareNext({ fetch = globalThis.fetch, now = Date.now(), max = null, feedLimit = 800 } = {}) {
+      const sc = state.scan
+      if (!sc || running() || !(sc.waiting && sc.waiting.length)) return
+      const def = SCAN_KINDS[sc.kind] || { label: sc.label, hours: sc.hours }
+      await plan(def, sc.kind, { fetch, now, max, feedLimit, only: sc.waiting.map(w => w.id),
+        carry: { rows: sc.rows || [], skipped: sc.skipped || [], startedAt: sc.startedAt, waiting: sc.waiting } })
+    },
+
+    cancel() {
+      const p = state.plan
+      setState({ plan: null })
+      // "Score next" found nothing left: clear the waiting line so it does not offer the same empty run again.
+      if (p && p.next && !p.error && !p.queue.length && !(p.remainder || []).length && state.scan) setScan({ waiting: [] })
+    },
 
     /** Step 2 (12.4): the owner pressed Start. Sequential; deps = {fetch, rulesForAnalyser, friendlyApiError, recordViolations}. */
     async start(deps) {
       const plan = state.plan
       if (!plan || !plan.queue || !plan.queue.length) { setState({ plan: null }); return }
       stopRequested = false
+      const carry = plan.carry || { rows: [], skipped: [] }
       const reusedRows = plan.reused.map(j => scanRow(j, j.last_analysis, { origin: 'earlier' }))
       state = { ...state, plan: null, scan: {
-        kind: plan.kind, label: plan.label, hours: plan.hours, phase: 'running', startedAt: new Date().toISOString(),
-        finishedAt: null, total: plan.queue.length, done: 0, current: null, rows: reusedRows,
-        skipped: [...plan.skipped], error: null, estimate: plan.text, timings: [],
+        kind: plan.kind, label: plan.label, hours: plan.hours, phase: 'running',
+        startedAt: (plan.next && carry.startedAt) || new Date().toISOString(), runStartedAt: new Date().toISOString(),
+        finishedAt: null, total: plan.queue.length, done: 0, current: null, rows: _mergeRows(carry.rows, reusedRows),
+        skipped: [...carry.skipped, ...plan.skipped], error: null, estimate: plan.text, timings: [],
+        cap: plan.cap, queued: plan.queue.map(j => waitingEntry(j, 'stopped')), waiting: plan.remainder || [],
       } }
       _save(storage, state.scan); emit()
       for (const job of plan.queue) {
@@ -300,19 +411,19 @@ export function createCatchUpStore({ storage = null } = {}) {
           const sc = state.scan
           if (res.skipped) {
             const rows = res.skipped.reason === SKIP_REASONS.analysed && res.job && res.job.last_analysis
-              ? [...sc.rows, scanRow(res.job, res.job.last_analysis, { origin: 'earlier' })] : sc.rows
+              ? _mergeRows(sc.rows, [scanRow(res.job, res.job.last_analysis, { origin: 'earlier' })]) : sc.rows
             setScan({ done: sc.done + 1, skipped: [...sc.skipped, res.skipped], rows })
           } else {
-            setScan({ done: sc.done + 1, rows: [...sc.rows, res.row],
+            setScan({ done: sc.done + 1, rows: _mergeRows(sc.rows, [res.row]),
               timings: [...sc.timings, { id: job.id, title: res.row.title, score: res.row.score, verdict: res.row.verdict, seconds: res.row.seconds }] })
           }
         } catch (e) {
-          setScan({ phase: 'failed', current: null, finishedAt: new Date().toISOString(),
+          setScan({ phase: 'failed', current: null, finishedAt: new Date().toISOString(), waiting: _leftOver(state.scan),
             error: `Stopped at job ${state.scan.done + 1} of ${state.scan.total} ("${job.title}"): ${_errText(e)}. Every score before it is kept.` })
           return
         }
       }
-      setScan({ phase: stopRequested ? 'stopped' : 'done', current: null, finishedAt: new Date().toISOString() })
+      setScan({ phase: stopRequested ? 'stopped' : 'done', current: null, finishedAt: new Date().toISOString(), waiting: _leftOver(state.scan) })
     },
 
     /** Stop: the job in flight finishes (its score is kept, it already cost a call), then the scan stops. */
@@ -322,6 +433,22 @@ export function createCatchUpStore({ storage = null } = {}) {
       setScan({ phase: 'stopping' })
     },
   }
+}
+
+// The jobs of this run not processed yet (stop, failure or reload) go first in the waiting list, then the over-cap ones.
+function _leftOver(scan) {
+  const queued = Array.isArray(scan && scan.queued) ? scan.queued : []
+  const waiting = Array.isArray(scan && scan.waiting) ? scan.waiting : []
+  const left = queued.slice(scan.done || 0)
+  const ids = new Set(left.map(w => String(w.id)))
+  return [...left, ...waiting.filter(w => !ids.has(String(w.id)))]
+}
+
+// One row per job: a newer score for the same job replaces the older one.
+function _mergeRows(a, b) {
+  const m = new Map()
+  for (const r of [...(a || []), ...(b || [])]) m.set(String(r.id), r)
+  return [...m.values()]
 }
 
 /** The scan's analyser telemetry: the same POST /rule-violations the manual analyse makes, with the job id always
