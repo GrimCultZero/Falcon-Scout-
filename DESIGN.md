@@ -2839,3 +2839,39 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
   `missingDeliverableLine` now reads plural nouns ("reports"); it had misfired on the new reporting line.
 - **`tools/scratch_check.py --provider api|cli`** forces the AI provider on the scratch backend only; `ai_provider.json`
   (repo root, shared with the live app) is never written, and the scratch Settings switch is a no-op.
+
+### 27.7 Task 16: tighter letters, no deliberate typos (owner decisions, 2026-12-10)
+- **No intentional mistakes, anywhere.** HUMAN WRITING STYLE no longer has MINOR TYPOS ("alot", "the the",
+  "some thing") or the punctuation quirks that were errors (a dropped comma, a line without a full stop). Kept: correct
+  casing, plain words / no corporate filler, varied sentence rhythm ("And" / "But" to start one sentence is fine), at
+  most one spaced dash, no outline. `CORRECT_WRITING_RULE` ("Spelling, grammar and punctuation are correct. Never add a
+  mistake on purpose.") opens `LETTERS_V2_RULES` (generator, chat, Short reply) and is in both screening repair calls;
+  the chat screening-answer instruction lost its "1 minor typo or punctuation quirk". No KB rule, note, manual entry
+  or case study asked for typos (all types searched); no KB entry was disabled.
+- **`deliberateTypo`** (record-only, all three chains via `lettersV2Checks`): "alot", a doubled whole word on one line
+  ("that that" / "had had" left out), "some thing", "any thing" (not before "that"), plus the `missingApostrophe` list.
+  Last 100 sent letters (4 Nov - 7 Dec): 41 with a hit, every one a dropped apostrophe; none with "alot", a doubled
+  word or a split word (the owner removed those before sending).
+- **KB copies of sent letters are corrected, the sent record is not** (`tools/fix_kb_letter_typos.py`). Only the
+  "## Cover Letter" section of `sent_proposal` (and `feedback`) entries; the posting, the message thread and
+  `proposals.sent_text` stay as they were. `updated_at` is NOT bumped: `/kb?type=sent_proposal&limit=8` picks the
+  generator's examples by updated_at. 2026-12-10: 78 entries, 100 tokens (its 37, thats 21, cant 11, doesnt 8, whats 7,
+  youre 5, dont 3, theres 3, im 2, ive 2, isnt 1); 40 of the 41 letters above have a KB copy, all corrected.
+  "its" is changed only before a / the / not / been; 12 other "its" (e.g. "Its all built", "its usually") are reported,
+  not changed (owner decision).
+- **Standard letters: no labelled headers, no method walkthrough.** HOUSE STYLE (c) answers listed questions / named
+  items as numbered answers instead of labelled sections; (f) names the window and what the client has at the end,
+  not "the first three things"; rule 5 (was 6) bans any label line ending in a colon ("Rate:", "My usual eCom
+  structure:", "First three things I'd investigate:", "Ongoing management fee:") and any multi-step "first / then /
+  next" walkthrough or numbered plan unless the posting asks how Artem would approach it (then at most 3 short
+  sentences); a fee goes inside a sentence. The launch offer no longer asks for a week-by-week plan. The Standard
+  opening ("I can audit / launch / take on ...") is unchanged: it is the experiment's control.
+  Record-only `standardLetterHasHeader` (generator path): a line ending in ":" (or a label of up to 4 words followed by
+  ":" and text) that is not a numbered answer, not the posting's own item (a 2+ word label the posting uses, or a
+  one-word label the posting writes as a label), not the case-study lead-in (next line carries "attached ...") and not
+  a case entry or the "Phrase:" read-check lead.
+- **Short reply: no separate method sentence.** The Order line no longer adds "what Artem would do FIRST" after the
+  opening; the opening (sentence 1 observation, sentence 2 the answer / keep-and-check / the one first check) is the
+  only place a check is named. Rule 1 says to write nothing about keeping account history when the posting names no
+  existing account (`postingHasExistingAccount`). Record-only `shortReplyMethodSentence` ("Next, I'd ...", "Then I'd
+  ...", "After that ...") and `shortReplyHistoryWithoutAccount`.

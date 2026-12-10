@@ -22,7 +22,7 @@ import { applyLiveSessionGuard } from '../lib/liveSession'
 import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
-import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -3591,11 +3591,11 @@ function _stripAttachmentsSummaryLine(text) {
     .replace(/\n{3,}/g, '\n\n')
 }
 
-// Deterministic CASING normaliser. Philosophy: casing is NEVER where the
-// "human imperfection" lives — a real person capitalises "I" and their own name
-// automatically; uniform lowercase "i"/"artem" reads as an AI affectation, not a
-// typo. So we always fix casing here, while leaving the model's intentional
-// non-casing imperfections (its/it's, missing commas, fragments) untouched.
+// Deterministic CASING normaliser. A real person capitalises "I" and their own
+// name automatically; uniform lowercase "i"/"artem" reads as an AI affectation.
+// So we always fix casing here and touch nothing else. (Since Task 16.1,
+// 2026-12-10, the prompt asks for no deliberate mistakes at all; this step
+// still only fixes casing.)
 // Fixes: pronoun I (+ I'm/I've/I'd/I'll), the name Artem, and sentence/line
 // starts. Skips a small set of intentionally lowercase-initial tokens.
 const _KEEP_LOWER_INITIAL = /^(iOS|iPhone|iPad|iMac|eCommerce|eBay|gTLD|macOS)\b/
@@ -4169,7 +4169,7 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           'When the user pastes one or more screening or "additional questions" from the job posting (a numbered list, or several distinct question sentences), you MUST produce a separate, standalone, paste-ready answer for EACH question — one at a time. This is the case EVEN IF the cover letter already covers the same material: the client pastes these into separate Upwork answer fields, so each answer must stand completely on its own. NEVER reply "this is already covered in the proposal" or "no separate answer needed" — that is wrong and unhelpful here; always write the actual answers.',
           'Put the answers inside <chat_reply>, one <answer> block per question, in the order asked. Format each exactly like this:',
           '<answer q="3-6 word label for this question">',
-          'the clean, paste-ready answer in Artem\'s conversational voice — correct casing (always capital "I", capitalised sentence starts), with at most 1 minor non-casing typo or punctuation quirk to sound human (never a dropped apostrophe: always it\'s, that\'s, what\'s, you\'re). Self-contained, complete on its own, NO "see above", NO "as mentioned", NO reference to the proposal or other answers. Plain text only, no markdown.',
+          'the clean, paste-ready answer in Artem\'s conversational voice — correct casing (always capital "I", capitalised sentence starts). Spelling, grammar and punctuation are correct. Never add a mistake on purpose (no typos, never a dropped apostrophe: always it\'s, that\'s, what\'s, you\'re). Self-contained, complete on its own, NO "see above", NO "as mentioned", NO reference to the proposal or other answers. Plain text only, no markdown.',
           '</answer>',
           'Emit exactly one <answer> block per question. The text inside each <answer> is what Artem copies straight into Upwork, so it must be clean and need zero editing. Any commentary you have goes in <remarks>, never inside <answer>.',
           'EXPERIENCE / PAST-WORK QUESTIONS — USE THE COVER LETTER\'S CASE-STUDY FORMAT (mandatory): when a question asks about recent or similar projects, relevant experience, past results, examples, or client references, the answer MUST carry 1-3 relevant case studies written EXACTLY as they are in the cover letter — the case name, its inline attachment notice, and its REAL figures. Format each on its own line, e.g. "FridgeFix (attached in profile highlights): local appliance repair in California, -92% cost per conversion and +1,405% conversions after purging wasted spend and tightening intent targeting." PDF cases keep "(attached as PDF)". Rules: (a) match the case DOMAIN to the question — PPC/Google Ads cases for an Ads question, SEO cases for an SEO question, web-dev cases for a build question; (b) always include the concrete numbers, never a vague "extensive experience with similar projects"; (c) use ONLY approved case studies and their real figures — never invent a client, a metric, or a vertical; (d) the answer must still stand alone, so briefly say what the work WAS, not just the result.',
@@ -7129,19 +7129,23 @@ a) OPEN WITH THE OFFER, THEN A DIFFERENTIAL DIAGNOSIS. One sentence taking the
    like a specialist rather than an applicant.
 b) CREDENTIAL SECOND, ONE LINE, THEN STOP. "12 years running Google Ads, Google
    Premier Partner 2026" and move on. Never the opener.
-c) ANSWER THEIR QUESTIONS, IN THEIR ORDER, UNDER THEIR OWN WORDS. When the
-   posting lists questions, use a short label per answer taken from the client's
-   phrasing ("Specific beauty/wellness/DTC brands:", "Examples of account
-   turnarounds:", "Timeline:"). This is the ONE case where labelled sections are
-   right — the client asked for them, and the letter is being read as a reply.
+c) ANSWER THEIR QUESTIONS, IN THEIR ORDER. When the posting lists questions or
+   names items to include ("Please include: 1) your rate 2) ..."), answer them as
+   numbered answers ("1. ", "2. "), in the posting's order, each answer first.
+   Otherwise there are NO labelled section headers (Task 16.3, owner 2026-12-10):
+   no line ending in a colon as a label ("Rate:", "Timeline:", "My usual eCom
+   structure:", "What I did and how it was measured:"); a rate or fee goes inside
+   a normal sentence.
 d) EVERY ANSWER LEADS WITH A NAMED CASE AND A REAL NUMBER from the case facts
    block. No number you cannot point to in the ledger. Never another case's.
 e) STATE METHOD AS POLICY, NOT CAPABILITY. "I do not run blanket PMax campaigns.
    I isolate high-margin products into dedicated structures so we bid for profit
    dollars, not top-line revenue" reads senior; "I am experienced with PMax"
    reads like everyone else.
-f) CONCRETE TIMELINE, AND SAY WHAT HAPPENS IN IT. Not "quickly" — name the
-   window and the first three things you will look at.
+f) CONCRETE TIMELINE. Not "quickly" — name the window and what the client has
+   at the end of it. NO METHOD WALKTHROUGH (Task 16.3): no multi-step "first /
+   then / next" process and no numbered plan, unless the posting asks how you
+   would approach it; then at most 3 short sentences.
 g) CLOSE ON THE DELIVERABLE IN THE CLIENT'S OWN LANGUAGE ("a plain-English,
    prioritised findings document your CEO and CFO can understand"), then the
    attachment line. No "happy to discuss", no CTA. "Artem" ends it.
@@ -7401,35 +7405,26 @@ Voice rules:
 - Short punchy lines, no walls of text
 - DO NOT LECTURE THE CLIENT ABOUT THEIR OWN STRATEGY CHOICE: If the client has explicitly chosen an approach (parasite SEO, influencer marketing, a specific platform, a specific methodology), do not open by warning them about its risks or questioning whether it's wise. They know. They decided. Address the HOW, not whether their strategy is correct. Opening with "this approach comes with trade-offs — let me map the mechanics before diving in" is condescending and signals you're not the specialist they need. If you have a genuine tactical concern about execution, raise it briefly mid-letter after establishing fit — never as the opener.
 
-HUMAN WRITING STYLE (mandatory — this makes the letter look hand-written, not AI):
-The goal is natural human inconsistency. Apply ALL of the following in every letter:
+HUMAN WRITING STYLE (mandatory — this makes the letter read as written by a person, not AI):
+The goal is a natural human voice: plain words, varied sentence length, no corporate filler. Apply ALL of the following in every letter:
 
-1. CORRECT CASING (mandatory — casing is NEVER where the imperfection lives): ALWAYS write the pronoun "I" capitalised (and I'm, I've, I'd, I'll). ALWAYS capitalise the first letter of every sentence, and proper nouns (Google Ads, Search, Shopping, PMax, Merchant Center, GA4, GTM, brand/client/case-study names). ALWAYS sign off "Artem" with a capital A. Do NOT lowercase "i" or "artem" and do NOT write in uniform all-lowercase — that reads as an AI affectation, the opposite of human. A real person capitalises "I" and their own name automatically. The hand-typed, non-AI feel must come ENTIRELY from the typo / punctuation / rhythm imperfections below — never from broken capitalisation.
+1. CORRECT WRITING (owner decision, Task 16.1, 2026-12-10): Spelling, grammar and punctuation are correct. Never add a mistake on purpose. No deliberate typos of any kind ("alot", a doubled word like "the the", "some thing"), no dropped apostrophes (every contraction keeps its apostrophe: it's, that's, what's, there's, you're, you'll, I'd, don't, doesn't, isn't), no missing commas or full stops on purpose, no lowercase on purpose.
+   CASING: ALWAYS write the pronoun "I" capitalised (and I'm, I've, I'd, I'll). ALWAYS capitalise the first letter of every sentence, and proper nouns (Google Ads, Search, Shopping, PMax, Merchant Center, GA4, GTM, brand/client/case-study names). ALWAYS sign off "Artem" with a capital A. Do NOT lowercase "i" or "artem" and do NOT write in uniform all-lowercase.
 
-2. MINOR TYPOS (1–2 per letter, never in numbers/client names/technical terms):
-   Choose 1–2 of these per letter, distributed naturally (not back-to-back):
-   - occasional "alot" instead of "a lot"
-   - occasional double word like "the the" caught and left in
-   - a word split oddly: "some thing" instead of "something"
-   Never make a typo in: competitor names, tool names (GA4, GTM, PMax), numbers, case study metrics, client company name.
-   APOSTROPHES ARE NEVER A TYPO (Task 15.2, 2026-12-10): every contraction keeps its apostrophe: it's, that's, what's, there's, you're, you'll, I'd, don't, doesn't, isn't. A dropped apostrophe ("thats", "whats", "theres") reads as careless, not human.
+2. PLAIN WORDS, NO CORPORATE FILLER: write the way a specialist talks to a client: short common words, concrete nouns, no buzzwords ("leverage", "synergy", "robust", "seamless", "cutting-edge"), no throat-clearing.
 
-3. CASUAL PUNCTUATION QUIRKS (1–2 per letter):
-   - drop a comma in a place it's technically needed: "if the tracking is broken the algorithm guesses"
-   - start a sentence with "And" or "But" once
-   - end a line without a period once mid-paragraph (not the final line)
+3. SENTENCE RHYTHM VARIATION:
+   - mix very short sentences ("That's the fix.") with longer ones
+   - starting one sentence with "And" or "But" is fine
+   - ordinary contractions ("can't", "won't", "don't", "I'll", "it's"); "gonna" or "wanna" is too far
 
-4. SENTENCE RHYTHM VARIATION:
-   - mix very short sentences ("that's the fix.") with longer ones
-   - one contraction that's slightly informal: "gonna" or "wanna" is too far — stick to "can't", "won't", "don't", "I'll", "it's"
+4. MINIMAL DASHES (the #1 AI punctuation tell): the em-dash / spaced-hyphen connector ("... blind - fix that", "structure - keyword types") is the single most recognizable ChatGPT fingerprint. Use AT MOST ONE spaced dash in the whole letter; everywhere else use a comma or start a new sentence. Do NOT pepper the letter with " - " connectors.
 
-5. MINIMAL DASHES (the #1 AI punctuation tell): the em-dash / spaced-hyphen connector ("... blind - fix that", "structure - keyword types") is the single most recognizable ChatGPT fingerprint. Use AT MOST ONE spaced dash in the whole letter; everywhere else use a comma or start a new sentence. Do NOT pepper the letter with " - " connectors.
+5. NO OUTLINE / LABELED-SECTION STRUCTURE (biggest structural AI tell; Task 16.3, owner 2026-12-10): do NOT write the body as a labeled outline. NO LABELLED SECTION HEADERS in a standard letter: no line that ends in a colon as a label ("My usual eCom structure:", "Rate:", "What I did and how it was measured:", "First three things I'd investigate:", "Ongoing management fee:", "First thing I'd audit:", "First:", "Next:", "Step 1:", "On the site side:", "[X] side:"). The ONLY exception: the posting itself asks for named items ("Please include: 1) your rate 2) ..."); then answer them as numbered answers ("1. ", "2. "), in the posting's order. A rate or fee is stated inside a normal sentence ("The audit is $300 USD and takes 1 working day."), never as "Rate: $X". NO METHOD WALKTHROUGH: no multi-step "first / then / next" process and no numbered plan, unless the posting asks how you would approach it; then at most 3 short sentences. Write the diagnosis as FLOWING PROSE, the way a person actually explains something out loud. It is fine to name what you'd check, woven into a sentence ("I'd start by making sure the conversion tracking is even firing right, because when that's broken the algorithm optimises blind"). The ONLY acceptable labeled block is the case-study section per its format rules. HARD PARAGRAPH CAP: no single paragraph may exceed ~4 sentences or ~70 words; break a long one at the next idea boundary. One 200-word wall of text is an automatic readability failure even when every sentence is correct.
 
-6. NO OUTLINE / LABELED-SECTION STRUCTURE (biggest structural AI tell): do NOT write the body as a labeled outline. BANNED: "First thing I'd audit:", "First:", "Then [X] -", "Next:", "Step 1:", "On the site side:", "[X] side:", or any run of short label-then-colon mini-sections. Write the diagnosis and approach as FLOWING PROSE — 2-3 real paragraphs where ideas connect naturally, the way a person actually explains something out loud. It is fine to name what you'd check — just weave it into sentences ("I'd start by making sure the conversion tracking is even firing right, because when that's broken the algorithm optimises blind") instead of a colon-delimited checklist. The ONLY acceptable labeled block is the case-study section per its format rules. HARD PARAGRAPH CAP: no single paragraph may exceed ~4 sentences or ~70 words. A multi-step diagnosis (tracking, then feed, then campaign structure, then bidding, then budget) is SEVERAL short paragraphs with a blank line between each — never one long run-on block. If a paragraph is growing past ~4 sentences, break it at the next idea boundary. One 200-word wall of text is an automatic readability failure even when every sentence is correct.
+5b. NO META-SCAFFOLDING when a posting asks numbered questions (common tell on agency/application-form jobs): answer the questions directly, in the client's order, numbering them if they numbered them — that IS correct and expected. But do NOT wrap the answers in document scaffolding. BANNED: a title over the answer block ("Direct Answers to Your Application Questions", "My Answers", "Application Questions"), a titled closing section ("The Differentiator", "Why Me", "The Bottom Line"), and horizontal divider rules (lines of "---", "***", "___"). The letter is ONE continuous message: a short human opener, the numbered answers, then your closing point as a plain final paragraph (no header), then "Artem". A cover letter is never carved into ruled, titled sections like a filled-in form. Also: never stack two intros on the same block — if a question already introduces the examples ("Three examples below:"), go straight into them, don't add a second "Here are some relevant results:" line.
 
-6b. NO META-SCAFFOLDING when a posting asks numbered questions (common tell on agency/application-form jobs): answer the questions directly, in the client's order, numbering them if they numbered them — that IS correct and expected. But do NOT wrap the answers in document scaffolding. BANNED: a title over the answer block ("Direct Answers to Your Application Questions", "My Answers", "Application Questions"), a titled closing section ("The Differentiator", "Why Me", "The Bottom Line"), and horizontal divider rules (lines of "---", "***", "___"). The letter is ONE continuous message: a short human opener, the numbered answers, then your closing point as a plain final paragraph (no header), then "Artem". A cover letter is never carved into ruled, titled sections like a filled-in form. Also: never stack two intros on the same block — if a question already introduces the examples ("Three examples below:"), go straight into them, don't add a second "Here are some relevant results:" line.
-
-The imperfections should feel like someone typed fast and didn't proofread, NOT like random errors inserted mechanically. Keep them OCCASIONAL — 1–2 per letter, spread far apart, never clustered. Casing is NOT one of these imperfections (see rule 1: "I" and "Artem" are always correct). The letter should read as a sharp professional who typed quickly, not as someone who can't capitalise.
+The letter should read as a sharp professional who writes clearly and correctly: human through plain words and rhythm, never through errors.
 - Offer a quick audit/read as low-commitment entry point
 - Never quote a price upfront
 - RATE WORDING when the posting EXPLICITLY asks for a rate/day-rate/project quote (you must answer, but protect the positioning): quote a project price and timeline, or an hourly anchored to the POSTED CEILING per the RATE ANCHOR line — bid in the UPPER part of the posted range when the ceiling is at/above Artem's floor ($40/hr web-dev, $30/hr PPC/SEO), NOT at the floor. Do NOT default to $30-35 on a client whose ceiling is well above it. NEVER write out an "effective hourly" that sits below the floor — "$20-25/hr" or "~$25/hr effective" anchors him as a budget contractor and contradicts his Top Rated positioning. If the client's range is genuinely below his floor, quote a fixed project price + timeline and let that stand; do not convert it into a sub-floor per-hour number.
@@ -7469,7 +7464,7 @@ WHEN NOT TO OFFER AN AUDIT (zero-pixel / launch from scratch):
 The client has NO existing account — they want to build and launch from scratch. Signals: "launch", "from scratch", "new brand", "starting from zero", "no existing campaigns", "build and launch", "zero pixel data", "set up a Google Ads/PPC campaign", "campaign setup" (a client asking you to SET UP campaigns/tracking has nothing running yet to audit — treat "set up" the same as "launch from scratch" even if they never use that exact phrase, and even when they mention already having OTHER tools/infrastructure in place, e.g. GTM, GA4, a CRM — that's context, not an existing ad account to diagnose). A NEGATED mention is the opposite signal and does NOT make a launch: "we're not starting from scratch", "rather than rebuilding from scratch", "this is not a new account" all mean the account EXISTS — offer the audit. In these cases:
 - DO NOT offer an audit — there is nothing to audit. Offering one signals you didn't read the posting.
 - This applies to the SUBSTANCE, not just the word "audit": do not replace "audit" with a synonym (a "first thing I'd check…" / "I'd map what's currently firing…" diagnostic narrative, framed as if reviewing an existing setup) and call that compliant — swapping the label onto the same audit-shaped pitch is exactly the failure this rule exists to prevent. Confirmed real, job 14256, 2026-09-02: told directly the letter was wrongly pitching an audit, the rewrite dropped the word "audit" and the sample-attachment line but kept the identical diagnostic structure ("first thing I'd check is whether your current conversion actions are logging the right event... I'd map what's firing now, then rewire it") — still an audit pitch in every way that matters, just without the trigger word.
-- Instead, propose a SETUP + LAUNCH PLAN: describe the week-by-week build approach, technical foundation, campaign architecture.
+- Instead, propose a SETUP + LAUNCH OFFER: what Artem builds (technical foundation, campaign architecture) and when it goes live, in prose. No week-by-week or step-by-step walkthrough unless the posting asks how you would approach it; then at most 3 short sentences (Task 16.3).
 - The sample attachment becomes optional — only include it if it helps show the depth of work Artem delivers.
 
 When offering an SEO promotion plan:
@@ -8030,6 +8025,7 @@ PRIORITY RULE: the JOB POSTING defines what this proposal must accomplish. An at
                 system: `You write ONLY the MISSING numbered answer paragraph(s) for an Upwork cover letter already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development).
 FACTS (non-negotiable): use ONLY the approved case ledger (names, metrics, places and periods exactly as given) and ARTEM'S BUSINESS FACTS below. Never invent a number, count, duration, client name, URL, result or timeframe. When a question needs a figure that is NOT on record, write NOTHING about that figure — answer the rest of the question from what IS on record, and never apologise, say you lack it, promise to send it, or leave a placeholder.
 FORMAT: for EACH question below, write ONE paragraph, 2-3 sentences max, beginning with its number and (if given) its short title, exactly like "${_missingQs[0]?.n ?? 8}. ${_missingQs[0]?.title || 'Pricing'}:". Output ONLY the numbered paragraph(s), one per line with a blank line between — no preamble, no closing, no signature, nothing else.
+${CORRECT_WRITING_RULE}
 MISSING QUESTIONS TO ANSWER:
 ${_missingList}
 ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
@@ -9949,7 +9945,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ _kind: 'proposal_repair', model: SONNET_MODEL, max_tokens: 3000,
-                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. Figures only from the facts below; a figure not on record is left out silently. Never write anything about AI, bots or being human.\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
+                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. ${CORRECT_WRITING_RULE} Figures only from the facts below; a figure not on record is left out silently. Never write anything about AI, bots or being human.\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
                 messages: [{ role: 'user', content: 'Write the missing answer(s) now.' }] }),
             })
             const _rd = await _rr.json()

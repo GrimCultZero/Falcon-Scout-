@@ -25,7 +25,8 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
   // ═══ 15.2 missing apostrophes ═══════════════════════════════════════════════════════════════
   // the cause: the prompt asked for it
   assert(!/occasional missing apostrophe/.test(SRC) && !/"thats" instead of "that's"/.test(SRC), '15.2 cause removed: the prompt no longer asks for an "occasional missing apostrophe"')
-  assert(/APOSTROPHES ARE NEVER A TYPO/.test(SRC), '15.2: the HUMAN WRITING STYLE block now says every contraction keeps its apostrophe')
+  // Task 16.1 replaced the 15.2 wording with a stricter one: no deliberate mistakes of any kind
+  assert(/every contraction keeps its apostrophe/.test(SRC), '15.2: the HUMAN WRITING STYLE block says every contraction keeps its apostrophe')
   assert(/never a dropped apostrophe/.test(SRC), '15.2: the chat answer instruction says it too')
 
   const CONTRACTIONS = [
