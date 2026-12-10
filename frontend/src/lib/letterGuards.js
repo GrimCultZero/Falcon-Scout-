@@ -617,6 +617,9 @@ export function findUnsolicitedLogistics(text, { postingText = '' } = {}) {
   const out = []
   for (const g of _LOGISTICS) {
     if (g.asked.test(p)) continue
+    // Task 15.1 (owner, 2026-12-10): the weekly + detailed monthly Looker Studio report is on record for ongoing
+    // management and may be the letter's "what you receive" line; it is not volunteered logistics.
+    if (g.kind === 'reporting cadence' && /\blooker\s+studio\b/i.test(t)) continue
     for (const re of g.res) {
       const m = t.match(re)
       if (m) { out.push({ kind: g.kind, phrase: m[0] }); break }
