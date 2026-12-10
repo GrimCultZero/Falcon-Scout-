@@ -2793,3 +2793,49 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
   letter sent before 2026-12-09) are not in it. A reply with no stored quality is judged by the rule on its text.
 - Nothing that writes a letter reads these results (record-only, tested).
 - Open decisions: whether a question mark alone should count as qualified; whether old replies should be backfilled.
+
+### 27.6 Task 15 follow-ups (owner decisions and fixes, 2026-12-10)
+- **Owner decisions on Task 14, all as proposed:** `letter_variant` is its own column; no "12 years" sentence inside a
+  Short reply; `boosted` NULL when unknown; any real question in the first reply = qualified (Outcomes override stays);
+  no backfill; rule 1 before rule 2; prices from the facts block. The takeover signal stays broad; `previewRestatesTitle`
+  stays at 65%.
+- **Fees in USD:** when the posting states money in another currency (CAD, £, €, AED, ...; `postingForeignCurrency`),
+  the prompt says to write "USD" next to every fee (`usdCurrencyNote`, generator, chat and Short reply). Record-only
+  `priceWithoutUsd`; ad spend and the posting's own figures are not fees.
+- **AI-wording read-checks are written.** "i'm not ai" (27300) and "imnotbot" (26383) are the client's code word, not our
+  disclaimer: classified as ordinary read-checks (`aiWording` stays as a label only), protected by `requiredStartPhrase`,
+  inserted by A.3, no owner note. `mentionsAiOrHuman` removes the client's exact requested phrases before it looks;
+  anything else about AI / bots / being human still fires.
+- **Reporting is on record (KB note #938):** ongoing management, Google Ads and SEO alike, comes with a weekly report and
+  a detailed monthly report in Looker Studio. In ARTEM'S BUSINESS FACTS and in rule C, for ongoing-management offers only,
+  never a one-off audit or the SEO plan; no other format or frequency. `findUnsolicitedLogistics` no longer flags a
+  reporting line that names Looker Studio.
+- **Missing apostrophes: the cause was the prompt.** HUMAN WRITING STYLE listed "occasional missing apostrophe" among the
+  deliberate typos since the first commit (June). It rarely fired until Sonnet 5.5 (2026-11-24): sent letters with a
+  dropped apostrophe went from 3-17% a month to 35% in November and 6 of 9 in December. Removed; the prompt and the chat
+  answer instruction now say contractions always keep their apostrophe. No strip touches apostrophes:
+  `tests/jobDetailHarness.cjs` bundles JobDetail.jsx with esbuild and runs the REAL generator / chat / Short reply chains
+  (copied from the source at test time); contractions, straight and curly, pass unchanged. Record-only
+  `missingApostrophe` (`findMissingApostrophes`; "its" only before a / the / not / been; "id" / "ill" left out).
+  The other deliberate typos ("alot", "the the", "some thing") are still in the prompt: owner decision.
+- **Short reply openers are never a template.** Sentence 1 is always the observation (typed or generated); sentence 2 is
+  the price / timing / availability answer (rule 1) or what Artem keeps and checks first, phrased for this account
+  (rule 2). The price comes first only when the posting says to start with it (`postingWantsPriceFirst`); a required
+  read-check phrase still comes first of all. `shortReplyRule1NoFigureFirst` became `shortReplyRule1NoFigureEarly`
+  (a figure within the first two sentences); new `shortReplyTemplateOpener` ("My management fee is", "My fee is",
+  "I'd keep your / the account history").
+- **Standard letters: 180-260 body words, 280 max**, numbered screening answers excluded (`standardBodyWords`); the old
+  "300-500 words when the posting asks questions" licence is gone. One receive line (it replaces any other "you get"
+  sentence) and ONE offer stated once, with its price and turnaround in that place; the RUNNING ACCOUNT close is the only
+  place the audit's price and turnaround appear. `_MANUAL_AUDIT_CLAIM_RE` now reads "done entirely by hand" on its own
+  (job 27555 got a second manual claim because "audit … by hand" was 63 characters apart). Record-only
+  `standardLetterTooLong` (generator path) and `offerStatedTwice` (the same price / turnaround in two sentences; the
+  credit-back sentence does not count). Baseline on the last 100 sent letters: median 286 body words, 51 over 280,
+  2 with the audit turnaround twice, 41 with a dropped apostrophe.
+- **Proof runs (10 Dec, CLI bridge, scratch copy):** Short replies follow the new order (28034 observation then fee with
+  "USD" on a CAD posting; 28223 rule 2 sentence written for the account, no stock wording; 28257 clean). Standard letters:
+  body words 281 (26601), 335 (27555, numbered answers excluded), 272 (28229), 243 (28257): the length rule moved them
+  (27555 was ~500) but did not reach 180-260 on two of four. 27555 has one offer, one manual claim, no labelled price line.
+  `missingDeliverableLine` now reads plural nouns ("reports"); it had misfired on the new reporting line.
+- **`tools/scratch_check.py --provider api|cli`** forces the AI provider on the scratch backend only; `ai_provider.json`
+  (repo root, shared with the live app) is never written, and the scratch Settings switch is a no-op.

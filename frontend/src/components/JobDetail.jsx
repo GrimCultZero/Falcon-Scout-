@@ -22,7 +22,7 @@ import { applyLiveSessionGuard } from '../lib/liveSession'
 import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
-import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, agencyReplacementNote, lettersV2Checks, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -331,6 +331,10 @@ const ARTEM_CAPACITY_FACT = 'Up to about 5 new projects per month. NEVER volunte
 // question is the correct, complete answer.
 const ARTEM_GEO_AEO_FACT = 'GEO/AEO (generative/answer-engine optimization — AI search visibility): describe the APPROACH only — entity clarity, structured data/schema, E-E-A-T signals, and how visibility in AI answers would be measured. There is NO measured result and NO confirmed case on record for GEO/AEO — never state, imply, or hint at a past result, a win, or a case for it. If the posting asks directly for a GEO/AEO result or example, say NOTHING about results: no apology, no disclaimer, no placeholder — just answer with the approach and move on.'
 
+// Task 15.1 (owner, 2026-12-10; KB note "Artem business facts - reporting"): what a client under ongoing
+// management gets as evidence afterwards. Ongoing management only, never a one-off audit; no other format.
+const ARTEM_REPORTING_FACT = 'for ONGOING MANAGEMENT clients, Google Ads and SEO alike: a weekly report and a detailed monthly report in Looker Studio. Offer it only with ongoing management, never with a one-off audit. Never promise any other format or frequency (no daily report, no change log, no separate dashboard access).'
+
 function buildArtemFactsBlock(contextText) {
   const t = (contextText || '').toLowerCase()
   const wantsShopify = /\bshopify\b/.test(t)
@@ -367,6 +371,8 @@ function buildArtemFactsBlock(contextText) {
     `• CAPACITY: ${ARTEM_CAPACITY_FACT}`,
     ``,
     `• FIXED FEES — exactly these when pricing is asked for: ${ARTEM_FIXED_FEES}`,
+    ``,
+    `• REPORTING: ${ARTEM_REPORTING_FACT}`,
     ``,
     `• LANDING-PAGE TURNAROUND and any OTHER retainer (web dev / site maintenance — never Google Ads or SEO, whose fees are fixed above): not fixed — give a specific, credible figure that fits THIS job's scope, positioned as a skilled non-US freelancer (fast delivery, strong value vs US agencies). Sensible anchors: a single landing page in ~2–4 business days; a maintenance retainer roughly $800–$2,500/mo depending on the number of sites and the workload described. Give a real number/range when asked — never a placeholder for these two.`,
   ].join('\n')
@@ -3227,7 +3233,10 @@ function _fixCaseCountClaim(text) {
 // (missingManualAuditClaim, decides whether to fire the enforcer) and
 // _ensureManualAuditClaim below (the deterministic fallback) share one
 // definition instead of two copies that can drift.
-const _MANUAL_AUDIT_CLAIM_RE = /\b(?:entirely|100\s?%|completely|fully|all)\s+manual(?:ly)?\b|\bmanual(?:ly)?\b[^.\n]{0,60}\bno\s+automat|\bby\s+hand\b[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\bby\s+hand\b|\bno\s+automat\w*[^.\n]{0,60}\bmanual(?:ly)?\b/i
+// Task 15.4 (2026-12-10, job 27555): "I can run a full audit of your Google Ads account within 1 working day, done
+// entirely by hand" puts 63 characters between "audit" and "by hand"; the 60-character window missed it and the
+// insert added a second manual claim. "done entirely by hand" is the claim on its own.
+const _MANUAL_AUDIT_CLAIM_RE = /\b(?:done\s+)?(?:entirely|completely|fully|all|100\s?%)\s+by\s+hand\b|\b(?:entirely|100\s?%|completely|fully|all)\s+manual(?:ly)?\b|\bmanual(?:ly)?\b[^.\n]{0,60}\bno\s+automat|\bby\s+hand\b[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\bby\s+hand\b|\bno\s+automat\w*[^.\n]{0,60}\bmanual(?:ly)?\b/i
 // A small pool so a fallback insertion doesn't read identically across every
 // non-compliant letter (same reasoning as _HIGHLIGHTS_LEADINS elsewhere in
 // this file). Picked deterministically by text length, not Math.random —
@@ -4108,6 +4117,8 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           effectiveSuffix += (_note ? `\n\n${_note}` : '') + `\n\n${LETTERS_V2_RULES}`
           const _agency = agencyReplacementNote(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_agency) effectiveSuffix += `\n\n${_agency}`
+          const _usd = usdCurrencyNote(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
+          if (_usd) effectiveSuffix += `\n\n${_usd}`
         }
         // Task 7.4 (owner, 2026-11-23, job 25615): the chat revision path must
         // receive the SAME deliverable rules, attachment inventory, offer-
@@ -4158,7 +4169,7 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           'When the user pastes one or more screening or "additional questions" from the job posting (a numbered list, or several distinct question sentences), you MUST produce a separate, standalone, paste-ready answer for EACH question — one at a time. This is the case EVEN IF the cover letter already covers the same material: the client pastes these into separate Upwork answer fields, so each answer must stand completely on its own. NEVER reply "this is already covered in the proposal" or "no separate answer needed" — that is wrong and unhelpful here; always write the actual answers.',
           'Put the answers inside <chat_reply>, one <answer> block per question, in the order asked. Format each exactly like this:',
           '<answer q="3-6 word label for this question">',
-          'the clean, paste-ready answer in Artem\'s conversational voice — correct casing (always capital "I", capitalised sentence starts), with at most 1 minor non-casing typo or punctuation quirk to sound human. Self-contained, complete on its own, NO "see above", NO "as mentioned", NO reference to the proposal or other answers. Plain text only, no markdown.',
+          'the clean, paste-ready answer in Artem\'s conversational voice — correct casing (always capital "I", capitalised sentence starts), with at most 1 minor non-casing typo or punctuation quirk to sound human (never a dropped apostrophe: always it\'s, that\'s, what\'s, you\'re). Self-contained, complete on its own, NO "see above", NO "as mentioned", NO reference to the proposal or other answers. Plain text only, no markdown.',
           '</answer>',
           'Emit exactly one <answer> block per question. The text inside each <answer> is what Artem copies straight into Upwork, so it must be clean and need zero editing. Any commentary you have goes in <remarks>, never inside <answer>.',
           'EXPERIENCE / PAST-WORK QUESTIONS — USE THE COVER LETTER\'S CASE-STUDY FORMAT (mandatory): when a question asks about recent or similar projects, relevant experience, past results, examples, or client references, the answer MUST carry 1-3 relevant case studies written EXACTLY as they are in the cover letter — the case name, its inline attachment notice, and its REAL figures. Format each on its own line, e.g. "FridgeFix (attached in profile highlights): local appliance repair in California, -92% cost per conversion and +1,405% conversions after purging wasted spend and tightening intent targeting." PDF cases keep "(attached as PDF)". Rules: (a) match the case DOMAIN to the question — PPC/Google Ads cases for an Ads question, SEO cases for an SEO question, web-dev cases for a build question; (b) always include the concrete numbers, never a vague "extensive experience with similar projects"; (c) use ONLY approved case studies and their real figures — never invent a client, a metric, or a vertical; (d) the answer must still stand alone, so briefly say what the work WAS, not just the result.',
@@ -6942,7 +6953,7 @@ function ProposalColumn({
       // briefly said "Do not pitch an audit as the product" — wrong, reverted.)
       const _runningAccount = _casePpcSignal ? postingHasRunningAccount(_postingTitleDesc) : null
       const _runningAccountNote = _runningAccount
-        ? `RUNNING ACCOUNT — CLOSE WITH THE AUDIT OFFER (owner rule, mandatory): the posting says the account is already running ("${_runningAccount.phrase}"). The LAST paragraph before "Artem" is the Google Ads audit offer, and it OPENS with the offer itself — "I can run a full audit of your Google Ads account within 1 working day" — then describes it: done entirely by hand, no automated tools, what it covers for THIS account, recent audit samples attached, with the $300 price only if this posting asks for pricing (the NO PRICING / RATE rules decide the price, never whether to offer). Never open it with how you run audits ("Every audit I run is done by hand…") — that describes an audit without offering one. Any plan, timeline, case study or first-steps answer comes BEFORE it. This is not a banned closing CTA — it is the required close.`
+        ? `RUNNING ACCOUNT — CLOSE WITH THE AUDIT OFFER (owner rule, mandatory): the posting says the account is already running ("${_runningAccount.phrase}"). The LAST paragraph before "Artem" is the Google Ads audit offer, and it OPENS with the offer itself — "I can run a full audit of your Google Ads account within 1 working day" — then describes it: done entirely by hand, no automated tools, what it covers for THIS account, recent audit samples attached, with the $300 price only if this posting asks for pricing (the NO PRICING / RATE rules decide the price, never whether to offer). Never open it with how you run audits ("Every audit I run is done by hand…") — that describes an audit without offering one. Any plan, timeline, case study or first-steps answer comes BEFORE it. This is not a banned closing CTA — it is the required close. It is also the ONLY place the audit's turnaround and price appear: never a separate "Audit price and turnaround:" line or a second offer elsewhere (Task 15.4, job 27555).`
         : ''
       // The mirror image of RUNNING ACCOUNT, and the gap that produced job 17538
       // (2026-10-07, owner: "it's a setup from scratch project … Instead generator
@@ -7040,6 +7051,7 @@ function ProposalColumn({
         postingInstructionsNote(_postingInstr),
         LETTERS_V2_RULES,
         agencyReplacementNote(`${job.title || ''}\n${fullDescription}`),
+        usdCurrencyNote(`${job.title || ''}\n${fullDescription}`),
       ].filter(Boolean).join('\n\n')
 
       // Is there FIRST-PARTY evidence about the client's own site in this prompt?
@@ -7396,11 +7408,11 @@ The goal is natural human inconsistency. Apply ALL of the following in every let
 
 2. MINOR TYPOS (1–2 per letter, never in numbers/client names/technical terms):
    Choose 1–2 of these per letter, distributed naturally (not back-to-back):
-   - occasional missing apostrophe: "its" instead of "it's", "thats" instead of "that's", "youre" instead of "you're"
    - occasional "alot" instead of "a lot"
    - occasional double word like "the the" caught and left in
    - a word split oddly: "some thing" instead of "something"
    Never make a typo in: competitor names, tool names (GA4, GTM, PMax), numbers, case study metrics, client company name.
+   APOSTROPHES ARE NEVER A TYPO (Task 15.2, 2026-12-10): every contraction keeps its apostrophe: it's, that's, what's, there's, you're, you'll, I'd, don't, doesn't, isn't. A dropped apostrophe ("thats", "whats", "theres") reads as careless, not human.
 
 3. CASUAL PUNCTUATION QUIRKS (1–2 per letter):
    - drop a comma in a place it's technically needed: "if the tracking is broken the algorithm guesses"
@@ -7422,7 +7434,7 @@ The imperfections should feel like someone typed fast and didn't proofread, NOT 
 - Never quote a price upfront
 - RATE WORDING when the posting EXPLICITLY asks for a rate/day-rate/project quote (you must answer, but protect the positioning): quote a project price and timeline, or an hourly anchored to the POSTED CEILING per the RATE ANCHOR line — bid in the UPPER part of the posted range when the ceiling is at/above Artem's floor ($40/hr web-dev, $30/hr PPC/SEO), NOT at the floor. Do NOT default to $30-35 on a client whose ceiling is well above it. NEVER write out an "effective hourly" that sits below the floor — "$20-25/hr" or "~$25/hr effective" anchors him as a budget contractor and contradicts his Top Rated positioning. If the client's range is genuinely below his floor, quote a fixed project price + timeline and let that stand; do not convert it into a sub-floor per-hour number.
 - Never use corporate signoffs like "Best regards", "Sincerely", "Looking forward"
-- Length: match the job's demands. HARD RULE: if the posting contains explicit signals that the client wants a SHORT answer — phrases like "just tell me X", "that's enough for me", "keep it brief", "don't send me an essay", "send a short note", "a short note", "brief note", "quick note", "a few sentences", "short message", "short intro", "keep it short" — cap the letter at 150 words maximum. When they ask for "a short note plus links/examples", the whole proposal is: 2-4 tight sentences on the relevant experience, then the requested links — nothing else. NO differentiator paragraph, NO multi-case block, NO separate rate/availability section unless they asked. Do not elaborate on every point. The client tested you by asking for brevity; failing it disqualifies you immediately. If the posting asks specific questions (hour estimates, tool lists, rate, availability, experience breakdown) — answer all of them fully, even if that means 300–500 words. If the posting is short and open-ended, keep it tight (100–150 words). Never truncate answers to specific questions just to stay short.
+- Length (Task 15.4, owner 2026-12-10): the letter body is 180-260 words, never more than 280. Numbered screening / application answers do NOT count toward this (they have their own space, 2-3 sentences each). A long letter is not read: when you are over, cut the method walkthrough and any second case before you cut an answer to a question. HARD RULE: if the posting contains explicit signals that the client wants a SHORT answer — phrases like "just tell me X", "that's enough for me", "keep it brief", "don't send me an essay", "send a short note", "a short note", "brief note", "quick note", "a few sentences", "short message", "short intro", "keep it short" — cap the letter at 150 words maximum. When they ask for "a short note plus links/examples", the whole proposal is: 2-4 tight sentences on the relevant experience, then the requested links — nothing else. NO differentiator paragraph, NO multi-case block, NO separate rate/availability section unless they asked. If the posting asks specific questions (hour estimates, tool lists, rate, availability, experience breakdown) — answer every one, briefly, inside the same budget (or as numbered answers, which do not count). If the posting is short and open-ended, keep it tight (100–150 words). Never drop an answer to a specific question just to stay short.
   BUDGET-BASED LENGTH CAP (mandatory): For fixed-price jobs where the budget is under $1,000, cap the letter at 200 words. A low fixed-price client is evaluating proposals quickly — a long letter signals that you don't understand the scope, or that you're trying to compensate for weak fit with volume. Under $1,000 flat: make your point in 150-200 words, one case study max, clean close. Over $1,000 flat or any hourly job: normal length rules apply. If the budget is not specified or unclear, apply normal length rules.
 - Sound like a human, not AI
 - PLAIN TEXT ONLY — absolutely no markdown: no **bold**, no *italic*, no ## headings, no asterisks of any kind. Use plain dashes or line breaks for lists.
@@ -9834,7 +9846,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         } catch (_) { /* no recent openers: previewRepeatsRecent is skipped */ }
         const _pv = previewWarnings(text, { title: job?.title || '', description: fullDescription, recent: _recent,
           phrases: _postingInstr.readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase) })
-        const _v2 = [...lettersV2Checks(text, { postingText: `${job?.title || ''}\n${fullDescription}` }), ..._pv.codes]
+        const _v2 = [...lettersV2Checks(text, { postingText: `${job?.title || ''}\n${fullDescription}`, standard: true, screeningAnswers: !!(inlineScreening || applicationChecklist) }), ..._pv.codes]
         if (_v2.length) {
           console.warn(`[Falcon] Letters v2 checks (record-only): ${_v2.join(', ')}`)
           _recordViolations('generator', job?.id, _v2)
@@ -10245,9 +10257,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
                   {_liveReadNotes.map((n, i) => (
                     <li key={`rc${i}`}>{n.why === 'answer'
                       ? <>The posting asks every applicant: “{n.ask}”. Only you can answer this; add it if the letter does not.</>
-                      : n.why === 'ai-wording'
-                        ? <>The posting asks applicants to write “{n.phrase}”. Not written: letters never say anything about AI, bots or being human. Your call.</>
-                        : <>The posting asks for “{n.phrase}” at the start of the first screening answer. Check it is there.</>}
+                      : <>The posting asks for “{n.phrase}” at the start of the first screening answer. Check it is there.</>}
                     </li>
                   ))}
                 </ul>

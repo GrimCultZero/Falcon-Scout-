@@ -307,13 +307,14 @@ export function classifyPostingInstructions(text) {
  * found none, and never when it is a trap's target or a statement about AI / being human.
  */
 export function requiredStartPhrase(instr, fallback = null) {
-  const r = (instr && instr.readChecks || []).find(x => x.kind === 'phrase' && !x.aiWording && (x.position === 'start' || x.position === 'first_line'))
+  // Task 15.1 (owner, 2026-12-10): an AI-wording read-check ("i'm not ai", "imnotbot") is the client's code
+  // word and is written like any other; only a trap's target is refused.
+  const r = (instr && instr.readChecks || []).find(x => x.kind === 'phrase' && (x.position === 'start' || x.position === 'first_line'))
   if (r) return r.phrase
   if (!fallback) return null
   const f = String(fallback).toLowerCase()
   if ((instr && instr.aiTraps || []).some(t => t.target && t.target.toLowerCase() === f)) return null
-  if ((instr && instr.readChecks || []).some(x => x.aiWording && x.phrase.toLowerCase() === f)) return null
-  return AI_WORDING_RE.test(fallback) ? null : fallback
+  return fallback
 }
 
 const _POS_TEXT = {
@@ -331,7 +332,8 @@ export function postingInstructionsNote(instr) {
   const out = []
   for (const r of instr.readChecks || []) {
     if (r.kind === 'phrase' && r.aiWording) {
-      out.push(`- The posting asks applicants to write "${r.phrase}". Do NOT write it: Artem never writes anything about AI, bots or being human in a letter. Leave it out entirely; Artem is shown a note and decides himself.`)
+      // Task 15.1 (owner, 2026-12-10): the client's own code word, written exactly; nothing about AI around it.
+      out.push(`- The posting asks every applicant to include: "${r.phrase}" ${_POS_TEXT[r.position] || _POS_TEXT.anywhere}. It is the client's read-check code word: write it exactly as given (same spelling, same capitals) and nothing else about it. Do NOT explain it, comment on it or add anything about AI, bots, being human or a real person anywhere in the letter.`)
     } else if (r.kind === 'phrase') {
       out.push(`- The posting asks every applicant to include: "${r.phrase}" ${_POS_TEXT[r.position] || _POS_TEXT.anywhere}. Write it exactly as given (same spelling, same capitals). Do it naturally; never explain why it is there.`)
     } else {
@@ -422,7 +424,6 @@ export function applyPostingInstructions(letter, instr, { postingText = '' } = {
   const checks = (instr.readChecks || []).slice().reverse()
   for (const r of checks) {
     if (r.kind === 'answer') { res.needsOwner.push({ ask: r.ask, position: r.position, why: 'answer' }); continue }
-    if (r.aiWording) { if (!_phraseIn(text, r.phrase)) res.needsOwner.push({ phrase: r.phrase, position: r.position, why: 'ai-wording' }); continue }
     if (r.position === 'first_answer') { if (!_phraseIn(text, r.phrase)) res.needsOwner.push({ phrase: r.phrase, position: r.position, why: 'first-answer' }); continue }
     const ok = r.position === 'start' ? _startsWithPhrase(text, r.phrase) : _phraseIn(_span(text, r.position), r.phrase)
     if (ok) {
@@ -454,17 +455,23 @@ export function applyPostingInstructions(letter, instr, { postingText = '' } = {
 // the technical SEO audit (#419: issues numbered and prioritised High / Medium, each with business
 // impact, the URLs affected and an implementation-ready fix; $700), the 3-month SEO promotion plan
 // (#430: deliverables, costs, link-building budget, basic site audit, competitor overview; 2 working
-// days), ongoing Google Ads management (full setup within 5 working days). A change log or a weekly
-// report is NOT on record: the prompt may not promise one (decision for the owner, REPORT Part 1).
+// days), ongoing Google Ads management (full setup within 5 working days). Task 15.1 (owner, 2026-12-10):
+// ongoing management (Google Ads and SEO) comes with a weekly report and a detailed monthly Looker Studio
+// report (ARTEM'S BUSINESS FACTS, KB note). Allowed for ongoing-management offers only, never a one-off audit;
+// no other format or frequency. A change log is still NOT on record.
 export const LETTERS_V2_RULES = `WHAT THE CLIENT RECEIVES (every letter, one concrete line):
-- Say what the client gets (the deliverable), and what they can check afterwards. Use ONLY deliverables on record: the Google Ads audit (prioritized fixes, a PMax relaunch action plan, a wasted-spend breakdown; done by hand within 1 working day), the technical SEO audit (issues numbered and prioritized High / Medium, each with its business impact, the exact URLs affected and an implementation-ready fix), the 3-month SEO promotion plan (deliverables, costs, link-building budget, a basic site check and a competitor overview), ongoing Google Ads management (full setup within 5 working days). Never promise a change log, a weekly or monthly report, a dashboard or a call: none is on record.
+- Say what the client gets (the deliverable), and what they can check afterwards. Use ONLY deliverables on record: the Google Ads audit (prioritized fixes, a PMax relaunch action plan, a wasted-spend breakdown; done by hand within 1 working day), the technical SEO audit (issues numbered and prioritized High / Medium, each with its business impact, the exact URLs affected and an implementation-ready fix), the 3-month SEO promotion plan (deliverables, costs, link-building budget, a basic site check and a competitor overview), ongoing Google Ads management (full setup within 5 working days). For ONGOING MANAGEMENT only (Google Ads or SEO), the evidence afterwards is on record: a weekly report and a detailed monthly report in Looker Studio. Never offer those reports with a one-off audit, and never promise any other format or frequency (no daily report, no change log, no separate dashboard access) or a call.
+- ONE receive line in the whole letter: it REPLACES any other "you get" / "you'll receive" / "I'll send you" sentence, never adds to one.
+ONE OFFER, STATED ONCE: the audit / SEO plan / management offer appears in ONE place (offer first, then what it covers, then proof), with its turnaround and its price (only when pricing is asked) in that same place. Never a separate labelled "Audit price and turnaround:" line next to an offer paragraph, and never the same price or turnaround twice (the sentence saying the audit fee is credited back may name the fee again).
 - When the work involves implementation, say in the same line what Artem does himself and what the client's developer / team does (e.g. "I make the account changes myself; the site fixes come to your developer as tickets with the URLs").
 ONE PROOF LINE THE CLIENT CAN CHECK:
 - When you cite a case, point to the ONE metric in it that matches this brief, and say where to see it (e.g. "The attached Skin Reboot case shows PMax ROAS (17.51) separately from overall ROAS (15.04)."). Only figures from the case facts block. Prefer ONE best-matching case over several, unless the posting asks for more.
 NEVER write anything about AI, bots, being human, "a real person" or "not ChatGPT".`
 
 const RECEIVE_RE = /\byou(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:get|receive|have|see|end\s+up\s+with)\b|\byou\s+(?:get|receive)\b|\bwhat\s+you(?:['’]d|\s+would)?\s+(?:get|receive)\b|\bi(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:send|deliver|hand\s+(?:you\s+)?(?:over|back)|share|give\s+you|prepare|write\s+up|document)\b|\b(?:delivered|comes?|arrives?)\s+(?:to\s+you\s+)?as\b|\bdeliverables?\b|\bends?\s+(?:in|with)\s+(?:a|an)\b|\bgo(?:es)?\s+to\s+your\s+(?:developer|team|dev)\b|\byour\s+(?:developer|dev\s+team|team)\s+(?:gets?|receives?|can\s+implement)\b|\bso\s+you\s+can\s+see\s+(?:exactly\s+)?what\b/i
-const DELIVERABLE_NOUN_RE = /\b(?:report|audit|plan|roadmap|list|tickets?|map|spreadsheet|sheet|doc(?:ument)?|pdf|summary|breakdown|findings|fix(?:es)?|recommendations?|change\s*log|log|deck|checklist|samples?|setup|structure|campaigns?)\b/i
+// plurals too (Task 15 proof, job 28034: "You get weekly and detailed monthly Looker Studio reports" was not read as a
+// deliverable because only "report" was listed)
+const DELIVERABLE_NOUN_RE = /\b(?:(?:report|audit|plan|roadmap|list|ticket|map|spreadsheet|sheet|doc(?:ument)?|pdf|breakdown|recommendation|change\s*log|log|deck|checklist|sample|setup|structure|campaign)s?|summar(?:y|ies)|findings|fix(?:es)?)\b/i
 const _sentences = (t) => String(t || '').split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(Boolean)
 
 /** C (record-only): true when no sentence says what the client receives. */
@@ -614,13 +621,133 @@ export function previewWarnings(letter, { title = '', description = '', recent =
   }
 }
 
-// The checks for Part 1, in one place, for the generator and the chat path (record-only codes).
-export function lettersV2Checks(letter, { postingText = '' } = {}) {
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// Task 15 (2026-12-10): record-only safety nets
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+// 15.2 A contraction written without its apostrophe ("thats", "whats", "theres"). The cause was the generator
+// prompt itself (HUMAN WRITING STYLE asked for an "occasional missing apostrophe" since June; Sonnet 5.5 took it
+// literally from late November). The prompt no longer asks; this only records what still slips through.
+// "its" counts only before a / the / not / been (the possessive is rarely followed by those); "ID" / "IM" in
+// capitals are identifiers; "ill" and "id" are left out (real words: "caller id").
+const MISSING_APOSTROPHE_RE = /\b(theres|whats|thats|dont|doesnt|didnt|cant|wont|isnt|arent|wasnt|werent|youre|youll|youd|youve|im|ive|its(?=\s+(?:a|the|not|been)\b))\b/gi
+/** 15.2 (record-only): the apostrophe-less contractions in the letter, e.g. ["thats", "whats"]. */
+export function findMissingApostrophes(letter) {
+  const out = []
+  for (const m of String(letter || '').matchAll(MISSING_APOSTROPHE_RE)) {
+    if (/^(?:IM)$/.test(m[1])) continue
+    out.push(m[1])
+  }
+  return out
+}
+
+// 15.1 The posting states its budget in a currency other than USD: Artem's fees are in USD, so every quoted
+// fee says so ("$700 USD"). A prompt note, plus a record-only check on the letter.
+const FOREIGN_CURRENCY_RE = /\b(?:CAD|AUD|NZD|EUR|GBP|AED|SGD|INR|ZAR|CHF|SEK|NOK|DKK|HKD|JPY|MXN|SAR|QAR|PLN|CZK|ILS)\b|[£€₹]|\b(?:CA|AU|NZ|C|A|S)\$|\b(?:euros?|pounds\s+sterling|canadian\s+dollars?|australian\s+dollars?|dirhams?|rupees?|riyals?)\b/i
+/** The foreign currency the posting's budget is stated in (the first one named), or null. */
+export function postingForeignCurrency(postingText) {
+  const m = String(postingText || '').match(FOREIGN_CURRENCY_RE)
+  return m ? m[0] : null
+}
+export function usdCurrencyNote(postingText) {
+  const cur = postingForeignCurrency(postingText)
+  return cur ? `CURRENCY: this posting states money in ${cur}. Artem's fees are in US dollars: whenever you quote one of his fees, write "USD" right next to the figure (e.g. "$300 USD", "$700 USD for the first month"). Never convert a fee into ${cur}.` : ''
+}
+const _FEE_RE = /\$\s?\d{1,3}(?:,\d{3})*(?:\.\d+)?(?![\d,]*\d)(?!\s*(?:k\b|[kK]\s|\/\s*(?:hr|hour)))/g
+/** 15.1 (record-only): Artem's fee figures quoted without "USD" next to them, on a posting in another currency. */
+export function priceWithoutUsd(letter, postingText) {
+  if (!postingForeignCurrency(postingText)) return []
+  const t = String(letter || '')
+  const out = []
+  for (const m of t.matchAll(_FEE_RE)) {
+    const before = t.slice(Math.max(0, m.index - 6), m.index)
+    const after = t.slice(m.index + m[0].length, m.index + m[0].length + 6)
+    if (/\bUS\s*$|USD\s*$/i.test(before) || /^\s*USD\b/i.test(after)) continue
+    // ad spend / budgets are not Artem's fees ("$12,500 in monthly spend", "$5k budget")
+    if (/^\s*(?:\/\s*mo(?:nth)?\s+|a\s+month\s+|per\s+month\s+|monthly\s+)?(?:in\s+)?(?:(?:monthly|ad|ads)\s+)?(?:spend|budget|revenue|sales)\b/i.test(t.slice(m.index + m[0].length, m.index + m[0].length + 40))) continue
+    // a figure the posting itself states is the client's, not a fee ("your $5,000 budget")
+    const n = m[0].replace(/[\s$]/g, '')
+    if (String(postingText).includes(n)) continue
+    out.push(m[0].trim())
+  }
+  return out
+}
+
+// 15.4 A standard letter's length, EXCLUDING the numbered screening answers (they have their own space) and
+// the "Artem" signature. Target 180-260 words; the check fires over 280.
+export const STANDARD_TARGET_MIN = 180
+export const STANDARD_TARGET_MAX = 260
+export const STANDARD_MAX_WORDS = 280
+const _wc = (t) => (String(t || '').match(/[A-Za-z0-9$€£%][\w$€£%'’.,/+-]*/g) || []).length
+/**
+ * Words in the letter body. With screeningAnswers, the paragraphs that open with a screening question's number
+ * ("1. ", "2) ") and everything up to the next un-numbered paragraph are left out.
+ */
+export function standardBodyWords(letter, { screeningAnswers = false } = {}) {
+  const paras = String(letter || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/)
+  const kept = paras.filter(p => !(screeningAnswers && /^\s*(?:\*\*)?\d{1,2}\s*[.)]/.test(p)))
+  return _wc(kept.join('\n\n').replace(/\n\s*Artem\s*$/i, ''))
+}
+/** 15.4 (record-only): true when a standard letter's body runs past STANDARD_MAX_WORDS. */
+export function standardLetterTooLong(letter, opts = {}) {
+  return standardBodyWords(letter, opts) > STANDARD_MAX_WORDS
+}
+
+// 15.4 The same deliverable's price or turnaround stated more than once (job 27555: "Audit price and turnaround:
+// $300 fixed, 1 working day." and later "I can run a full audit … within 1 working day"). One sentence per figure;
+// the credit-back sentence ("the $300 audit fee is credited back") is not a second statement of the price.
+const _OFFER_FIGURES = [
+  ['$300', /\$\s?300\b/],
+  ['$700', /\$\s?700\b/],
+  ['$600', /\$\s?600\b/],
+  ['$1,050', /\$\s?1,?050\b/],
+  ['1 working day', /\b(?:1|one)\s+(?:full\s+)?working\s+day\b/i],
+  ['2 working days', /\b(?:2|two)\s+working\s+days\b/i],
+  ['5 working days', /\b(?:5|five)\s+working\s+days\b/i],
+]
+/** 15.4 (record-only): the figures (prices / turnarounds) stated in more than one sentence, e.g. ["1 working day"]. */
+export function offerStatedTwice(letter) {
+  const sents = _sentences(String(letter || '').replace(/\r\n?/g, '\n'))
+    .filter(s => !/\bcredit(?:ed)?\b|\bdeducted\b|\bcounts?\s+(?:toward|towards|against)\b/i.test(s))
+  const out = []
+  for (const [label, re] of _OFFER_FIGURES) {
+    if (sents.filter(s => re.test(s)).length > 1) out.push(label)
+  }
+  return out
+}
+
+// 15.1 The client's own requested phrases ("i'm not ai", "imnotbot") are their code words, never our disclaimer:
+// they are taken out before mentionsAiOrHuman looks at the letter. Everything else about AI / being human fires.
+function _withoutRequestedPhrases(letter, postingText) {
+  let t = String(letter || '')
+  if (!postingText) return t
+  let instr
+  try { instr = classifyPostingInstructions(postingText) } catch (_) { return t }
+  for (const r of instr.readChecks || []) {
+    if (r.kind !== 'phrase' || !r.phrase) continue
+    const p = _stripEndPunct(r.phrase).replace(/[‘’]/g, "'")
+    const re = new RegExp(_esc(p).replace(/'/g, "['’]?").replace(/\s+/g, '\\s+'), 'gi')
+    t = t.replace(re, ' ')
+  }
+  return t
+}
+export function mentionsAiOrHuman(letter, postingText = '') {
+  const t = _withoutRequestedPhrases(letter, postingText)
+  return AI_WORDING_RE.test(t) && /\b(?:i['’]?m|i\s+am|not|human|person|written\s+by)\b/i.test(t)
+}
+
+// The checks for Part 1 (and Task 15), in one place, for the generator, the chat path and Short reply
+// (record-only codes). `standard` adds the standard-letter length check (the generator path only).
+export function lettersV2Checks(letter, { postingText = '', standard = false, screeningAnswers = false } = {}) {
   const codes = []
   if (missingDeliverableLine(letter)) codes.push('missingDeliverableLine')
   if (agencyTakeoverMissingKeep(letter, postingText)) codes.push('agencyTakeoverMissingKeep')
   if (caseWithoutSpecificMetric(letter).length) codes.push('caseWithoutSpecificMetric')
-  if (AI_WORDING_RE.test(letter) && /\b(?:i['’]?m|i\s+am|not|human|person|written\s+by)\b/i.test(letter)) codes.push('mentionsAiOrHuman')
+  if (mentionsAiOrHuman(letter, postingText)) codes.push('mentionsAiOrHuman')
+  if (findMissingApostrophes(letter).length) codes.push('missingApostrophe')
+  if (priceWithoutUsd(letter, postingText).length) codes.push('priceWithoutUsd')
+  if (offerStatedTwice(letter).length) codes.push('offerStatedTwice')
+  if (standard && standardLetterTooLong(letter, { screeningAnswers })) codes.push('standardLetterTooLong')
   return codes
 }
 export { AI_WORDING_RE }

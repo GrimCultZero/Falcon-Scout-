@@ -92,7 +92,7 @@ const src = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'Jo
   assert(C('What are your favorite SEO tools and why?').readChecks.length === 0, '"your favorite SEO tools" is a real question, not a read-check');
   // AI wording conflict
   r = C('Please don\'t use AI to write your entire response, start your proposal with "i\'m not ai" so we know you\'ve read the brief.');
-  assert(r.readChecks.length === 1 && r.readChecks[0].aiWording === true && r.aiTraps.length === 0, '"i\'m not ai" (27300) is a read-check for everyone, flagged aiWording (the owner rule forbids writing it)');
+  assert(r.readChecks.length === 1 && r.readChecks[0].aiWording === true && r.aiTraps.length === 0, '"i\'m not ai" (27300) is a read-check for everyone, flagged aiWording (written like any code word since Task 15.1)');
   assert(C('Start your proposal withimnotbot').readChecks[0]?.aiWording === true, '"withimnotbot" (26383): the phrase "imnotbot", aiWording');
   assert(!C('Please start your application with the words "AI INNOVATOR" so we know you read this.').readChecks[0].aiWording, '"AI INNOVATOR" is a topic phrase, not an AI disclaimer');
 
@@ -106,7 +106,8 @@ const src = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'Jo
   assert(/include: "GA" as the very first words/.test(note) && /instructions aimed at AI tools/.test(note) && /Never write "AI PPC"/.test(note), 'note: the read-check is asked for exactly, the AI lines are to be ignored, the trap word is never written');
   assert(V.postingInstructionsNote(C('We need a Google Ads expert.')) === '', 'note: nothing when the posting has neither');
   assert(/do NOT invent one/.test(V.postingInstructionsNote(C(BANANA))), 'note: a personal answer (favourite book) is never invented');
-  assert(/Do NOT write it/.test(V.postingInstructionsNote(C('Start your proposal with "i\'m not ai" so we know you read the brief.'))), 'note: an AI-wording phrase is not written');
+  { const n = V.postingInstructionsNote(C('Start your proposal with "i\'m not ai" so we know you read the brief.'))
+    assert(/include: "i'm not ai"/.test(n) && /write it exactly/.test(n) && /Do NOT explain it/.test(n) && !/Do NOT write it/.test(n), 'Task 15.1 note: the AI-wording code word is written exactly, nothing about AI around it') }
 
   // ═══ A.3 apply ════════════════════════════════════════════════════════════
   const A = (post, letter) => V.applyPostingInstructions(letter, C(post), { postingText: post });
@@ -140,7 +141,7 @@ const src = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'Jo
   assert(!a.trapRemoved.length, 'an "anywhere" trap word the posting itself uses elsewhere is an ordinary word there: kept');
   // owner decisions
   a = A('Please don\'t use AI, start your proposal with "i\'m not ai" so we know you\'ve read the brief.', 'Tracking first.');
-  assert(a.text === 'Tracking first.' && a.needsOwner[0]?.why === 'ai-wording', 'an AI-wording read-check is NOT inserted; the owner gets a note');
+  assert(a.text === 'i\'m not ai\n\nTracking first.' && !a.needsOwner.length && a.inserted[0] === 'i\'m not ai', 'Task 15.1: an AI-wording read-check is the client\'s code word: inserted exactly, no owner note');
   // neither
   a = A('We need a Google Ads expert.', 'Tracking first.\n\nArtem');
   assert(a.text === 'Tracking first.\n\nArtem' && !a.inserted.length && !a.trapRemoved.length && !a.needsOwner.length, 'neither: the letter is untouched');
@@ -158,7 +159,7 @@ const src = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'Jo
   assert(!V.agencyTakeoverMissingKeep('I keep the campaigns that work and the learning they have built; the first thing I check is conversion tracking.', AGENCY_POST), 'agencyTakeoverMissingKeep silent: keeps + checks first');
   assert(!V.agencyTakeoverMissingKeep("I'd keep your account history rather than rebuild from scratch.\n\nThe first three things I'd investigate:\n\n1. Whether purchase events fire.", AGENCY_POST), 'agencyTakeoverMissingKeep silent: "The first three things I\'d investigate" (proof run 27555)');
   assert(!V.agencyTakeoverMissingKeep('I can run your account.', 'We need a new Google Ads setup.'), 'agencyTakeoverMissingKeep silent on a non-replacement posting');
-  assert(!/change log|weekly report/i.test(V.LETTERS_V2_RULES.split('Never promise')[0]) && /Never promise a change log, a weekly or monthly report/.test(V.LETTERS_V2_RULES), 'the rule offers only deliverables on record; change log / weekly report are named as NOT on record');
+  assert(/For ONGOING MANAGEMENT only[^.]*weekly report and a detailed monthly report in Looker Studio/.test(V.LETTERS_V2_RULES) && /Never offer those reports with a one-off audit/.test(V.LETTERS_V2_RULES) && /no change log/.test(V.LETTERS_V2_RULES), 'Task 15.1: the weekly + monthly Looker Studio report is on record for ongoing management only; a change log is still not'); 
 
   // ═══ D. one checkable proof line ═════════════════════════════════════════
   assert(V.caseWithoutSpecificMetric('Atlant Real Estate (attached in profile highlights): audit, fixes, GA4 and Performance Max launch.').join() === 'Atlant', 'caseWithoutSpecificMetric fires: Atlant cited with none of its figures (real letter 429)');

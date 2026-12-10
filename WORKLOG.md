@@ -11774,3 +11774,35 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   column, no "12 years" sentence in Short reply, boosted NULL when unknown, the "qualified" reply rule, backfill of old
   replies, rule 1 share (26%), how broad the takeover signal is, AI-wording read-checks, the 65% preview threshold, and
   change log / weekly report not in the KB.
+
+## 2026-12-10 — Task 15: Task 14 follow-ups (branch feature/letters-v2-fixes)
+- Task 14 was already merged (ce5a67e); branch cut from main.
+- 15.2 apostrophes: the cause was the generator prompt (HUMAN WRITING STYLE asked for an "occasional missing apostrophe"
+  since June; Sonnet 5.5 obeys it). Counts on a DB copy: last 100 generations (18 Nov - 7 Dec) 31 with a hit (thats 13,
+  its 8, whats 4, theres 2, isnt 2, youre 1, doesnt 1); last 100 sent letters 41 (its 24, thats 12, theres 2, whats 1,
+  youre 1, doesnt 1, id 1 = "caller id", a false positive). Sent letters by month: Jun 17%, Jul 3%, Aug 9%, Sep 4%,
+  Oct 14%, Nov 35%, Dec 6/9. Fixed in the prompt; record-only missingApostrophe; new tests/jobDetailHarness.cjs runs the
+  real chains (esbuild bundle of JobDetail.jsx) and proves contractions pass unchanged.
+- 15.1: AI-wording read-checks written (27300, 26383); USD note + priceWithoutUsd; weekly + detailed monthly Looker
+  Studio report in the facts block and rule C, KB note #938 (backup before the write:
+  C:\Users\syzov\Dropbox\FalconScoutBackups\upwork_jobs-20261210-1317.db).
+- 15.3 Short reply: observation first, the answer / keep-and-check second; shortReplyRule1NoFigureEarly,
+  shortReplyTemplateOpener.
+- 15.4 standard letters: 180-260 body words (280 max, numbered answers excluded), one receive line, one offer stated
+  once; manual-audit detector reads "done entirely by hand"; standardLetterTooLong, offerStatedTwice record-only.
+- Gotcha found by the harness: a single-quoted JS string in JobDetail.jsx with an unescaped apostrophe breaks the build
+  (my own edit; Vite would have failed too). The harness bundles the file on every test run, so this now fails a test.
+- Proof generations NOT run: the CLI bridge was down (bridge-status up:false, nothing listening on 27184; 27183 held by
+  PID 29280). The one attempt on a scratch copy got 502 from /claude; 0 model calls completed. The bridge was not touched.
+
+## 2026-12-10 (later) — Task 15 proof runs
+- Bridge came back; the 7 proofs ran on a scratch copy through it (`scratch_check --copy-live --provider cli`).
+  11 bridge calls: 3 Short replies + 4 standard letters x 2 (each standard generate also runs a job_classify pass).
+  An attempt on the API provider first failed: Anthropic answered "credit balance is too low" (0 tokens spent).
+- New `scratch_check --provider` flag: ai_provider.json is shared with the live app, so a scratch run must never write it.
+- Results: no dropped apostrophes in any of the 7. Short reply 28223 ran to 127 words (cap 110; Task 14's run was 96).
+  Standard bodies 281 / 335 / 272 / 243: shorter than before (27555 was ~500) but 2 of 4 still over 280. 28229 and the
+  28257 standard letter wrote "alot" (the deliberate-typo instruction still in the prompt: owner decision).
+- Fixed: missingDeliverableLine missed plural nouns, so the new "Looker Studio reports" line counted as no deliverable.
+- Gotcha: scratch_check's Vite child can die on its own (seen once, after a page reload); restart it alone with
+  FALCON_BACKEND_URL=http://localhost:8001 npm run dev -- --port 5190 --strictPort, and stop the node child by PID after.

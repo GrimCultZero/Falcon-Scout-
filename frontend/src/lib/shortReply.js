@@ -4,17 +4,22 @@
 // no pleasantries, no greeting line, signed "Artem". Part 1 still applies, compactly: one "what you get" line, at most
 // one checkable proof line, the posting's read-check (A.3 inserts a missing one after generation).
 //
-// The FIRST LINE is chosen by rule, and the rule used is recorded (generations / proposals.first_line_rule):
-//   1  the posting asks Artem directly about price / what is included / timing / availability -> answer those first,
-//      with the real figures from the facts block
-//   2  agency replacement / takeover (lettersV2.postingIsAgencyReplacement) -> what Artem keeps and what he checks first
-//   3  otherwise -> the owner's observation (typed in the Short reply box), or one the generator writes
+// The OPENING is chosen by rule, and the rule used is recorded (generations / proposals.first_line_rule).
+// Task 15.3 (2026-12-10): sentence 1 is ALWAYS the observation (the owner's typed sentence, or one the generator
+// writes), specific to this client; a fixed rule-1 / rule-2 sentence in first place would make every Short reply of
+// that type open identically (clients archive same-opening proposals; previewRepeatsRecent would fire). Sentence 2:
+//   1  the posting asks Artem directly about price / what is included / timing / availability -> the answer, with the
+//      real figures from the facts block (exception: the posting says to START with the price -> price first)
+//   2  agency replacement / takeover (lettersV2.postingIsAgencyReplacement) -> what Artem keeps and what he checks
+//      first, phrased for this account
+//   3  otherwise -> what he would do first
+// A read-check phrase the posting requires first always comes first (A.3 inserts it when missing).
 // Then: what he would do first, one receive line, at most one proof line, one direct question the client can answer
 // in a line, "Artem".
 //
 // Every check here is RECORD-ONLY. The only text-changing steps on a Short reply are the ones every letter already
 // has (markdown / dash cleanup, the never-state-what-Artem-lacks strip, the placeholder gate) plus A.3.
-import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote } from './lettersV2.js'
+import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote } from './lettersV2.js'
 
 export const SHORT_MIN_WORDS = 60
 export const SHORT_MAX_WORDS = 110
@@ -70,6 +75,13 @@ export function directQuestions(postingText) {
   return { asks: [...asks], lines }
 }
 
+// "Start your proposal with your hourly rate" / "Begin your application by stating your fixed price": the posting
+// itself puts the price first (Task 15.3 exception).
+const PRICE_FIRST_RE = /\b(?:start|begin|open|lead)\s+(?:off\s+)?(?:your\s+|the\s+)?(?:proposal|application|reply|response|bid|cover\s+letter|message)?\s*(?:with|by)\s+(?:stating\s+|giving\s+|quoting\s+|including\s+|telling\s+(?:us|me)\s+|sharing\s+)?(?:your\s+|a\s+|the\s+)?(?:(?:hourly|fixed|total|monthly|proposed|expected|estimated|flat)\s+)?(?:price|pricing|rate|quote|fee|cost|budget)\b/i
+export function postingWantsPriceFirst(postingText) {
+  return PRICE_FIRST_RE.test(String(postingText || ''))
+}
+
 /** 1 / 2 / 3, the rule that picks the first line (see the header). */
 export function firstLineRule(postingText) {
   if (directQuestions(postingText).asks.length) return 1
@@ -81,12 +93,23 @@ export function cleanObservation(s) {
   return String(s || '').replace(/\s+/g, ' ').trim().slice(0, 400)
 }
 
+// Task 15.3: the first sentence never has a fixed shape. These are the shapes the 2026-12-09 proof runs fell into.
+export const TEMPLATE_OPENER_RE = /^(?:my\s+(?:management\s+)?fee\s+is|i(?:['’]d|\s+would)\s+keep\s+(?:your|the)\s+account\s+history)\b/i
+
+function _observationSentence(obs) {
+  return obs
+    ? `ARTEM'S OWN OBSERVATION, typed by him: "${obs}". Keep it in substance: same claim, same specifics; light grammar polish only. It is the core of the letter; never drop it.`
+    : 'ONE specific observation about THIS posting that you write yourself: what a symptom or setup like theirs usually means, or what you would check first and why. Named and concrete (their product, market, campaign type or the problem they describe), never a restatement of the title. Candidates, never findings: you have not seen the account.'
+}
 const RULE_TEXT = {
-  1: (dq) => `FIRST LINE (rule 1): the posting asks you directly about ${dq.asks.join(' / ')}. Answer that FIRST, in the opening sentence, with the real figures from ARTEM'S BUSINESS FACTS (fixed fees, turnaround). If the posting's question has no figure on record, answer the part that does and say nothing about the rest. The questions:\n${dq.lines.map(l => `  - ${l}`).join('\n')}`,
-  2: () => 'FIRST LINE (rule 2): this posting moves the work away from someone who ran it before. Open with what Artem KEEPS (the account history and the learning the campaigns have built, the campaigns that work; no rebuild from scratch) and the ONE thing he CHECKS FIRST, taken from this posting. Never criticise the previous agency or freelancer.',
-  3: (dq, obs) => obs
-    ? `FIRST LINE (rule 3): open with ARTEM'S OWN OBSERVATION, typed by him: "${obs}". Keep it in substance: same claim, same specifics; light grammar polish only. It is the core of the letter.`
-    : 'FIRST LINE (rule 3): open with ONE specific observation about THIS posting: what a symptom or setup like theirs usually means, or what you would check first and why. Named and concrete, never a restatement of the title. Candidates, never findings: you have not seen the account.',
+  1: (dq, obs, { priceFirst = false } = {}) => {
+    const answer = `the direct answer to what the posting asks about (${dq.asks.join(' / ')}), with the real figures from ARTEM'S BUSINESS FACTS (fixed fees, turnaround). If a question has no figure on record, answer the part that does and say nothing about the rest. The questions:\n${dq.lines.map(l => `  - ${l}`).join('\n')}`
+    return priceFirst
+      ? `OPENING (rule 1, the posting says to START with the price): SENTENCE 1 = ${answer}\nSENTENCE 2 = ${_observationSentence(obs)}`
+      : `OPENING (rule 1): SENTENCE 1 = ${_observationSentence(obs)}\nSENTENCE 2 = ${answer}\nThe figure must be in sentence 2 at the latest. Do NOT open with your fee ("My management fee is…", "My fee is…"): sentence 1 is the observation.`
+  },
+  2: (dq, obs) => `OPENING (rule 2, this posting moves the work away from someone who ran it before): SENTENCE 1 = ${_observationSentence(obs)}\nSENTENCE 2 = ONE sentence on what Artem KEEPS and what he CHECKS FIRST, phrased for THIS account: name what is worth keeping here (their campaigns, products, the history or learning the posting mentions) and the one thing from this posting he checks first. ${obs ? 'If Artem\'s observation already names what he checks first, sentence 2 says what he keeps and builds on it; never write a second "I\'d check … first". ' : ''}Do NOT use the stock wording "I'd keep your account history" / "I'd keep the account history", and do NOT open with it. Never criticise the previous agency or freelancer.`,
+  3: (dq, obs) => `OPENING (rule 3): SENTENCE 1 = ${_observationSentence(obs)}`,
 }
 
 /**
@@ -102,15 +125,16 @@ SHAPE (absolute):
 - ${SHORT_MIN_WORDS}-${SHORT_MAX_WORDS} words for the reply itself, aim for 80-95 (screening answers, if any, come after it and do not count). Proof runs on 2026-12-09 landed at 112-121 words when aiming at the limit.
 - No credential sentence (years of experience, Partner status, "I've run Google Ads for..."): the proof line is the only proof.
 - Plain prose in 3-5 short paragraphs. No headings, no labels, no bullet or numbered lists, no em-dashes or en-dashes, no case-study block, no greeting line ("Hi", "Hello", "Dear"), no pleasantries ("thanks for posting", "I hope", "I'd love to"), no credential opener.
-- Order: the first line (rule below); then what Artem would do FIRST; then ONE line saying what the client receives; then at most ONE proof line; then ONE direct question the client can answer in a line; then "Artem" alone on the last line.
+- Order: the opening (rule below); then what Artem would do FIRST; then ONE line saying what the client receives; then at most ONE proof line; then ONE direct question the client can answer in a line; then "Artem" alone on the last line.
 - If the posting LISTS two or more things to include in the application (a "please include" list, numbered questions), answer each one AFTER the reply as a numbered answer ("1. ", "2. ", ...), 1-3 sentences, the answer first, one specific detail. They do not count toward the word limit and are not repeated in the reply. "Artem" stays the very last line, after them. Never write labelled paragraphs ("Audit price:") or anything after "Artem".
 - The receive line uses only deliverables on record (see the rules below); the proof line names ONE case from the case facts with ONE of its real figures that fits this brief and where to see it ("attached as PDF" / "attached in profile highlights"). No proof line is better than a weak one.
 
 FACTS (non-negotiable): 12 years is Artem's only experience figure (you may leave it out). Never state what Artem lacks. Never invent a number, client, timeline, fee or result: figures come only from ARTEM'S BUSINESS FACTS and the case facts. GEO/AEO: describe the approach only, never a result. Capacity only when the posting asks. NEVER write anything about AI, bots, being human, a "real person" or ChatGPT.
 
-${RULE_TEXT[rule] ? RULE_TEXT[rule](dq, obs) : RULE_TEXT[3](dq, obs)}${obs && rule !== 3 ? `
+${(RULE_TEXT[rule] || RULE_TEXT[3])(dq, obs, { priceFirst: rule === 1 && postingWantsPriceFirst(postingText) })}
+The opening sentence is never a stock sentence that would open every reply of this type. If the posting requires a phrase or code word first (INSTRUCTIONS IN THE POSTING), it comes first, then sentence 1.${usdCurrencyNote(postingText) ? `
 
-ARTEM'S OWN OBSERVATION, typed by him: "${obs}". It is the core of the letter: it comes RIGHT AFTER the first line (it replaces the generic "what I would do first"), kept in substance: same claim, same specifics; light grammar polish only. Never drop it.${rule === 2 ? ' It IS the "checks first" part of the first line: open with what Artem keeps, then this; never write a second "I\'d check ... first".' : ''}` : ''}
+${usdCurrencyNote(postingText)}` : ''}
 
 LENGTH CHECK: count the words of the reply before you answer; over ${SHORT_MAX_WORDS}, cut (drop the proof line before anything else).${obs && rule === 1 ? ' With a price answer AND Artem\'s observation, leave the proof line out.' : ''}
 
@@ -160,11 +184,21 @@ export function shortReplyChecks(letter, { postingText = '', rule = null } = {})
   if (!/\?/.test(body)) codes.push('shortReplyNoQuestion')
   // a number left with no answer (proof run 28223: the grounding gate removed an unledgered sentence after "1.")
   if (/^\s*(?:\*\*)?\d{1,2}\s*[.)](?:\*\*)?\s*$/m.test(t)) codes.push('shortReplyEmptyNumberedAnswer')
+  // Task 15.3: a code word the posting asked for on its own first line is not the opening sentence.
+  const opening = _openingSentences(body)
   if (rule === 1) {
-    const first = _sentences(body)[0] || ''
-    if (!/[$€£]\s?\d|\b\d+\s*(?:working\s+)?(?:days?|hours?|weeks?|h)\b/i.test(first)) codes.push('shortReplyRule1NoFigureFirst')
+    if (!/[$€£]\s?\d|\b\d+\s*(?:working\s+)?(?:days?|hours?|weeks?|h)\b/i.test(opening.slice(0, 2).join(' '))) codes.push('shortReplyRule1NoFigureEarly')
   }
+  if (TEMPLATE_OPENER_RE.test((opening[0] || '').replace(/^["“*(\[]+/, ''))) codes.push('shortReplyTemplateOpener')
   return codes
+}
+
+/** The reply's sentences from the first real one: a lone code-word line (no end punctuation, up to 6 words) is skipped. */
+function _openingSentences(body) {
+  const lines = String(body || '').replace(/^\s+/, '').split('\n')
+  const first = (lines[0] || '').trim()
+  const rest = lines.length > 1 && first && !/[.!?]$/.test(first) && first.split(/\s+/).length <= 6 ? lines.slice(1).join('\n') : lines.join('\n')
+  return _sentences(rest)
 }
 
 /** E: numbered screening answers longer than 3 sentences (record-only). */
