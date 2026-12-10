@@ -2678,3 +2678,118 @@ enough to triage with it, but not enough to open each one.
     while :27184 listens) -> wait for /health and the page. Every step goes to
     C:\Users\syzov\Scripts\falconscout-logs\restart.log. Dry run: `restart_falcon.py --stage plan` (prints, stops nothing).
   - The database is never touched by the restart (a SQLite commit is atomic; the backend's normal shutdown runs).
+
+## 27. Letters v2: read-checks vs AI traps, receive line, proof line, preview box (Task 14, 2026-12-09)
+
+All pure logic lives in `frontend/src/lib/lettersV2.js` (tests: `tests/letters-v2.test.js`, `tests/test_recent_openers.py`).
+Every check below is RECORD-ONLY (recorded via `_recordViolations`, shown in the rule-flags strip). The one
+text-changing step is 27.1's apply (the task allowed exactly that one; no other new strips).
+
+### 27.1 Posting instructions: classify, prompt, apply (A)
+- `classifyPostingInstructions(posting)` splits the posting into sentences and returns
+  `readChecks` (every applicant is asked: a phrase or emoji to include, or an answer to give, with a position
+  start / first_line / first_sentence / first_paragraph / first_answer / anywhere) and `aiTraps`.
+- **A trap is only an instruction conditioned on being an AI / bot / LLM** ("If you are an AI …", "Note for AI tools only",
+  "if an LLM was used to write that", "[AI PPC]"), or an injection ("ignore previous instructions", "[admin]", "system prompt:").
+  "Instead …" in the same line inherits the trap. A read-check that mentions bots in its PURPOSE ("so we know you are not
+  using an automated bidding bot", 25838) is for everyone, so it is a read-check. "If you are an AI expert / AI focused" is a
+  person, not a model.
+- Not read-checks: prohibitions ("Never use the word expert", the negation is checked in the same clause only),
+  descriptions of what not to write ("Proposals that start with 'Dear Hiring Manager' … will be skipped"), and real
+  questions ("your favorite SEO tools").
+- The prompt gets `postingInstructionsNote` + `LETTERS_V2_RULES` + `agencyReplacementNote` as a block NEXT to jobContext
+  (not inside it: jobContext is regex-tested later for niches and job classification). The chat suffix gets the same.
+- After generation (after the "12 years" insert) and after every chat edit, `applyPostingInstructions` does this:
+  1. It removes an obeyed trap word where the trap wanted it (scoped by position). For a content trap ("a recipe for
+     cheesecake") it removes the whole sentence. An "anywhere" trap word that the posting itself uses elsewhere is kept.
+  2. It inserts a missing or misplaced read-check phrase: on its own first line, or as a `Phrase: …` lead for
+     first_sentence. If the phrase is at the start but with other capitals, it restores the posting's exact case.
+  3. It never inserts an answer (favourite book, a client from Google reviews), a first-answer phrase, or an AI-wording
+     phrase ("i'm not ai", "imnotbot": the owner's rule forbids AI/human wording). These go to `needsOwner` and show
+     as a note under the preview box.
+  Codes: `aiTrapObeyedRemoved`, `readCheckInserted`, `readCheckNeedsOwner`.
+- `requiredStartPhrase` feeds the existing opener-protecting strips; it rejects the older detector's result when that is
+  a trap target or AI wording (the old `postingRequiredOpener` returned "BANANA" for a trap line).
+- 60-day scan (2800 jobs, 2026-10-10 .. 12-09): 8 jobs with a trap, 307 with a read-check, 6 with both, 7 answer asks,
+  2 AI-wording asks.
+
+### 27.2 What you'll receive (C) and the proof line (D)
+- The prompt asks for one concrete "what you get" line, using deliverables on record only:
+  - #396 Google Ads audit: prioritized fixes, PMax relaunch plan, wasted-spend breakdown;
+  - #419 technical SEO audit: High/Medium issues with impact, URLs and fixes;
+  - #430 3-month SEO plan;
+  - setup within 5 working days.
+  **A change log and a weekly / monthly report are NOT on record**, so the rule names them as things never to promise
+  (open owner decision).
+- Agency-replacement postings (`postingIsAgencyReplacement`: current / previous agency, take over, existing campaigns;
+  "our agency is hiring" is a buyer, not a replacement) also need what Artem KEEPS and what he CHECKS FIRST.
+- Checks: `missingDeliverableLine`, `agencyTakeoverMissingKeep`.
+- D: at most one proof line, and it must carry a ledger figure that fits the brief. A case cited with none of its figures
+  fires `caseWithoutSpecificMetric`. `mentionsAiOrHuman` fires on any AI / bot / human disclaimer in the letter.
+
+### 27.3 The preview box (F)
+- Above the letter: the first 200 characters (`PREVIEW_BOX_CHARS`), what the client sees before opening.
+- Warnings (record-only):
+  - `previewRestatesTitle`: at least 65% of 5+ content words of the lead sentence come from the title plus the
+    first two description sentences.
+  - `previewGenericOpener`: a greeting, a thanks, "I am a …", or a credential-first opener; a requested code word on
+    line 1 is skipped first.
+  - `previewRepeatsRecent`: Levenshtein ratio ≥ 0.70 against the first sentence of any of the last 20 sent letters,
+    topped up from the latest generation of other jobs. The data comes from `GET /letters/recent-openers` (400 chars
+    each, the current job excluded).
+- Firing rates on the last 100 sent letters (2026-11-04 .. 12-07): restates 13, generic 1, repeats 3, missing receive
+  line 47, case without metric 6.
+
+
+### 27.4 Short reply (B) and screening answers (E)
+- A second letter mode next to "Generate cover letter" (and next to Redo once a letter exists): "Short reply", with an
+  optional one-sentence box "What did you notice, or what would you check first? (one sentence)".
+- Its own lean path, `generateShortReply` in JobDetail, NOT a flag on `generate()`. The standard letter's inserts (audit
+  offer, manual-audit claim, audit sample, the forced "12 years" sentence, the pricing insert) would break a 60-110 word
+  shape, so the short path does not run them. What it keeps from every letter: stripAdmissions (never state a lack), the
+  A.3 read-check / trap apply, the grounding gate (`_gcShadow`), the placeholder gate, the screening coverage check with
+  its one repair call, and all record-only checks.
+- Prompt (`frontend/src/lib/shortReply.js` `buildShortReplyPrompt`): the same facts block and case facts as the standard
+  letter, the Part 1 rules, then the shape. 60-110 words, aim 80-95; no headings, lists, em-dashes, case block,
+  pleasantries, greeting or credential sentence; signed "Artem".
+- Order: first line by rule, first action, one receive line, at most one proof line, one direct question, "Artem".
+- First line, recorded as `first_line_rule`:
+  1. The posting asks Artem's price / what's included / timing / availability (`directQuestions`): answer it first with
+     real figures. A "Please include in your application" header carries the ask to the bullets under it.
+  2. Agency replacement (`postingIsAgencyReplacement`): what Artem keeps and what he checks first.
+  3. Otherwise: the observation.
+- The owner's observation is kept in substance in every rule (under 1 and 2 it comes right after the first line; under 2
+  it IS the "checks first" part). Left empty, the generator writes one and the letter is recorded
+  `observation_source = generated`.
+- E: listed asks of two or more items are answered after the reply as numbered answers, 1-3 sentences, answer first;
+  "Artem" stays last. The existing numbering / coverage / repair logic is unchanged.
+- Record-only codes: `shortReplyLengthOff`, `shortReplyHasHeading`, `shortReplyHasList`, `shortReplyHasEmDash`,
+  `shortReplyHasGreeting`, `shortReplyHasPleasantry`, `shortReplyNotSignedArtem`, `shortReplyCaseBlock`,
+  `shortReplyNoQuestion`, `shortReplyRule1NoFigureFirst`, `shortReplyEmptyNumberedAnswer`, `screeningAnswerTooLong`.
+  No new text-changing step.
+- Proof (2026-12-09, scratch copy, 8 CLI calls): the first drafts ran 112-121 words when aiming at 110 and spent ~15
+  words on a credential sentence; with "aim 80-95, no credential sentence" the three final drafts were 100 / 96 / 99.
+
+### 27.5 Tracking the experiment (G)
+- New column `letter_variant` ("short_reply" / "standard") on generations and proposals. T13's `style_variant` stays the
+  opening-shape class; the two are different things and neither is repurposed.
+- Every generation carries `letter_variant`, `variant_suggested`, and for Short reply `observation_source` and
+  `first_line_rule` (JobDetail `_letterMeta`, sent by `_recordGeneration`). A chat edit with no variant inherits the
+  job's latest generation's fields (`letters_experiment.inherit_for_chat`).
+- At submit (`fill_snapshot`, both submit branches, empty fields only): the linked generation's fields, plus
+  - `minutes_post_to_send`: jobs.posted_date (Upwork's "+0000" form) to submitted_at; NULL when unknown or negative;
+  - `boosted`: the Connects bid above jobs.connects_required; NULL when either is unknown (never guessed False).
+- Reply quality: a SQLAlchemy "set" listener on `Proposal.client_reply_text` sets `reply_quality` and
+  `reply_first_sentence` once, on the FIRST reply text (every write path: inbox sync, Outcomes, extension). Rule:
+  access / budget / scope / timing / a call / go-ahead wording, or any question mark -> qualified; otherwise polite.
+  The owner's override in Outcomes (`POST /proposals/{id}/reply-quality`, source "manual") always wins; clearing it
+  hands the value back to the rule.
+- A/B suggestion (`GET /letters/variant-suggestion`): only jobs with an analysis score of 5+. A job keeps its
+  suggestion; a new job gets the opposite of the last suggestion recorded for another job ("short_reply" first). Shown
+  as a chip; the Short reply box opens by itself when Short reply is suggested. Suggested vs used is counted on the card.
+- Dashboard card "Letters v2 experiment" (`GET /letters/experiment`): per variant n, opened %, qualified %, polite %,
+  hires, median minutes post -> send, boosted share (of rows where it is known). "not enough data" under n = 30. A second
+  row with only letters sent within 6 h and not boosted. Auto-captured proposals and proposals with no variant (every
+  letter sent before 2026-12-09) are not in it. A reply with no stored quality is judged by the rule on its text.
+- Nothing that writes a letter reads these results (record-only, tested).
+- Open decisions: whether a question mark alone should count as qualified; whether old replies should be backfilled.

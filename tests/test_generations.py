@@ -65,7 +65,7 @@ def lift(name):
 engine = create_engine(f"sqlite:///{Path(tempfile.mkdtemp(prefix='fs_gen_')) / 'scratch.db'}")
 Base.metadata.create_all(engine)
 ns = {"Session": Session, "engine": engine, "Job": Job, "Proposal": Proposal, "Generation": Generation, "HTTPException": HTTPException,
-      "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bids, "_is_invite_response": lambda t: False,
+      "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bids, "_letters_exp": __import__("letters_experiment"), "_is_invite_response": lambda t: False,
       "_serialize_proposal": lambda p: {"id": p.id}, "_snapshot_job": lambda j: "{}", "_get_ai_provider": lambda: "cli"}
 exec(compile(ast.Module(body=[lift("record_generation"), lift("record_proposal_submitted"), lift("generation_stats")], type_ignores=[]), "main_gen", "exec"), ns)
 record, submit, stats = ns["record_generation"], ns["record_proposal_submitted"], ns["generation_stats"]
@@ -165,13 +165,16 @@ for f in fn:
     for n in ast.walk(f):
         if (isinstance(n, ast.Name) and n.id in ("Generation", "_generations")):
             users.add(f.name)
-check(users <= {"record_generation", "record_proposal_submitted", "generation_stats"}, f"in api/main.py only the record / submit / stats handlers touch generations (found: {sorted(users)})")
-others = [p.name for p in (ROOT / "api").glob("*.py") if p.name not in ("main.py", "generations.py", "db.py") and re.search(r"\bGeneration\b|\bgenerations\b", p.read_text(encoding="utf-8"))]
+# letters_recent_openers (Task 14 F) reads generation OPENINGS for the record-only previewRepeatsRecent warning;
+# letters_variant_suggestion (Task 14 G) reads the recorded A/B suggestions. Neither feeds the letter text.
+check(users <= {"record_generation", "record_proposal_submitted", "generation_stats", "letters_recent_openers", "letters_variant_suggestion"}, f"in api/main.py only the record / submit / stats handlers (and the record-only Task 14 readers) touch generations (found: {sorted(users)})")
+# letters_experiment.py (Task 14 G) reads the variant fields of generations (chat inheritance, the suggestion), never their text.
+others = [p.name for p in (ROOT / "api").glob("*.py") if p.name not in ("main.py", "generations.py", "db.py", "letters_experiment.py") and re.search(r"\bGeneration\b|\bgenerations\b", p.read_text(encoding="utf-8"))]
 check(not others, f"no other backend module reads it (found: {others})")
 jd = (ROOT / "frontend" / "src" / "components" / "JobDetail.jsx").read_text(encoding="utf-8")
 reads = re.findall(r"fetch\('/generations[^']*'(?:,\s*\{[^}]*\})?", jd)
 check(reads and all("POST" in r for r in reads), f"the generator only WRITES /generations (POST); it never fetches it ({len(reads)} call)")
-check(len(re.findall(r"_recordGeneration\(", jd)) == 3, "exactly three hooks: the function itself is defined once, called from generate/rescan and from the chat rewrite")
+check(len(re.findall(r"_recordGeneration\(", jd)) == 4, "exactly four hooks: the function itself is defined once, called from generate/rescan, the Short reply (Task 14) and the chat rewrite")
 
 print(f"\n{bad} FAILURES" if bad else "\nall pass")
 sys.exit(1 if bad else 0)

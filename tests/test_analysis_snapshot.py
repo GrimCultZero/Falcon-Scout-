@@ -73,7 +73,7 @@ fn[0].decorator_list = []
 engine = create_engine(f"sqlite:///{Path(tempfile.mkdtemp(prefix='fs_snap_')) / 'scratch.db'}")
 Base.metadata.create_all(engine)
 ns = {"Session": Session, "engine": engine, "Job": Job, "Proposal": Proposal, "HTTPException": HTTPException, "datetime": datetime,
-      "timezone": timezone, "_calibration": cal, "_generations": _gen, "_bid_signals": _bids, "Generation": Generation, "_is_invite_response": lambda t: False, "_serialize_proposal": lambda p: {"id": p.id},
+      "timezone": timezone, "_calibration": cal, "_generations": _gen, "_bid_signals": _bids, "_letters_exp": __import__("letters_experiment"), "Generation": Generation, "_is_invite_response": lambda t: False, "_serialize_proposal": lambda p: {"id": p.id},
       "_snapshot_job": lambda j: "{}"}
 exec(compile(ast.Module(body=fn, type_ignores=[]), "main_submitted", "exec"), ns)
 submit = ns["record_proposal_submitted"]

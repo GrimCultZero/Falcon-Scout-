@@ -181,6 +181,44 @@ def link_latest(session, Generation, proposal, submitted_at=None):
     return gen
 
 
+RECENT_OPENER_CHARS = 400
+
+
+def recent_openers(session, Proposal, Generation, limit=20, exclude_job_id=None):
+    """Task 14 F (record-only): the openings of the owner's last `limit` SENT letters (proposals.sent_text, newest
+    submission first; auto-captured rows and the bare "(submitted via Upwork)" notice skipped), topped up from the
+    latest generations of OTHER jobs when there are fewer. Only the first RECENT_OPENER_CHARS characters travel; the
+    page finds the first sentence itself (lib/lettersV2.js leadSentence), so there is one sentence rule, in JS."""
+    try:
+        limit = max(1, min(int(limit or 20), 100))
+    except (TypeError, ValueError):
+        limit = 20
+    try:
+        exclude = int(exclude_job_id) if exclude_job_id not in (None, "") else None
+    except (TypeError, ValueError):
+        exclude = None
+    items, seen_jobs = [], set()
+    q = session.query(Proposal).filter(Proposal.sent_text.isnot(None))
+    rows = sorted(q.all(), key=lambda p: (_naive_utc(p.submitted_at) or _naive_utc(p.sent_at) or datetime.min), reverse=True)
+    for p in rows:
+        text = (p.sent_text or "").strip()
+        if not text or text == PLACEHOLDER_SENT or getattr(p, "auto_captured", False) or p.job_id == exclude:
+            continue
+        items.append({"text": text[:RECENT_OPENER_CHARS], "label": f"proposal {p.id}", "source": "sent"})
+        seen_jobs.add(p.job_id)
+        if len(items) >= limit:
+            return items
+    gens = session.query(Generation).order_by(Generation.ts.desc(), Generation.id.desc()).limit(500).all()
+    for g in gens:
+        if g.job_id == exclude or g.job_id in seen_jobs or not (g.text or "").strip():
+            continue
+        items.append({"text": g.text.strip()[:RECENT_OPENER_CHARS], "label": f"generation {g.id}", "source": "generation"})
+        seen_jobs.add(g.job_id)
+        if len(items) >= limit:
+            break
+    return items
+
+
 def weekly_stats(rows):
     """rows: iterable of (submitted_at, edit_ratio) for linked generations."""
     weeks = {}
