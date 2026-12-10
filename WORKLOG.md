@@ -11824,3 +11824,14 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   Not touched, provider not switched. Re-run once the bridge is up: `scratch_check --copy-live --provider cli`,
   standard 26601 / 27555 / 28229 / 28257, Short reply 28034 / 28223 / 28257 with the Task 15 observations.
 - Suites: 89 JS, 72 Python, 0 failing.
+
+## 2026-12-10 (late) — Task 16 proof runs
+- Bridge came back. `scratch_check --copy-live --provider cli`; its Vite failed because another app (not ours) held
+  :5190, so the scratch frontend ran alone on :5191 with FALCON_BACKEND_URL=http://localhost:8001 (proxy verified to hit
+  the scratch backend). Jobs opened by setting `falconscout.dashState.selectedId` in localStorage and reloading.
+- 11 CLI calls (4 standard x 2 + 3 Short replies). Results in DESIGN 27.7: standard 126 / 271 / 266 / 263 body words,
+  Short 93 / 85 / 103; no headers, typos or dropped apostrophes in any of the 7.
+- Out-of-scope findings: 26601 answers "My rate is $10/hr." (posting $6-10/hr, asks the rate; the RATE WORDING rule says
+  never a sub-floor hourly). 27555 cites Skin Reboot twice and stacks two intros ("These are my two closest ecommerce
+  examples." + "A couple of relevant wins:"); the in-app standardLetterTooLong fired on 27555 because the app counted the
+  numbered answers (392 with them, 271 without). 28034 missingDeliverableLine misses "You keep ... and get ... reports".

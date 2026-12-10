@@ -2875,3 +2875,10 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
   only place a check is named. Rule 1 says to write nothing about keeping account history when the posting names no
   existing account (`postingHasExistingAccount`). Record-only `shortReplyMethodSentence` ("Next, I'd ...", "Then I'd
   ...", "After that ...") and `shortReplyHistoryWithoutAccount`.
+- **Proof runs (10 Dec 22:04-22:15, CLI bridge, scratch copy with the corrected KB, 11 CLI calls):** standard bodies
+  126 (26601) / 271 (27555) / 266 (28229) / 263 (28257) words, numbered answers excluded: all 4 under 280 (Task 15:
+  281 / 335 / 272 / 243). No label headers, no deliberateTypo hit, no dropped apostrophe in any of the 7. 27555's
+  numbered answer 3 is a three-sentence "first / second / third" plan: the posting asks for it, which the rule allows.
+  Short replies 93 (28034) / 85 (28223) / 103 (28257), no "Next, I'd ..." sentence (28223 was 127). 28034's "you keep
+  your account history" is allowed: its posting says "manage and optimize existing campaigns" (Task 16.4's premise that
+  it named no account was wrong).
