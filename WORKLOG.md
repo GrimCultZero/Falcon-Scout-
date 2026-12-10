@@ -11762,3 +11762,15 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   false); the card shows n = 2 Short reply, "not enough data".
 - Open owner decisions: letter_variant as a new column (style_variant untouched); no forced "12 years" sentence in Short
   reply; boosted NULL when unknown; a question mark alone counts as a qualified reply; no backfill of old replies.
+
+## 2026-12-10 — Task 14 merged to main
+- Owner OK in chat ("Yes, merge it"). `feature/letters-v2` (e9b4c47, fc98b1c, e86f6f1) merged into main as `ce5a67e`
+  (--no-ff), pushed. Full suites on merged main: 87 JS, 71 Python, 0 failing.
+- The live DB already carries the Part 2 columns (added 2026-12-09 after the backup
+  `C:\Users\syzov\Dropbox\FalconScoutBackups\upwork_jobs-20261209-2315.db`); all empty at merge time.
+- The running app shows Task 14 only after a restart (header Restart button or falconscout.bat): the backend loads the
+  new code, and the frontend watchdog rebuilds because frontend\src is newer than frontend\dist.
+- Owner decisions still open (reports\2026-12-10-1234.md and reports\2026-12-10-1236.md): letter_variant as its own
+  column, no "12 years" sentence in Short reply, boosted NULL when unknown, the "qualified" reply rule, backfill of old
+  replies, rule 1 share (26%), how broad the takeover signal is, AI-wording read-checks, the 65% preview threshold, and
+  change log / weekly report not in the KB.
