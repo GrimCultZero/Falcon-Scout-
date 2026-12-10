@@ -386,5 +386,17 @@ check(el2 == "4 domains from Linked Helper, 2 open profiles, 170 company LinkedI
 # a real run's lines on the progress registry: scoring, deep readings, hooks
 check(re.fullmatch(r"Deep readings - 4 pages read", lines.line("Deep readings", lines.part(4, "page", tail="read") or "nothing could be read", lines.part(0, "failed", "failed"))), "deep readings line")
 
+# --provider (Task 15): the scratch backend's provider is forced in memory; ai_provider.json (shared with the live app) is never written
+import types as _types
+_fake = _types.SimpleNamespace(_get_ai_provider=lambda: "cli", _set_ai_provider=lambda p: (_ for _ in ()).throw(AssertionError("wrote the live file")))
+sk._force_provider(_fake, "api")
+check(_fake._get_ai_provider() == "api", "--provider api: the scratch backend reads api")
+_fake._set_ai_provider("cli")
+check(_fake._get_ai_provider() == "api", "--provider: a Settings switch on the scratch page changes nothing and writes no file")
+try:
+    sk._force_provider(_fake, "openai"); check(False, "--provider refuses an unknown provider")
+except sk.ScratchRefused:
+    check(True, "--provider refuses an unknown provider")
+
 print(f"\n{'ALL PASSED' if not bad else str(bad) + ' FAILED'}")
 sys.exit(1 if bad else 0)

@@ -248,6 +248,16 @@ def _metro_url(metro_db) -> str:
     return metro_db._database_url()
 
 
+def _force_provider(main_mod, provider: str) -> None:
+    """--provider (Task 15, 10 Dec 2026): the scratch backend uses this AI provider whatever ai_provider.json says, and never
+    writes that file. The file sits in the repo root and is shared with the LIVE app, so the Settings switch on a scratch page
+    (or a POST /ai-provider) used to flip the live app's provider too."""
+    if provider not in ("api", "cli"):
+        raise ScratchRefused("--provider must be 'api' or 'cli'")
+    main_mod._get_ai_provider = lambda: provider
+    main_mod._set_ai_provider = lambda p: None
+
+
 def run(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Scratch backend + frontend for browser checks (copy of the DB only).")
     ap.add_argument("--db", help="a COPY of the database (a file outside the repo, not the live one)")
@@ -260,6 +270,8 @@ def run(argv=None) -> int:
                     help="no real site is visited and no model is asked: website fetches, PageSpeed and the AI lookup are stand-ins, pacing is 0")
     ap.add_argument("--fake-mail", action="store_true",
                     help="P5: every mailbox talks to a LOCAL fake SMTP/IMAP server (127.0.0.1) whatever host is typed; nothing is mailed")
+    ap.add_argument("--provider", choices=("api", "cli"),
+                    help="use this AI provider on the scratch backend only (ai_provider.json, shared with the live app, is not written)")
     args = ap.parse_args(argv)
 
     try:
@@ -304,6 +316,9 @@ def run(argv=None) -> int:
         _go_offline(db)
     if args.fake_mail:
         _fake_mail()
+    if args.provider:
+        _force_provider(main_mod, args.provider)
+        print(f"AI provider on this scratch backend: {args.provider} (ai_provider.json untouched)")
 
     frontend = None
     if not args.no_frontend:
