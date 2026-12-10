@@ -469,7 +469,9 @@ ONE PROOF LINE THE CLIENT CAN CHECK:
 NEVER write anything about AI, bots, being human, "a real person" or "not ChatGPT".`
 
 const RECEIVE_RE = /\byou(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:get|receive|have|see|end\s+up\s+with)\b|\byou\s+(?:get|receive)\b|\bwhat\s+you(?:['’]d|\s+would)?\s+(?:get|receive)\b|\bi(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:send|deliver|hand\s+(?:you\s+)?(?:over|back)|share|give\s+you|prepare|write\s+up|document)\b|\b(?:delivered|comes?|arrives?)\s+(?:to\s+you\s+)?as\b|\bdeliverables?\b|\bends?\s+(?:in|with)\s+(?:a|an)\b|\bgo(?:es)?\s+to\s+your\s+(?:developer|team|dev)\b|\byour\s+(?:developer|dev\s+team|team)\s+(?:gets?|receives?|can\s+implement)\b|\bso\s+you\s+can\s+see\s+(?:exactly\s+)?what\b/i
-const DELIVERABLE_NOUN_RE = /\b(?:report|audit|plan|roadmap|list|tickets?|map|spreadsheet|sheet|doc(?:ument)?|pdf|summary|breakdown|findings|fix(?:es)?|recommendations?|change\s*log|log|deck|checklist|samples?|setup|structure|campaigns?)\b/i
+// plurals too (Task 15 proof, job 28034: "You get weekly and detailed monthly Looker Studio reports" was not read as a
+// deliverable because only "report" was listed)
+const DELIVERABLE_NOUN_RE = /\b(?:(?:report|audit|plan|roadmap|list|ticket|map|spreadsheet|sheet|doc(?:ument)?|pdf|breakdown|recommendation|change\s*log|log|deck|checklist|sample|setup|structure|campaign)s?|summar(?:y|ies)|findings|fix(?:es)?)\b/i
 const _sentences = (t) => String(t || '').split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(Boolean)
 
 /** C (record-only): true when no sentence says what the client receives. */

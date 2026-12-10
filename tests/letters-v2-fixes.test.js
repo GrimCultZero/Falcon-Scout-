@@ -150,6 +150,10 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
   const withClaim = 'Audit: $300 fixed.\n\nI can run a full audit of your Google Ads account within 1 working day, done entirely by hand. I have 12 years running Google Ads.\n\nArtem'
   assert(!/100% manual|done entirely by hand — no automated|by hand — no automated/.test(H.runGenerator(withClaim, { ...ctx, _postingAsksRate: true })), '15.4 harness: the generator chain adds no second manual-audit claim to that letter')
 
+  // Task 15 proof (generation 123, job 28034): the plural reporting line is a deliverable line
+  assert(!V.missingDeliverableLine('Management is $700 USD for the first month.\n\nYou get weekly and detailed monthly Looker Studio reports showing spend and conversions.\n\nArtem'), 'missingDeliverableLine reads a plural deliverable ("reports")')
+  assert(V.missingDeliverableLine('Management is $700 USD for the first month.\n\nDo clients mostly book online or by phone?\n\nArtem'), 'missingDeliverableLine still fires with no receive line')
+
   console.log(bad ? `\n${bad} FAILED` : '\nall passed')
   process.exit(bad ? 1 : 0)
 })().catch(e => { console.error(e); console.log('FAIL  the suite threw'); process.exit(1) })

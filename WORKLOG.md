@@ -11794,3 +11794,15 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   (my own edit; Vite would have failed too). The harness bundles the file on every test run, so this now fails a test.
 - Proof generations NOT run: the CLI bridge was down (bridge-status up:false, nothing listening on 27184; 27183 held by
   PID 29280). The one attempt on a scratch copy got 502 from /claude; 0 model calls completed. The bridge was not touched.
+
+## 2026-12-10 (later) — Task 15 proof runs
+- Bridge came back; the 7 proofs ran on a scratch copy through it (`scratch_check --copy-live --provider cli`).
+  11 bridge calls: 3 Short replies + 4 standard letters x 2 (each standard generate also runs a job_classify pass).
+  An attempt on the API provider first failed: Anthropic answered "credit balance is too low" (0 tokens spent).
+- New `scratch_check --provider` flag: ai_provider.json is shared with the live app, so a scratch run must never write it.
+- Results: no dropped apostrophes in any of the 7. Short reply 28223 ran to 127 words (cap 110; Task 14's run was 96).
+  Standard bodies 281 / 335 / 272 / 243: shorter than before (27555 was ~500) but 2 of 4 still over 280. 28229 and the
+  28257 standard letter wrote "alot" (the deliberate-typo instruction still in the prompt: owner decision).
+- Fixed: missingDeliverableLine missed plural nouns, so the new "Looker Studio reports" line counted as no deliverable.
+- Gotcha: scratch_check's Vite child can die on its own (seen once, after a page reload); restart it alone with
+  FALCON_BACKEND_URL=http://localhost:8001 npm run dev -- --port 5190 --strictPort, and stop the node child by PID after.

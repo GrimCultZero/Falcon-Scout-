@@ -2832,3 +2832,10 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
   `standardLetterTooLong` (generator path) and `offerStatedTwice` (the same price / turnaround in two sentences; the
   credit-back sentence does not count). Baseline on the last 100 sent letters: median 286 body words, 51 over 280,
   2 with the audit turnaround twice, 41 with a dropped apostrophe.
+- **Proof runs (10 Dec, CLI bridge, scratch copy):** Short replies follow the new order (28034 observation then fee with
+  "USD" on a CAD posting; 28223 rule 2 sentence written for the account, no stock wording; 28257 clean). Standard letters:
+  body words 281 (26601), 335 (27555, numbered answers excluded), 272 (28229), 243 (28257): the length rule moved them
+  (27555 was ~500) but did not reach 180-260 on two of four. 27555 has one offer, one manual claim, no labelled price line.
+  `missingDeliverableLine` now reads plural nouns ("reports"); it had misfired on the new reporting line.
+- **`tools/scratch_check.py --provider api|cli`** forces the AI provider on the scratch backend only; `ai_provider.json`
+  (repo root, shared with the live app) is never written, and the scratch Settings switch is a no-op.
