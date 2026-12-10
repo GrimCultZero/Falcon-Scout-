@@ -459,7 +459,13 @@ export function applyPostingInstructions(letter, instr, { postingText = '' } = {
 // ongoing management (Google Ads and SEO) comes with a weekly report and a detailed monthly Looker Studio
 // report (ARTEM'S BUSINESS FACTS, KB note). Allowed for ongoing-management offers only, never a one-off audit;
 // no other format or frequency. A change log is still NOT on record.
-export const LETTERS_V2_RULES = `WHAT THE CLIENT RECEIVES (every letter, one concrete line):
+// Task 16.1 (owner, 2026-12-10): letters contain no intentional mistakes. The generator's HUMAN WRITING STYLE
+// block used to ask for 1-2 deliberate typos ("alot", "the the", "some thing"), a dropped comma and a missing full
+// stop; it is gone. This line goes into every prompt that writes letter text (generator, chat, Short reply, both
+// screening repair calls).
+export const CORRECT_WRITING_RULE = 'Spelling, grammar and punctuation are correct. Never add a mistake on purpose.'
+export const LETTERS_V2_RULES = `${CORRECT_WRITING_RULE}
+WHAT THE CLIENT RECEIVES (every letter, one concrete line):
 - Say what the client gets (the deliverable), and what they can check afterwards. Use ONLY deliverables on record: the Google Ads audit (prioritized fixes, a PMax relaunch action plan, a wasted-spend breakdown; done by hand within 1 working day), the technical SEO audit (issues numbered and prioritized High / Medium, each with its business impact, the exact URLs affected and an implementation-ready fix), the 3-month SEO promotion plan (deliverables, costs, link-building budget, a basic site check and a competitor overview), ongoing Google Ads management (full setup within 5 working days). For ONGOING MANAGEMENT only (Google Ads or SEO), the evidence afterwards is on record: a weekly report and a detailed monthly report in Looker Studio. Never offer those reports with a one-off audit, and never promise any other format or frequency (no daily report, no change log, no separate dashboard access) or a call.
 - ONE receive line in the whole letter: it REPLACES any other "you get" / "you'll receive" / "I'll send you" sentence, never adds to one.
 ONE OFFER, STATED ONCE: the audit / SEO plan / management offer appears in ONE place (offer first, then what it covers, then proof), with its turnaround and its price (only when pricing is asked) in that same place. Never a separate labelled "Audit price and turnaround:" line next to an offer paragraph, and never the same price or turnaround twice (the sentence saying the audit fee is credited back may name the fee again).
@@ -736,8 +742,85 @@ export function mentionsAiOrHuman(letter, postingText = '') {
   return AI_WORDING_RE.test(t) && /\b(?:i['’]?m|i\s+am|not|human|person|written\s+by)\b/i.test(t)
 }
 
-// The checks for Part 1 (and Task 15), in one place, for the generator, the chat path and Short reply
-// (record-only codes). `standard` adds the standard-letter length check (the generator path only).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// Task 16 (2026-12-10): record-only checks
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+// 16.1 The deliberate typos the old prompt asked for, plus the missingApostrophe list. Doubled words are whole words
+// on one line, case-insensitive ("the the", "to to", "a a"); "that that" and "had had" are grammatical and left out.
+// "any thing" counts unless "any thing that" follows (that can be correct: "any thing that moves the number").
+const _TYPO_ALOT_RE = /\balot\b/gi
+const _TYPO_DOUBLE_RE = /\b([A-Za-z]+)[ \t]+\1\b/gi
+const _TYPO_DOUBLE_OK = new Set(['that', 'had'])
+const _TYPO_SPLIT_RE = /\b(some[ \t]+thing|any[ \t]+thing)\b(?![ \t]+that\b)/gi
+/**
+ * 16.1 (record-only): deliberate-typo hits in a letter, e.g. [{ pattern: 'alot', token: 'alot' },
+ * { pattern: 'doubledWord', token: 'the the' }, { pattern: 'missingApostrophe', token: 'thats' }].
+ */
+export function findDeliberateTypos(letter) {
+  const t = String(letter || '')
+  const out = []
+  for (const m of t.matchAll(_TYPO_ALOT_RE)) out.push({ pattern: 'alot', token: m[0] })
+  for (const m of t.matchAll(_TYPO_DOUBLE_RE)) {
+    if (m[1].toLowerCase() !== m[0].split(/[ \t]+/)[1].toLowerCase()) continue
+    if (_TYPO_DOUBLE_OK.has(m[1].toLowerCase())) continue
+    out.push({ pattern: 'doubledWord', token: m[0] })
+  }
+  for (const m of t.matchAll(_TYPO_SPLIT_RE)) {
+    if (/^some/i.test(m[1])) out.push({ pattern: 'someThing', token: m[1] })
+    else if (!/^any[ \t]+thing[ \t]+that\b/i.test(t.slice(m.index, m.index + 20))) out.push({ pattern: 'anyThing', token: m[1] })
+  }
+  for (const a of findMissingApostrophes(t)) out.push({ pattern: 'missingApostrophe', token: a })
+  return out
+}
+
+// 16.3 A labelled section header in a standard letter: a line ending in ":" that is not
+//   - a numbered screening answer ("1. Rate: ..." / "2) Timeline:"),
+//   - the posting's own requested item (the label, without the colon, appears in the posting text),
+//   - the plain lead-in of the case-study block (the next non-empty line carries an attachment label: "attached
+//     as PDF" / "attached in profile highlights"), which the case-study format rules require; a case entry
+//     itself ("GKit (attached as PDF): ...") is not a header either.
+// Proof 2026-12-10: "My usual eCom structure:", "Rate:", "What I did and how it was measured:",
+// "First three things I'd investigate:", "Ongoing management fee:".
+const _hdrNorm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9'$%]+/g, ' ').trim()
+// The posting's own named item: a label of 2+ words that the posting uses as a phrase, or a one-word label the
+// posting itself writes as a label ("Rate:", "- Rate", "1) Rate"). "Rate" inside "separate" or "your hourly rate" is
+// not enough for a one-word label.
+function _isRequestedItem(label, postingText, posting) {
+  const nl = _hdrNorm(label)
+  if (!nl) return false
+  if (nl.includes(' ')) return ` ${posting} `.includes(` ${nl} `)
+  const w = nl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|\\n)\\s*(?:[-*•]|\\d{1,2}[.)])?\\s*${w}\\s*[:?]`, 'i').test(String(postingText || '')) ||
+    new RegExp(`\\b${w}\\s*:`, 'i').test(String(postingText || ''))
+}
+/** 16.3 (record-only): the header lines of a standard letter, e.g. ["Rate:", "Ongoing management fee:"]. */
+export function standardLetterHeaders(letter, postingText = '') {
+  const lines = String(letter || '').replace(/\r\n?/g, '\n').split('\n')
+  const posting = _hdrNorm(postingText)
+  const out = []
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim()
+    if (!/:$/.test(l) && !/^[^.!?:\n]{1,60}:\s+\S/.test(l)) continue
+    // a label with its content on the same line ("Rate: $300 fixed") counts too, when the label is short
+    const label = /:$/.test(l) ? l.slice(0, -1).trim() : l.slice(0, l.indexOf(':')).trim()
+    if (!label || /^\s*(?:\*\*)?\d{1,2}\s*[.)]/.test(l)) continue
+    if (/^https?$/i.test(label) || /\d$/.test(label)) continue          // "https://...", "10:30"
+    if (!/:$/.test(l) && label.split(/\s+/).length > 4) continue          // a sentence with a colon in it
+    if (/^(?:phrase|code\s*word)$/i.test(label)) continue                 // the A.3 read-check lead ("Phrase: ...")
+    if (/\battached\b|profile\s+highlights/i.test(label)) continue        // a case entry: "GKit (attached as PDF): ..."
+    if (_isRequestedItem(label, postingText, posting)) continue
+    if (/:$/.test(l)) {
+      const next = lines.slice(i + 1).find(x => x.trim()) || ''
+      if (/\battached\b|profile\s+highlights/i.test(next)) continue
+    }
+    out.push(/:$/.test(l) ? l : `${label}:`)
+  }
+  return out
+}
+
+// The checks for Part 1 (and Tasks 15-16), in one place, for the generator, the chat path and Short reply
+// (record-only codes). `standard` adds the standard-letter length and header checks (the generator path only).
 export function lettersV2Checks(letter, { postingText = '', standard = false, screeningAnswers = false } = {}) {
   const codes = []
   if (missingDeliverableLine(letter)) codes.push('missingDeliverableLine')
@@ -745,9 +828,11 @@ export function lettersV2Checks(letter, { postingText = '', standard = false, sc
   if (caseWithoutSpecificMetric(letter).length) codes.push('caseWithoutSpecificMetric')
   if (mentionsAiOrHuman(letter, postingText)) codes.push('mentionsAiOrHuman')
   if (findMissingApostrophes(letter).length) codes.push('missingApostrophe')
+  if (findDeliberateTypos(letter).length) codes.push('deliberateTypo')
   if (priceWithoutUsd(letter, postingText).length) codes.push('priceWithoutUsd')
   if (offerStatedTwice(letter).length) codes.push('offerStatedTwice')
   if (standard && standardLetterTooLong(letter, { screeningAnswers })) codes.push('standardLetterTooLong')
+  if (standard && standardLetterHeaders(letter, postingText).length) codes.push('standardLetterHasHeader')
   return codes
 }
 export { AI_WORDING_RE }

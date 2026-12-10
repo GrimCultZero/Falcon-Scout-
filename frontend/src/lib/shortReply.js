@@ -14,8 +14,10 @@
 //      first, phrased for this account
 //   3  otherwise -> what he would do first
 // A read-check phrase the posting requires first always comes first (A.3 inserts it when missing).
-// Then: what he would do first, one receive line, at most one proof line, one direct question the client can answer
-// in a line, "Artem".
+// Then: one receive line, at most one proof line, one direct question the client can answer in a line, "Artem".
+// Task 16.4 (owner, 2026-12-10): NO separate method sentence ("Next, I'd go through search terms, location targeting,
+// bidding and ad copy..." made proof 28223 run 127 words). What Artem checks or does first is said once, in the
+// opening; rule 1 does not add "keep your account history" unless the posting says there is an existing account.
 //
 // Every check here is RECORD-ONLY. The only text-changing steps on a Short reply are the ones every letter already
 // has (markdown / dash cleanup, the never-state-what-Artem-lacks strip, the placeholder gate) plus A.3.
@@ -89,6 +91,15 @@ export function firstLineRule(postingText) {
   return 3
 }
 
+// Task 16.4: the posting says the client already has an account / campaigns running (an existing setup to keep).
+// Without it, rule 1 writes nothing about keeping account history (proof 28034, a beauty studio with no account).
+const EXISTING_ACCOUNT_RE = /\b(?:existing|current|active|live|running|old|previous)\s+(?:google\s+ads\s+|ppc\s+|ads?\s+|search\s+|pmax\s+|meta\s+)?(?:account|accounts|campaigns?|ads|setup|structure)\b|\b(?:our|my|the)\s+(?:google\s+ads|ppc|ads|adwords)\s+(?:account|campaigns?)\b|\b(?:we|i)\s+(?:have|already\s+have|currently\s+have|are\s+(?:currently\s+)?running|have\s+been\s+running|run|ran)\s+(?:a\s+|an\s+|some\s+|our\s+)?(?:google\s+ads|ppc|ads|adwords|campaigns?|search\s+campaigns?|pmax)\b|\b(?:campaigns?|ads)\s+(?:are|is)\s+(?:already\s+)?(?:running|live|active)\b|\bcurrently\s+(?:running|spending|advertising)\b|\b(?:take\s+over|takeover|inherit)\b/i
+export function postingHasExistingAccount(postingText) {
+  return EXISTING_ACCOUNT_RE.test(String(postingText || ''))
+}
+// Task 16.4: a method sentence after the opening ("Next, I'd go through ...", "Then I'd ...", "After that I'd ...").
+export const METHOD_SENTENCE_RE = /^(?:next|then|after\s+that|from\s+there|after\s+(?:this|which)|second(?:ly)?|third(?:ly)?)\b[\s,]*(?:i(?:['’]d|['’]ll|\s+would|\s+will|\s+go|\s+check|\s+look|\s+review|\s+move)|we(?:['’]d|['’]ll)|comes?)\b/i
+
 export function cleanObservation(s) {
   return String(s || '').replace(/\s+/g, ' ').trim().slice(0, 400)
 }
@@ -101,15 +112,17 @@ function _observationSentence(obs) {
     ? `ARTEM'S OWN OBSERVATION, typed by him: "${obs}". Keep it in substance: same claim, same specifics; light grammar polish only. It is the core of the letter; never drop it.`
     : 'ONE specific observation about THIS posting that you write yourself: what a symptom or setup like theirs usually means, or what you would check first and why. Named and concrete (their product, market, campaign type or the problem they describe), never a restatement of the title. Candidates, never findings: you have not seen the account.'
 }
+const NO_HISTORY_NOTE = 'This posting does NOT say there is an existing account or running campaigns: write nothing about keeping their account history, existing campaigns or learning data.'
 const RULE_TEXT = {
-  1: (dq, obs, { priceFirst = false } = {}) => {
+  1: (dq, obs, { priceFirst = false, existingAccount = true } = {}) => {
     const answer = `the direct answer to what the posting asks about (${dq.asks.join(' / ')}), with the real figures from ARTEM'S BUSINESS FACTS (fixed fees, turnaround). If a question has no figure on record, answer the part that does and say nothing about the rest. The questions:\n${dq.lines.map(l => `  - ${l}`).join('\n')}`
-    return priceFirst
+    const history = existingAccount ? '' : `\n${NO_HISTORY_NOTE}`
+    return (priceFirst
       ? `OPENING (rule 1, the posting says to START with the price): SENTENCE 1 = ${answer}\nSENTENCE 2 = ${_observationSentence(obs)}`
-      : `OPENING (rule 1): SENTENCE 1 = ${_observationSentence(obs)}\nSENTENCE 2 = ${answer}\nThe figure must be in sentence 2 at the latest. Do NOT open with your fee ("My management fee is…", "My fee is…"): sentence 1 is the observation.`
+      : `OPENING (rule 1): SENTENCE 1 = ${_observationSentence(obs)}\nSENTENCE 2 = ${answer}\nThe figure must be in sentence 2 at the latest. Do NOT open with your fee ("My management fee is…", "My fee is…"): sentence 1 is the observation.`) + history
   },
   2: (dq, obs) => `OPENING (rule 2, this posting moves the work away from someone who ran it before): SENTENCE 1 = ${_observationSentence(obs)}\nSENTENCE 2 = ONE sentence on what Artem KEEPS and what he CHECKS FIRST, phrased for THIS account: name what is worth keeping here (their campaigns, products, the history or learning the posting mentions) and the one thing from this posting he checks first. ${obs ? 'If Artem\'s observation already names what he checks first, sentence 2 says what he keeps and builds on it; never write a second "I\'d check … first". ' : ''}Do NOT use the stock wording "I'd keep your account history" / "I'd keep the account history", and do NOT open with it. Never criticise the previous agency or freelancer.`,
-  3: (dq, obs) => `OPENING (rule 3): SENTENCE 1 = ${_observationSentence(obs)}`,
+  3: (dq, obs) => `OPENING (rule 3): SENTENCE 1 = ${_observationSentence(obs)}\nSENTENCE 2 (only if sentence 1 does not already say it) = the ONE thing Artem would do or check first here, in one sentence.`,
 }
 
 /**
@@ -125,13 +138,16 @@ SHAPE (absolute):
 - ${SHORT_MIN_WORDS}-${SHORT_MAX_WORDS} words for the reply itself, aim for 80-95 (screening answers, if any, come after it and do not count). Proof runs on 2026-12-09 landed at 112-121 words when aiming at the limit.
 - No credential sentence (years of experience, Partner status, "I've run Google Ads for..."): the proof line is the only proof.
 - Plain prose in 3-5 short paragraphs. No headings, no labels, no bullet or numbered lists, no em-dashes or en-dashes, no case-study block, no greeting line ("Hi", "Hello", "Dear"), no pleasantries ("thanks for posting", "I hope", "I'd love to"), no credential opener.
-- Order: the opening (rule below); then what Artem would do FIRST; then ONE line saying what the client receives; then at most ONE proof line; then ONE direct question the client can answer in a line; then "Artem" alone on the last line.
+- Order: the opening (rule below), which is the only place that says what Artem checks or does first; then ONE line saying what the client receives; then at most ONE proof line; then ONE direct question the client can answer in a line; then "Artem" alone on the last line.
+- NO METHOD SENTENCE (Task 16.4): never add a sentence that walks through further steps ("Next, I'd go through search terms, location targeting, bidding and ad copy", "Then I'd ...", "After that ..."). One check, named once, in the opening.
 - If the posting LISTS two or more things to include in the application (a "please include" list, numbered questions), answer each one AFTER the reply as a numbered answer ("1. ", "2. ", ...), 1-3 sentences, the answer first, one specific detail. They do not count toward the word limit and are not repeated in the reply. "Artem" stays the very last line, after them. Never write labelled paragraphs ("Audit price:") or anything after "Artem".
 - The receive line uses only deliverables on record (see the rules below); the proof line names ONE case from the case facts with ONE of its real figures that fits this brief and where to see it ("attached as PDF" / "attached in profile highlights"). No proof line is better than a weak one.
 
+WRITING: Spelling, grammar and punctuation are correct. Never add a mistake on purpose.
+
 FACTS (non-negotiable): 12 years is Artem's only experience figure (you may leave it out). Never state what Artem lacks. Never invent a number, client, timeline, fee or result: figures come only from ARTEM'S BUSINESS FACTS and the case facts. GEO/AEO: describe the approach only, never a result. Capacity only when the posting asks. NEVER write anything about AI, bots, being human, a "real person" or ChatGPT.
 
-${(RULE_TEXT[rule] || RULE_TEXT[3])(dq, obs, { priceFirst: rule === 1 && postingWantsPriceFirst(postingText) })}
+${(RULE_TEXT[rule] || RULE_TEXT[3])(dq, obs, { priceFirst: rule === 1 && postingWantsPriceFirst(postingText), existingAccount: postingHasExistingAccount(`${title}\n${postingText}`) })}
 The opening sentence is never a stock sentence that would open every reply of this type. If the posting requires a phrase or code word first (INSTRUCTIONS IN THE POSTING), it comes first, then sentence 1.${usdCurrencyNote(postingText) ? `
 
 ${usdCurrencyNote(postingText)}` : ''}
@@ -190,6 +206,10 @@ export function shortReplyChecks(letter, { postingText = '', rule = null } = {})
     if (!/[$€£]\s?\d|\b\d+\s*(?:working\s+)?(?:days?|hours?|weeks?|h)\b/i.test(opening.slice(0, 2).join(' '))) codes.push('shortReplyRule1NoFigureEarly')
   }
   if (TEMPLATE_OPENER_RE.test((opening[0] || '').replace(/^["“*(\[]+/, ''))) codes.push('shortReplyTemplateOpener')
+  // Task 16.4: a "Next, I'd ..." method sentence after the opening
+  if (opening.slice(1).some(x => METHOD_SENTENCE_RE.test(x.replace(/^["“*(\[]+/, '')))) codes.push('shortReplyMethodSentence')
+  // Task 16.4: "keep your account history" when the posting names no existing account
+  if (postingText && !postingHasExistingAccount(postingText) && /\bkeep(?:ing)?\s+(?:your|the)\s+(?:account\s+)?(?:history|existing\s+campaigns|learning|data)\b/i.test(body)) codes.push('shortReplyHistoryWithoutAccount')
   return codes
 }
 

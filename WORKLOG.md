@@ -11806,3 +11806,32 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Fixed: missingDeliverableLine missed plural nouns, so the new "Looker Studio reports" line counted as no deliverable.
 - Gotcha: scratch_check's Vite child can die on its own (seen once, after a page reload); restart it alone with
   FALCON_BACKEND_URL=http://localhost:8001 npm run dev -- --port 5190 --strictPort, and stop the node child by PID after.
+
+## 2026-12-10 (late) — Task 15 merged; Task 16: tighter letters, no deliberate typos (branch feature/letters-v2-tighten)
+- Task 15 merged into main (--no-ff, no conflicts) as `74c5818`, pushed. Task 16 branch cut from it.
+- 16.1: the deliberate-typo instructions lived only in code prompts (generator HUMAN WRITING STYLE, the chat
+  screening-answer line); no KB entry of any type asked for typos. Removed; positive line `CORRECT_WRITING_RULE` in
+  every letter prompt. Record-only `deliberateTypo`. Last 100 sent letters: 41 with a hit, all dropped apostrophes
+  (its 24, thats 12, theres 2, whats 1, youre 1, doesnt 1); no "alot" / doubled / split words were ever sent (all 526
+  sent letters: none). Last 100 generations: 31, all apostrophes.
+- 16.2: backup `C:\Users\syzov\Dropbox\FalconScoutBackups\upwork_jobs-20261210-2146.db`, then
+  `tools/fix_kb_letter_typos.py --apply` on the live DB: 78 KB `sent_proposal` entries, 100 tokens, Cover Letter section
+  only, updated_at untouched (it picks the prompt's examples). Proposal 436 (one of the 41) has no KB copy. The doubled
+  words the first dry run found ("youd", "the the" ...) were in the client's posting / message thread: left alone.
+- 16.3 / 16.4: prompt rules + record-only `standardLetterHasHeader`, `shortReplyMethodSentence`,
+  `shortReplyHistoryWithoutAccount` (DESIGN 27.7).
+- Proof runs NOT done: the CLI bridge was down (nothing listening on 27184; the live backend on 8000 was off too).
+  Not touched, provider not switched. Re-run once the bridge is up: `scratch_check --copy-live --provider cli`,
+  standard 26601 / 27555 / 28229 / 28257, Short reply 28034 / 28223 / 28257 with the Task 15 observations.
+- Suites: 89 JS, 72 Python, 0 failing.
+
+## 2026-12-10 (late) — Task 16 proof runs
+- Bridge came back. `scratch_check --copy-live --provider cli`; its Vite failed because another app (not ours) held
+  :5190, so the scratch frontend ran alone on :5191 with FALCON_BACKEND_URL=http://localhost:8001 (proxy verified to hit
+  the scratch backend). Jobs opened by setting `falconscout.dashState.selectedId` in localStorage and reloading.
+- 11 CLI calls (4 standard x 2 + 3 Short replies). Results in DESIGN 27.7: standard 126 / 271 / 266 / 263 body words,
+  Short 93 / 85 / 103; no headers, typos or dropped apostrophes in any of the 7.
+- Out-of-scope findings: 26601 answers "My rate is $10/hr." (posting $6-10/hr, asks the rate; the RATE WORDING rule says
+  never a sub-floor hourly). 27555 cites Skin Reboot twice and stacks two intros ("These are my two closest ecommerce
+  examples." + "A couple of relevant wins:"); the in-app standardLetterTooLong fired on 27555 because the app counted the
+  numbered answers (392 with them, 271 without). 28034 missingDeliverableLine misses "You keep ... and get ... reports".
