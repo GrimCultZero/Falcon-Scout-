@@ -11835,3 +11835,12 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   never a sub-floor hourly). 27555 cites Skin Reboot twice and stacks two intros ("These are my two closest ecommerce
   examples." + "A couple of relevant wins:"); the in-app standardLetterTooLong fired on 27555 because the app counted the
   numbered answers (392 with them, 271 without). 28034 missingDeliverableLine misses "You keep ... and get ... reports".
+
+## 2026-12-10 — Task 16 merged to main
+- Owner OK in chat ("Yes, merge it"). `feature/letters-v2-tighten` (8f58b22, f720a67) merged into main as `7641ce1`
+  (--no-ff, no conflicts). Full suites on merged main: 89 JS, 72 Python, 0 failing.
+- The KB fix (16.2) is already in the live DB; the prompt changes reach the running app after a restart (header
+  Restart button or falconscout.bat).
+- Still open (REPORT 2026-12-10-2220): the 12 ambiguous "its" in KB letter copies, whether the checks should read "its"
+  before all / usually / hard, and the out-of-scope proof findings (26601 "$10/hr", 27555 duplicate case + double intro,
+  28034 missingDeliverableLine on "and get").
