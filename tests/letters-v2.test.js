@@ -210,7 +210,8 @@ const src = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'Jo
   const vite = fs.readFileSync(path.join(ROOT, 'frontend', 'vite.config.js'), 'utf8');
   assert(/'\/letters': 'http:\/\/localhost:8000'/.test(vite), 'vite proxy: /letters reaches the backend');
   // never in a letter: the AI / human disclaimers (standing rule)
-  assert(/NEVER write anything about AI, bots, being human/.test(V.LETTERS_V2_RULES), 'rule text: never write about AI / bots / being human');
+  // 19.4: the ban is about Artem being human / AI and how the letter was written, not the client's AI deliverables
+  assert(/NEVER write anything about Artem being human or AI/.test(V.LETTERS_V2_RULES) && /does NOT cover the client's own requested work/.test(V.LETTERS_V2_RULES), 'rule text: never write about Artem being human / AI (the client\'s AI work is named)');
 
   console.log(bad ? `\n${bad} FAILED` : '\nall passed');
   process.exit(bad ? 1 : 0);

@@ -61,6 +61,12 @@ export default function LettersExperimentCard({ active = true }) {
       <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6 }} data-testid="suggested-vs-used">
         Suggestion followed {s.followed || 0} · overridden {s.overridden || 0} · no suggestion {s.no_suggestion || 0}
       </div>
+      {/* Task 19.2: postings with 3+ pieces of work get Standard by rule; they are not in the comparison above */}
+      <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }} data-testid="multi-part-count">
+        Multi-part, standard by rule: {(data.multi_part || {}).n || 0}
+        {(data.multi_part || {}).short_reply ? ` (Short reply used anyway on ${data.multi_part.short_reply})` : ''}
+        {' · '}no suggestion, not compared: {data.not_compared_no_suggestion || 0}
+      </div>
     </div>
   )
 }

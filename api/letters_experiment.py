@@ -6,6 +6,8 @@ Nothing here writes or changes a letter. It records, per generation and then per
                                                              opening-shape class and feeds the /style-variants card)
   variant_suggested   what Falcon Scout suggested for a job scored 5+ ("short_reply" | "standard"), else NULL
   observation_source  "owner" (typed in the Short reply box) | "generated" | NULL (standard letters)
+  variant_reason      Task 19.2: "alternation" | "multi_part" (a posting with 3+ scope items gets "standard" by rule and
+                      does not advance the alternation); NULL on rows from before 2026-12-14 (all of them alternation)
   first_line_rule     1 = direct price / scope / timing / availability questions answered first,
                       2 = agency replacement (keeps + checks first), 3 = the observation; NULL for standard
   minutes_post_to_send  job posted_date -> proposal submitted_at, whole minutes (NULL when either is unknown)
@@ -32,7 +34,9 @@ LOW_SAMPLE_N = 30
 FAST_SEND_MINUTES = 6 * 60
 POS = frozenset({"replied", "interviewing", "hired"})
 REACHED_VIEWED = POS | {"viewed"}
-LETTER_FIELDS = ("letter_variant", "variant_suggested", "observation_source", "first_line_rule")
+LETTER_FIELDS = ("letter_variant", "variant_suggested", "variant_reason", "observation_source", "first_line_rule")
+REASONS = ("alternation", "multi_part")
+MULTI_PART_MIN_ITEMS = 3        # lettersV2.js MULTI_PART_MIN_ITEMS
 
 
 def _naive_utc(dt):
@@ -56,6 +60,7 @@ def clean_meta(data) -> dict:
     v = str(d.get("letter_variant") or "").strip()
     s = str(d.get("variant_suggested") or "").strip()
     o = str(d.get("observation_source") or "").strip()
+    why = str(d.get("variant_reason") or "").strip()
     try:
         r = int(d.get("first_line_rule"))
     except (TypeError, ValueError):
@@ -63,6 +68,7 @@ def clean_meta(data) -> dict:
     return {
         "letter_variant": v if v in VARIANTS else None,
         "variant_suggested": s if s in VARIANTS else None,
+        "variant_reason": why if why in REASONS and s in VARIANTS else None,
         "observation_source": o if o in OBS_SOURCES and v == "short_reply" else None,
         "first_line_rule": r if r in (1, 2, 3) and v == "short_reply" else None,
     }
@@ -202,22 +208,34 @@ def job_score(job):
         return None
 
 
-def suggest_variant(session, Generation, job):
+def suggest_variant(session, Generation, job, scope_items=None):
     """Jobs scored 5+: alternate. A job keeps the suggestion it was given; a new job gets the opposite of the
-    latest suggestion recorded for another job ("short_reply" first)."""
+    latest ALTERNATION suggestion recorded for another job ("short_reply" first).
+
+    Task 19.2: a posting with 3+ scope items (the frontend counts them with lettersV2.postingScopeItems and passes
+    `scope_items`) gets "standard" by rule, source "multi_part", and does NOT advance the alternation: the next simple
+    job continues as if this one was not there. A 60-110 word Short reply cannot carry a six-part brief (job 28883)."""
     score = job_score(job)
     if score is None or score < SUGGEST_MIN_SCORE:
-        return {"suggested": None, "score": score, "reason": "only jobs scored 5+ get a suggestion"}
+        return {"suggested": None, "score": score, "reason": "only jobs scored 5+ get a suggestion", "source": None}
     own = (session.query(Generation).filter(Generation.job_id == job.id, Generation.variant_suggested.isnot(None))
            .order_by(Generation.id.asc()).first())
     if own is not None:
-        return {"suggested": own.variant_suggested, "score": score, "reason": "already suggested for this job"}
-    last = (session.query(Generation).filter(Generation.job_id != job.id, Generation.variant_suggested.isnot(None))
+        return {"suggested": own.variant_suggested, "score": score, "reason": "already suggested for this job",
+                "source": getattr(own, "variant_reason", None) or "alternation"}
+    try:
+        n = int(scope_items) if scope_items is not None else None
+    except (TypeError, ValueError):
+        n = None
+    if n is not None and n >= MULTI_PART_MIN_ITEMS:
+        return {"suggested": "standard", "score": score, "reason": f"multi-part posting ({n} items)", "source": "multi_part"}
+    last = (session.query(Generation).filter(Generation.job_id != job.id, Generation.variant_suggested.isnot(None),
+                                             (Generation.variant_reason.is_(None)) | (Generation.variant_reason != "multi_part"))
             .order_by(Generation.ts.desc(), Generation.id.desc()).first())
     if last is None:
-        return {"suggested": "short_reply", "score": score, "reason": "first suggestion"}
+        return {"suggested": "short_reply", "score": score, "reason": "first suggestion", "source": "alternation"}
     nxt = "standard" if last.variant_suggested == "short_reply" else "short_reply"
-    return {"suggested": nxt, "score": score, "reason": f"alternating (last: {last.variant_suggested})"}
+    return {"suggested": nxt, "score": score, "reason": f"alternating (last: {last.variant_suggested})", "source": "alternation"}
 
 
 # ── the Dashboard card ────────────────────────────────────────────────────────
@@ -255,15 +273,29 @@ def _cell(rows):
     }
 
 
+def _from_alternation(p):
+    """Task 19.2: the variants are compared only on jobs whose suggestion came from the alternation (NULL reason =
+    a row from before 2026-12-14, when every suggestion was alternation). Multi-part postings get "standard" by rule
+    and jobs scored under 5 get no suggestion: neither was assigned at random, so neither is in the comparison."""
+    return bool(p.get("variant_suggested")) and p.get("variant_reason") != "multi_part"
+
+
 def experiment_card(proposals):
-    """proposals: dicts with letter_variant, status, first_reply_at, client_reply_text, reply_quality,
-    minutes_post_to_send, boosted. Auto-captured rows and proposals with no variant are not in the experiment."""
-    rows = [p for p in proposals if p.get("letter_variant") in VARIANTS and not p.get("auto_captured")]
+    """proposals: dicts with letter_variant, variant_suggested, variant_reason, status, first_reply_at,
+    client_reply_text, reply_quality, minutes_post_to_send, boosted. Auto-captured rows and proposals with no variant
+    are not in the experiment; the variant rows count alternation jobs only (19.2)."""
+    all_rows = [p for p in proposals if p.get("letter_variant") in VARIANTS and not p.get("auto_captured")]
+    rows = [p for p in all_rows if _from_alternation(p)]
+    multi = [p for p in all_rows if p.get("variant_reason") == "multi_part"]
     out = {"variants": [], "fair": [], "low_sample_n": LOW_SAMPLE_N,
-           "note": ("Per variant: proposals sent from a letter of that variant. Opened = viewed / replied / interviewing / "
-                    "hired. Qualified / polite = the first reply's quality (rule, or the owner's override in Outcomes). "
-                    "Under n = 30 a variant shows \"not enough data\". Second row: only letters sent within 6 h of posting "
-                    "and not boosted, so speed and boosts do not decide the comparison.")}
+           "note": ("Per variant: proposals sent from a letter of that variant, on jobs where the suggestion came from the "
+                    "alternation (multi-part postings get Standard by rule and are counted apart). Opened = viewed / "
+                    "replied / interviewing / hired. Qualified / polite = the first reply's quality (rule, or the owner's "
+                    "override in Outcomes). Under n = 30 a variant shows \"not enough data\". Second row: only letters sent "
+                    "within 6 h of posting and not boosted, so speed and boosts do not decide the comparison.")}
+    out["multi_part"] = {"n": len(multi), "standard": sum(1 for p in multi if p["letter_variant"] == "standard"),
+                         "short_reply": sum(1 for p in multi if p["letter_variant"] == "short_reply")}
+    out["not_compared_no_suggestion"] = sum(1 for p in all_rows if not p.get("variant_suggested"))
     for v in VARIANTS:
         mine = [p for p in rows if p["letter_variant"] == v]
         out["variants"].append({"variant": v, **_cell(mine)})
@@ -271,8 +303,8 @@ def experiment_card(proposals):
                 and p.get("boosted") is False]
         out["fair"].append({"variant": v, **_cell(fair)})
     out["suggested_vs_used"] = {
-        "followed": sum(1 for p in rows if p.get("variant_suggested") and p["variant_suggested"] == p["letter_variant"]),
-        "overridden": sum(1 for p in rows if p.get("variant_suggested") and p["variant_suggested"] != p["letter_variant"]),
-        "no_suggestion": sum(1 for p in rows if not p.get("variant_suggested")),
+        "followed": sum(1 for p in all_rows if p.get("variant_suggested") and p["variant_suggested"] == p["letter_variant"]),
+        "overridden": sum(1 for p in all_rows if p.get("variant_suggested") and p["variant_suggested"] != p["letter_variant"]),
+        "no_suggestion": sum(1 for p in all_rows if not p.get("variant_suggested")),
     }
     return out

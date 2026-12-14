@@ -11884,3 +11884,18 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Gotcha: scratch UI search box appends typed text; use form_input. The sidebar card needs a dispatched click on its container.
 - Task 18 owner answers applied and merged into main (`fadf4a4`): launch = setup only, vague = <500 chars and no scope signal (8.1%), varied opening,
   130-word cap, "12 years" kept. 28257 re-run: no audit offer, no wrongAuditOfferOnLaunch. The model reused the prompt's example sentence 1 nearly verbatim.
+
+## 2026-12-14 (evening) — Task 19: answer the whole posting (branch feature/letters-v2-scope, not merged)
+- Owner: 28883 (WordPress + SEO for a daycare, six pieces of work incl. an FAQ chatbot) got a Short reply suggestion and a letter that skipped
+  the chatbot. Built `postingScopeItems` + `SCOPE_LEXICON` (one table), `scopeItemsNote` in all three prompts, record-only `scopeItemsMissing`,
+  multi-part rule in `suggest_variant` (3+ items = Standard, alternation not advanced, new `variant_reason` column), Dashboard card compares
+  variants only on alternation jobs, chatbot fact + analyser flag, AI ban reworded so the client's AI deliverables are named. DESIGN 27.10.
+- Found: the variant suggestion was fetched before a fresh job was scored, so it was never recorded (live DB: 0 generations with a suggestion).
+  Refetched on `last_analysis_at` now. The chip also shows in the toolbar once a letter exists.
+- Numbers: 30 days of jobs, 38% have 3+ items; last 100 sent letters, 17 fire scopeItemsMissing, 41 postings have 3+ items.
+- Proofs on a scratch copy through the CLI bridge, 11 calls: 28883 standard + Short reply, 24950, 28097, 28898, 28627 (Short, alternation),
+  28815 (standard, alternation). 28883 standard named every item but took its proof line from Derma Solution, not a WordPress case (logged).
+- Gotcha: the scratch backend answers ~7s after a reload; check the chip after that, not before.
+- Open for owner (REPORT 2026-12-14 evening): borderline counts (Google Ads + tracking as 2 items, local SEO vs GBP, AEO vs schema), the
+  "standard cap stays 130" reading, Meta / CRM marked not offered.
+

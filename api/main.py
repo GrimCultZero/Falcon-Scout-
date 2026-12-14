@@ -148,14 +148,15 @@ def _ensure_job_columns():
                             ("style_variant", "TEXT"),                       # T12 / T13 snapshots
                             ("letter_variant", "TEXT"), ("variant_suggested", "TEXT"), ("observation_source", "TEXT"),
                             ("first_line_rule", "INTEGER"), ("minutes_post_to_send", "INTEGER"), ("boosted", "BOOLEAN"),
-                            ("reply_quality", "TEXT"), ("reply_quality_source", "TEXT"), ("reply_first_sentence", "TEXT")):  # Task 14 G
+                            ("reply_quality", "TEXT"), ("reply_quality_source", "TEXT"), ("reply_first_sentence", "TEXT"),  # Task 14 G
+                            ("variant_reason", "TEXT")):                     # Task 19.2
             if _col not in proposals_cols:
                 conn.exec_driver_sql(f"ALTER TABLE proposals ADD COLUMN {_col} {_type}")
         gen_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(generations)").fetchall()}
         if gen_cols and "digit_bomb_score" not in gen_cols:        # T22: the table predates the auto-bomb score
             conn.exec_driver_sql("ALTER TABLE generations ADD COLUMN digit_bomb_score INTEGER")
         for _col, _type in (("letter_variant", "TEXT"), ("variant_suggested", "TEXT"), ("observation_source", "TEXT"),
-                            ("first_line_rule", "INTEGER")):        # Task 14 G
+                            ("first_line_rule", "INTEGER"), ("variant_reason", "TEXT")):   # Task 14 G, 19.2
             if gen_cols and _col not in gen_cols:
                 conn.exec_driver_sql(f"ALTER TABLE generations ADD COLUMN {_col} {_type}")
         if "first_reply_at" not in proposals_cols:
@@ -4026,6 +4027,7 @@ def _serialize_proposal(p: Proposal) -> dict:
         # Task 14 G (record-only)
         "letter_variant": p.letter_variant,
         "variant_suggested": p.variant_suggested,
+        "variant_reason": p.variant_reason,              # Task 19.2
         "observation_source": p.observation_source,
         "first_line_rule": p.first_line_rule,
         "minutes_post_to_send": p.minutes_post_to_send,
@@ -6815,21 +6817,23 @@ def letters_recent_openers(limit: int = 20, exclude_job_id: int | None = None):
 
 
 @app.get("/letters/variant-suggestion")
-def letters_variant_suggestion(job_id: int):
+def letters_variant_suggestion(job_id: int, scope_items: int | None = None):
     """Task 14 G, record-only: Short reply or Standard for a job scored 5+, alternating. The owner can override;
-    the suggestion and the variant used are both recorded on the generation."""
+    the suggestion and the variant used are both recorded on the generation. Task 19.2: `scope_items` (counted by the
+    frontend, lettersV2.postingScopeItems) of 3+ = "standard" by rule, without advancing the alternation."""
     with Session(engine) as session:
         job = session.get(Job, job_id)
         if not job:
             raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-        return _letters_exp.suggest_variant(session, Generation, job)
+        return _letters_exp.suggest_variant(session, Generation, job, scope_items=scope_items)
 
 
 @app.get("/letters/experiment")
 def letters_experiment_card():
     """Task 14 G, record-only: the Dashboard "Letters v2 experiment" card."""
     with Session(engine) as session:
-        rows = [{"letter_variant": p.letter_variant, "variant_suggested": p.variant_suggested, "status": p.status,
+        rows = [{"letter_variant": p.letter_variant, "variant_suggested": p.variant_suggested,
+                 "variant_reason": p.variant_reason, "status": p.status,
                  "first_reply_at": p.first_reply_at, "client_reply_text": p.client_reply_text,
                  "reply_quality": p.reply_quality, "minutes_post_to_send": p.minutes_post_to_send,
                  "boosted": p.boosted, "auto_captured": p.auto_captured}

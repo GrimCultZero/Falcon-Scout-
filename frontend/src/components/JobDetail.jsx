@@ -22,7 +22,7 @@ import { applyLiveSessionGuard } from '../lib/liveSession'
 import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
-import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, postingScopeItems, scopeItemsNote, CHATBOT_SETUP_FACT, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -367,6 +367,8 @@ function buildArtemFactsBlock(contextText) {
     `• TIME TO RESULTS: ${ARTEM_TIMELINE_FACTS}`,
     ``,
     `• GEO/AEO (AI search): ${ARTEM_GEO_AEO_FACT}`,
+    ``,
+    `• CHATBOT (owner, 2026-12-14): ${CHATBOT_SETUP_FACT}`,
     ``,
     `• CAPACITY: ${ARTEM_CAPACITY_FACT}`,
     ``,
@@ -3407,11 +3409,13 @@ function _recordViolations(surface, jobId, checks) {
   const list = (checks || []).filter(Boolean)
   if (!list.length) return
   for (const name of list) if (!_runViolations.includes(name)) _runViolations.push(name)
+  // 19.3: a check with detail ("scopeItemsMissing: chatbot, conversion") is counted under its bare name
+  const _names = list.map(n => String(n).replace(/^([A-Za-z]+): .*$/s, '$1'))
   try {
     fetch('/rule-violations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ surface, job_id: jobId ?? _currentJobId ?? null, checks: list }),
+      body: JSON.stringify({ surface, job_id: jobId ?? _currentJobId ?? null, checks: _names }),
     }).catch(() => {})
   } catch (_) {}
 }
@@ -4139,6 +4143,9 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           // 18.2: a thin posting keeps a direct opening after a chat edit too
           const _vague = vaguePostingNote(job?.description_full || job?.description_snippet || '')
           if (_vague) effectiveSuffix += `\n\n${_vague}`
+          // 19.3: a chat edit keeps every piece of work the client listed
+          const _scope = scopeItemsNote(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`, { title: job?.title || '' })
+          if (_scope) effectiveSuffix += `\n\n${_scope}`
           // 17.1: a posting that pays under the floor gets no hourly figure after a chat edit either
           const _subFloor = subFloorRateNote(job?.hourly_rate_max, `${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_subFloor) effectiveSuffix += `\n\n${_subFloor}`
@@ -6089,17 +6096,22 @@ function ProposalColumn({
   const [shortOpen, setShortOpen] = useState(false)
   const [shortObservation, setShortObservation] = useState('')
   const [variantSuggestion, setVariantSuggestion] = useState(null)
+  // Task 19.2: the number of pieces of work the posting lists; 3+ = "standard" by rule (no alternation step).
+  const _scopeCount = useMemo(() => postingScopeItems(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`).length,
+    [job?.title, job?.description_full, job?.description_snippet])
+  useEffect(() => { setShortObservation(''); setShortOpen(false) }, [job?.id])
   useEffect(() => {
     let live = true
     setVariantSuggestion(null)
-    setShortObservation('')
     if (job?.id == null) return undefined
-    fetch(`/letters/variant-suggestion?job_id=${encodeURIComponent(job.id)}`)
+    // Task 19.2: refetched when the analysis lands. It used to run on job open only, before the analyser had scored
+    // a fresh job, so the suggestion was null and never recorded (live DB 2026-12-14: 0 generations with one).
+    fetch(`/letters/variant-suggestion?job_id=${encodeURIComponent(job.id)}&scope_items=${_scopeCount}`)
       .then(r => (r.ok ? r.json() : null))
-      .then(d => { if (live && d && d.suggested) { setVariantSuggestion(d); setShortOpen(d.suggested === 'short_reply') } })
+      .then(d => { if (live && d && d.suggested) { setVariantSuggestion(d); if (d.suggested === 'short_reply') setShortOpen(true) } })
       .catch(() => {})
     return () => { live = false }
-  }, [job?.id])
+  }, [job?.id, job?.last_analysis_at, _scopeCount])
   const [recentOpeners, setRecentOpeners] = useState([])
   useEffect(() => {
     let live = true
@@ -6412,7 +6424,8 @@ function ProposalColumn({
     // Captured now (not re-read after the awaits below) so the completion
     // handlers can tell whether the user has since navigated to a different job.
     const _jobIdAtCallTime = job?.id
-    _setLetterMeta(_jobIdAtCallTime, { letter_variant: 'standard', variant_suggested: variantSuggestion?.suggested || null })   // Task 14 G
+    _setLetterMeta(_jobIdAtCallTime, { letter_variant: 'standard', variant_suggested: variantSuggestion?.suggested || null,   // Task 14 G
+      variant_reason: variantSuggestion?.suggested ? (variantSuggestion.source || 'alternation') : null })                     // Task 19.2
     // Give the module-scope strip helpers something to attribute their
     // telemetry to — see _setCurrentJobId's comment.
     _setCurrentJobId(_jobIdAtCallTime)
@@ -7079,6 +7092,7 @@ function ProposalColumn({
         agencyReplacementNote(`${job.title || ''}\n${fullDescription}`),
         usdCurrencyNote(`${job.title || ''}\n${fullDescription}`),
         vaguePostingNote(fullDescription),   // 18.2: a thin posting gets a direct opening, no invented observation
+        scopeItemsNote(`${job.title || ''}\n${fullDescription}`, { title: job.title || '' }),   // 19.3: name every piece of work the client listed
       ].filter(Boolean).join('\n\n')
 
       // Is there FIRST-PARTY evidence about the client's own site in this prompt?
@@ -9931,6 +9945,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       const titleDesc = `${job.title || ''}\n${postingText}`
       const rule = firstLineRule(titleDesc)
       _setLetterMeta(_jobIdAtCallTime, { letter_variant: 'short_reply', variant_suggested: variantSuggestion?.suggested || null,
+        variant_reason: variantSuggestion?.suggested ? (variantSuggestion.source || 'alternation') : null,
         observation_source: observation ? 'owner' : 'generated', first_line_rule: rule })
       const instr = classifyPostingInstructions(postingText)
       const sq = screeningFromJob(job, postingText)
@@ -9974,7 +9989,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ _kind: 'proposal_repair', model: SONNET_MODEL, max_tokens: 3000,
-                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. ${CORRECT_WRITING_RULE} ${SUB_FLOOR_RATE_RULE}${subFloorRateNote(job?.hourly_rate_max, titleDesc) ? ' ' + subFloorRateNote(job?.hourly_rate_max, titleDesc) : ''} Figures only from the facts below; a figure not on record is left out silently. Never write anything about AI, bots or being human.\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
+                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. ${CORRECT_WRITING_RULE} ${SUB_FLOOR_RATE_RULE}${subFloorRateNote(job?.hourly_rate_max, titleDesc) ? ' ' + subFloorRateNote(job?.hourly_rate_max, titleDesc) : ''} Figures only from the facts below; a figure not on record is left out silently. Never write anything about Artem being AI, a bot or human (the client's own AI deliverables, such as a chatbot, are named plainly).\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
                 messages: [{ role: 'user', content: 'Write the missing answer(s) now.' }] }),
             })
             const _rd = await _rr.json()
@@ -10040,7 +10055,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
   // The Short reply box: the owner's one sentence, then "Write short reply". Shown under the Generate button and
   // under the letter toolbar.
   const _suggestChip = variantSuggestion?.suggested ? (
-    <span data-testid="variant-suggestion" title={`Letters v2 experiment (jobs scored 5+, alternating). Score ${variantSuggestion.score}. ${variantSuggestion.reason || ''}. You can use either; both are recorded.`}
+    <span data-testid="variant-suggestion" title={`Letters v2 experiment (jobs scored 5+; Short reply and Standard alternate, a posting with 3+ pieces of work gets Standard). Score ${variantSuggestion.score}. Why: ${variantSuggestion.reason || 'n/a'}. You can use either; both are recorded.`}
       style={{ fontSize: 10, color: 'var(--text3)', whiteSpace: 'nowrap' }}>
       Suggested: <b style={{ color: 'var(--text2)' }}>{variantSuggestion.suggested === 'short_reply' ? 'Short reply' : 'Standard'}</b>
     </span>
@@ -10056,7 +10071,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       </label>
       <button data-testid="short-reply-generate" onClick={() => generateShortReply(shortObservation)} disabled={!hasEnrichment || loading}
         className="btn-secondary" style={{ paddingTop: 4, paddingBottom: 4, fontSize: 11.5 }}>
-        ✎ Write short reply (60-110 words)
+        ✎ Write short reply (60-{_scopeCount >= 3 ? 130 : 110} words)
       </button>
     </div>
   ) : null
@@ -10500,10 +10515,12 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             ↺ Redo
           </button>
           <button data-testid="short-reply-toggle-toolbar" onClick={() => setShortOpen(o => !o)} className="btn-ghost"
-            title="Task 14: a 60-110-word reply built on one sentence of yours"
+            title="Task 14: a 60-110-word reply built on one sentence of yours (130 on a posting with 3+ pieces of work)"
             style={{ paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}>
             {shortOpen ? '▾' : '▸'} Short reply
           </button>
+          {/* Task 19.2: the suggestion and its reason are visible once a letter exists too (Redo path) */}
+          {_suggestChip}
           <button
             onClick={() => generate(null, { coreOnly: true, ...(digitBombArmed ? { digitBombCaseId } : {}) })}
             title="Re-pull rules + Core KB entries only, then rewrite the proposal — fast and cheap. Use after adding a new rule or sending an entry to Core."
