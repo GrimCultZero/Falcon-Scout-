@@ -11915,3 +11915,8 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   record: owner decision.
 - Not done (in the report): 24950's letter dropped its only case under the 220 cap; 28097 runs 319 because the posting asks ~10 questions;
   28898 still cites three builds.
+- 2026-12-14 23:19: owner OK, Task 20 merged into main (d84bd1d, no-ff of 04e2d57) after a DB backup (23:15:23); restarted
+  through POST /admin/restart: backend and frontend up in 77.8 s, bridge :27184 untouched, /health ok, new boot id 2dcaeaa75622,
+  the live bundle carries the BUILD POSTING block and the 150-220 length line. The 8 owner decisions in REPORT 2026-12-14 late
+  (28097 many-asks cap, the $40/hr build anchor, 24950 with no case, 131 with three builds, the 25 lecture hits, the 28898 premise,
+  the 38% figure) stay open.
