@@ -464,6 +464,42 @@ export function applyPostingInstructions(letter, instr, { postingText = '' } = {
 // stop; it is gone. This line goes into every prompt that writes letter text (generator, chat, Short reply, both
 // screening repair calls).
 export const CORRECT_WRITING_RULE = 'Spelling, grammar and punctuation are correct. Never add a mistake on purpose.'
+
+// 17.1 (owner, 2026-12-14): never an hourly figure below the floor. Task 16 proof, job 26601 (posting $6-10/hr, asks
+// for the rate): the generator prompt said "quote at the floor" ($30/hr), then _forceFixQuotedHourlyRate lowered any
+// quoted rate above the posting's ceiling to the ceiling, so the letter said "My rate is $10/hr". The floors are the
+// ones the analyser and the generator already use: $30/hr Google Ads / PPC / SEO, $40/hr web development.
+export const PPC_RATE_FLOOR = 30
+export const WEB_DEV_RATE_FLOOR = 40
+// the same test as the generator's _genFloor (JobDetail) and the analyser's _isWebDevJob
+const WEB_DEV_JOB_RE = /\b(shopify|woocommerce|wordpress|opencart|magento|web\s*develop|website\s+develop|landing\s+page|\bliquid\b|theme\s+(?:dev|customi))\b/i
+/** Artem's hourly floor for this posting: 40 for web-development work, 30 otherwise. */
+export function rateFloorFor(postingText) {
+  return WEB_DEV_JOB_RE.test(String(postingText || '')) ? WEB_DEV_RATE_FLOOR : PPC_RATE_FLOOR
+}
+/** true when the posting states an hourly ceiling below Artem's floor. */
+export function postingRateBelowFloor(hourlyMax, postingText) {
+  const h = Number(hourlyMax)
+  return h > 0 && h < rateFloorFor(postingText)
+}
+export const SUB_FLOOR_RATE_RULE = `HOURLY RATE FLOOR: never write an hourly figure below Artem's floor ($${PPC_RATE_FLOOR}/hr Google Ads / PPC / SEO, $${WEB_DEV_RATE_FLOOR}/hr web development), anywhere in the letter or its numbered answers, and never match or mirror a posting's lower hourly range.`
+/** The per-job prompt note when the posting's hourly ceiling is under the floor ('' otherwise). */
+export function subFloorRateNote(hourlyMax, postingText) {
+  if (!postingRateBelowFloor(hourlyMax, postingText)) return ''
+  const floor = rateFloorFor(postingText)
+  return `RATE BELOW THE FLOOR (mandatory, overrides every other rate instruction): this posting pays up to $${Number(hourlyMax)}/hr, below Artem's $${floor}/hr floor. If it asks for a rate, do NOT state any hourly figure at all, not $${Number(hourlyMax)}/hr, not $${floor}/hr, not an "effective" hourly. Answer in ONE sentence with the fixed-price deliverable from the facts block, e.g. "$300 fixed for the audit, delivered within 1 working day" or "$700 for the first month including setup, then $600/month". Never "match" the posting's range.`
+}
+// an hourly figure: "$10/hr", "$25 per hour", "$20-25/hr", "$15 an hour", "30 USD/hr", "$20 hourly"
+const _HOURLY_FIG_RE = /(?:\$\s?(\d{1,3}(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\$?\s?(\d{1,3}(?:\.\d+)?))?|\b(\d{1,3}(?:\.\d+)?)\s*(?:USD|usd|dollars))\s*(?:USD\s*)?(?:\/\s*(?:hr|hour|h)\b|per\s+hour\b|an\s+hour\b|hourly\b|p\/?h\b)/g
+/** 17.1 (record-only): the hourly figures below `floor` anywhere in the letter, e.g. ["$10/hr"]. */
+export function findSubFloorRateQuotes(letter, floor = PPC_RATE_FLOOR) {
+  const out = []
+  for (const m of String(letter || '').matchAll(_HOURLY_FIG_RE)) {
+    const nums = [m[1], m[2], m[3]].filter(Boolean).map(Number)
+    if (nums.length && Math.min(...nums) < floor) out.push(m[0].trim())
+  }
+  return out
+}
 export const LETTERS_V2_RULES = `${CORRECT_WRITING_RULE}
 WHAT THE CLIENT RECEIVES (every letter, one concrete line):
 - Say what the client gets (the deliverable), and what they can check afterwards. Use ONLY deliverables on record: the Google Ads audit (prioritized fixes, a PMax relaunch action plan, a wasted-spend breakdown; done by hand within 1 working day), the technical SEO audit (issues numbered and prioritized High / Medium, each with its business impact, the exact URLs affected and an implementation-ready fix), the 3-month SEO promotion plan (deliverables, costs, link-building budget, a basic site check and a competitor overview), ongoing Google Ads management (full setup within 5 working days). For ONGOING MANAGEMENT only (Google Ads or SEO), the evidence afterwards is on record: a weekly report and a detailed monthly report in Looker Studio. Never offer those reports with a one-off audit, and never promise any other format or frequency (no daily report, no change log, no separate dashboard access) or a call.
@@ -472,9 +508,13 @@ ONE OFFER, STATED ONCE: the audit / SEO plan / management offer appears in ONE p
 - When the work involves implementation, say in the same line what Artem does himself and what the client's developer / team does (e.g. "I make the account changes myself; the site fixes come to your developer as tickets with the URLs").
 ONE PROOF LINE THE CLIENT CAN CHECK:
 - When you cite a case, point to the ONE metric in it that matches this brief, and say where to see it (e.g. "The attached Skin Reboot case shows PMax ROAS (17.51) separately from overall ROAS (15.04)."). Only figures from the case facts block. Prefer ONE best-matching case over several, unless the posting asks for more.
+- EACH CASE AT MOST ONCE in the whole letter, numbered answers included: if a second answer needs a case already cited, refer back to it ("the same store") without repeating its name, label or figures. At most ONE lead-in sentence before the case(s) ("These are my two closest ecommerce examples." OR "A couple of relevant wins:", never both), and none when the case sentence can stand on its own.
+${SUB_FLOOR_RATE_RULE}
 NEVER write anything about AI, bots, being human, "a real person" or "not ChatGPT".`
 
-const RECEIVE_RE = /\byou(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:get|receive|have|see|end\s+up\s+with)\b|\byou\s+(?:get|receive)\b|\bwhat\s+you(?:['’]d|\s+would)?\s+(?:get|receive)\b|\bi(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:send|deliver|hand\s+(?:you\s+)?(?:over|back)|share|give\s+you|prepare|write\s+up|document)\b|\b(?:delivered|comes?|arrives?)\s+(?:to\s+you\s+)?as\b|\bdeliverables?\b|\bends?\s+(?:in|with)\s+(?:a|an)\b|\bgo(?:es)?\s+to\s+your\s+(?:developer|team|dev)\b|\byour\s+(?:developer|dev\s+team|team)\s+(?:gets?|receives?|can\s+implement)\b|\bso\s+you\s+can\s+see\s+(?:exactly\s+)?what\b/i
+const RECEIVE_RE = /\byou(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:also\s+)?(?:get|receive|have|see|end\s+up\s+with)\b|\byou\s+(?:also\s+)?(?:get|receive)\b|\band\s+(?:also\s+)?(?:get|receive)\b|\bplus\b|\bwhat\s+you(?:['’]d|\s+would)?\s+(?:get|receive)\b|\bi(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:send|deliver|hand\s+(?:you\s+)?(?:over|back)|share|give\s+you|prepare|write\s+up|document)\b|\b(?:delivered|comes?|arrives?)\s+(?:to\s+you\s+)?as\b|\bdeliverables?\b|\bends?\s+(?:in|with)\s+(?:a|an)\b|\bgo(?:es)?\s+to\s+your\s+(?:developer|team|dev)\b|\byour\s+(?:developer|dev\s+team|team)\s+(?:gets?|receives?|can\s+implement)\b|\bso\s+you\s+can\s+see\s+(?:exactly\s+)?what\b/i
+// 17.4 (Task 16 proof, job 28034): "You keep ... and get weekly and detailed monthly Looker Studio reports" was
+// missed; "and get / and receive / you'll also get / plus" now count (still only with a deliverable noun).
 // plurals too (Task 15 proof, job 28034: "You get weekly and detailed monthly Looker Studio reports" was not read as a
 // deliverable because only "report" was listed)
 const DELIVERABLE_NOUN_RE = /\b(?:(?:report|audit|plan|roadmap|list|ticket|map|spreadsheet|sheet|doc(?:ument)?|pdf|breakdown|recommendation|change\s*log|log|deck|checklist|sample|setup|structure|campaign)s?|summar(?:y|ies)|findings|fix(?:es)?)\b/i
@@ -636,7 +676,10 @@ export function previewWarnings(letter, { title = '', description = '', recent =
 // literally from late November). The prompt no longer asks; this only records what still slips through.
 // "its" counts only before a / the / not / been (the possessive is rarely followed by those); "ID" / "IM" in
 // capitals are identifiers; "ill" and "id" are left out (real words: "caller id").
-const MISSING_APOSTROPHE_RE = /\b(theres|whats|thats|dont|doesnt|didnt|cant|wont|isnt|arent|wasnt|werent|youre|youll|youd|youve|im|ive|its(?=\s+(?:a|the|not|been)\b))\b/gi
+// 17.2 (owner, 2026-12-14): "its" also before the words that read as "it is / it has" ("its usually", "its all",
+// "its hard"); "at its best" is the possessive and is left out. "its budget" / "its feed" never count.
+export const ITS_CONTRACTION_NEXT = ['a', 'the', 'not', 'been', 'all', 'usually', 'still', 'worth', 'hard', 'more', 'one', 'that', 'where', 'likely', 'easy', 'just', 'also', 'often', 'really', 'important', 'possible', 'better', 'best', 'why', 'how', 'what', 'when']
+const MISSING_APOSTROPHE_RE = new RegExp(String.raw`\b(theres|whats|thats|dont|doesnt|didnt|cant|wont|isnt|arent|wasnt|werent|youre|youll|youd|youve|im|ive|(?<!\bat\s)its(?=\s+(?:${ITS_CONTRACTION_NEXT.join('|')})\b))\b`, 'gi')
 /** 15.2 (record-only): the apostrophe-less contractions in the letter, e.g. ["thats", "whats"]. */
 export function findMissingApostrophes(letter) {
   const out = []
@@ -819,6 +862,30 @@ export function standardLetterHeaders(letter, postingText = '') {
   return out
 }
 
+// 17.3 (Task 16 proof, job 27555): "These are my two closest ecommerce examples." then "A couple of relevant wins:"
+// before the same cases. A case-intro sentence names no case, is short, and either ends in ":" or announces
+// examples / results / wins / cases.
+const _CASE_NAME_RE = new RegExp(`\\b(?:${CASE_LEDGER.map(c => _esc(c.name).replace(/\\ /g, '\\s*').replace(/ /g, '\\s*')).join('|')})\\b`, 'i')
+const _INTRO_NOUN_RE = /\b(?:examples?|results?|wins?|cases?|case\s+stud(?:y|ies)|proof|similar\s+work|relevant\s+work|recent\s+work)\b/i
+/** true for a sentence that only introduces the case(s) that follow ("A couple of relevant wins:"). */
+export function isCaseIntroSentence(sentence) {
+  const s = String(sentence || '').trim().replace(/^(?:\*\*)?\d{1,2}\s*[.)]\s*/, '')
+  if (!s || _CASE_NAME_RE.test(s) || /\d/.test(s)) return false
+  const words = s.split(/\s+/).length
+  if (words > 14) return false
+  return /:$/.test(s) ? words <= 10 : _INTRO_NOUN_RE.test(s)
+}
+/** 17.3 (record-only): pairs of intro sentences in a row right before a cited case. */
+export function stackedCaseIntro(letter) {
+  const sents = _sentences(letter)
+  const out = []
+  for (let i = 2; i < sents.length; i++) {
+    if (!_CASE_NAME_RE.test(sents[i])) continue
+    if (isCaseIntroSentence(sents[i - 1]) && isCaseIntroSentence(sents[i - 2])) out.push([sents[i - 2], sents[i - 1]])
+  }
+  return out
+}
+
 // The checks for Part 1 (and Tasks 15-16), in one place, for the generator, the chat path and Short reply
 // (record-only codes). `standard` adds the standard-letter length and header checks (the generator path only).
 export function lettersV2Checks(letter, { postingText = '', standard = false, screeningAnswers = false } = {}) {
@@ -831,6 +898,8 @@ export function lettersV2Checks(letter, { postingText = '', standard = false, sc
   if (findDeliberateTypos(letter).length) codes.push('deliberateTypo')
   if (priceWithoutUsd(letter, postingText).length) codes.push('priceWithoutUsd')
   if (offerStatedTwice(letter).length) codes.push('offerStatedTwice')
+  if (findSubFloorRateQuotes(letter, rateFloorFor(postingText)).length) codes.push('subFloorRateQuoted')
+  if (stackedCaseIntro(letter).length) codes.push('stackedCaseIntro')
   if (standard && standardLetterTooLong(letter, { screeningAnswers })) codes.push('standardLetterTooLong')
   if (standard && standardLetterHeaders(letter, postingText).length) codes.push('standardLetterHasHeader')
   return codes

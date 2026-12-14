@@ -35,7 +35,7 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
   assert(V.CORRECT_WRITING_RULE === 'Spelling, grammar and punctuation are correct. Never add a mistake on purpose.', '16.1 the positive line, word for word')
   assert(V.LETTERS_V2_RULES.startsWith(V.CORRECT_WRITING_RULE), '16.1 LETTERS_V2_RULES (generator + chat + Short reply) carries it')
   assert(/Spelling, grammar and punctuation are correct\. Never add a mistake on purpose\. No deliberate typos/.test(SRC), '16.1 HUMAN WRITING STYLE says it')
-  assert(/MISSING QUESTIONS TO ANSWER:/.test(SRC) && /\$\{CORRECT_WRITING_RULE\}\nMISSING QUESTIONS TO ANSWER:/.test(SRC), '16.1 the standard-letter screening repair call carries it')
+  assert(/MISSING QUESTIONS TO ANSWER:/.test(SRC) && /\$\{CORRECT_WRITING_RULE\}\n(?:\$\{SUB_FLOOR_RATE_RULE\}[^\n]*\n)?MISSING QUESTIONS TO ANSWER:/.test(SRC), '16.1 the standard-letter screening repair call carries it')
   assert(/screening answers for a short Upwork reply[^`]*\$\{CORRECT_WRITING_RULE\}/.test(SRC), '16.1 the Short reply screening repair call carries it')
   assert(/Spelling, grammar and punctuation are correct\. Never add a mistake on purpose \(no typos/.test(SRC), '16.1 the chat screening-answer instruction carries it')
   const sp = S.buildShortReplyPrompt({ title: 'Google Ads', postingText: 'Need help with Google Ads for our shop.', rule: 3 })
