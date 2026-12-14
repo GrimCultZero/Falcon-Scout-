@@ -856,6 +856,7 @@ export function standardLetterHeaders(letter, postingText = '') {
     if (!/:$/.test(l) && label.split(/\s+/).length > 4) continue          // a sentence with a colon in it
     if (/^(?:phrase|code\s*word)$/i.test(label)) continue                 // the A.3 read-check lead ("Phrase: ...")
     if (/\battached\b|profile\s+highlights/i.test(label)) continue        // a case entry: "GKit (attached as PDF): ..."
+    if (!/:$/.test(l) && _CASE_NAME_RE.test(l.slice(l.indexOf(':') + 1).trim().slice(0, 40))) continue   // 18.3: "Closest example: FridgeFix (...)" is a case line with its lead-in
     if (_isRequestedItem(label, postingText, posting)) continue
     if (/:$/.test(l)) {
       const next = lines.slice(i + 1).find(x => x.trim()) || ''
@@ -927,7 +928,7 @@ export function vaguePostingNote(text, { short = false } = {}) {
   return `THIN POSTING (mandatory, overrides every opening instruction above): the client wrote very little, so there is nothing about THEIR account to observe. Do NOT invent an observation and do NOT state a general fact about their industry or about how Google Ads works for it. Shape, in this order, ${words}:
 1. SENTENCE 1: say plainly that Artem can help with what they asked, in their own words ("Happy to help with Google Ads for your electrical company.").
 2. SENTENCE 2: ask the 1-2 questions that decide where Artem would start (are ads already running; which cities / area they serve; budget; what a good lead is for them). Questions only, no explanation.
-3. ONE offer paragraph that covers both cases in one breath: if an account exists, the offer for an existing account; if they start from zero, the offer for a new setup (only deliverables, prices and timings on record). Never two separate paragraphs, one per case.
+3. ONE offer paragraph that covers both cases in one breath: if an account exists, the offer for an existing account; if they start from zero, the offer for a new setup (only deliverables, prices and timings on record). Never two separate paragraphs, one per case. Exception: when the posting itself says they want to launch / build something new (no account yet), offer only the new-setup option and ask nothing about an existing account.
 4. ONE proof line: the single closest case with one real figure, and where to see it.
 5. "Artem" alone on the last line.
 No credential opener, no industry explanation, no "how it works". The model letter below shows tone and shape only; it is NOT text to copy, the wording must be this client's own:

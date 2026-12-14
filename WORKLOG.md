@@ -11874,3 +11874,11 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   merge contains both sessions' work.
 - Still open (REPORT 2026-12-14): the $40 web-dev floor on Google Ads / SEO postings that only mention a platform,
   PSE / FJI, the doubled audit offer the inserts put into 26601's answer 3, "same-day WhatsApp replies" not verified.
+
+## 2026-12-14 (midday) — Task 18: tone, no lectures (branch feature/letters-v2-tone)
+- Owner: 28627's opener "sounds AI-ish, like we are teaching them". Added NO_LECTURE_RULE, thin-posting note (postingIsVague / vaguePostingNote),
+  count-aware case lead-in, one conditional-offer paragraph rule; record-only lectureOpener, caseIntroCountMismatch, splitConditionalOffers (DESIGN 27.9).
+- Last 100 sent letters: lectureOpener 1, caseIntroCountMismatch 1, splitConditionalOffers 0. Last 60 days of jobs: 14.6% vague (413 of 2,824 with text).
+- Proofs on a scratch copy through the CLI bridge: 28627 standard + Short, 28034 Short (typed observation), 28257 standard. A mistaken Generate click
+  on another job (a prop-firm posting) cost 2 extra bridge calls.
+- Gotcha: scratch UI search box appends typed text; use form_input. The sidebar card needs a dispatched click on its container.
