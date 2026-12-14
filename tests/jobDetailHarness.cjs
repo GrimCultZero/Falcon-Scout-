@@ -17,7 +17,7 @@ const FILE = path.join(ROOT, 'frontend', 'src', 'components', 'JobDetail.jsx')
 
 // The generate() locals the long chain reads. A new one in the chain makes the harness fail loudly.
 const CHAIN_LOCALS = ['_postingAsksRate', '_hMaxForRateCheck', '_protectedProperNouns', 'jobIsRegulatedForStrip',
-  '_postingTitleDescLower', 'job', '_digitBombCase', '_postingOnlyLowerForStrips', '_requiredOpenerPhrase']
+  '_postingTitleDescLower', 'job', '_digitBombCase', '_postingOnlyLowerForStrips', '_requiredOpenerPhrase', '_genFloor']
 
 function load() {
   const esbuild = require(path.join(ROOT, 'frontend', 'node_modules', 'esbuild'))

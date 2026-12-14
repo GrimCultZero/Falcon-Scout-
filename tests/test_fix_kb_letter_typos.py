@@ -53,8 +53,25 @@ for src in [
 ]:
     check(F.fix_text(src)[0] == src, f"fix_text leaves {src!r} unchanged")
 
-new, fixes, amb = F.fix_text("Its all built around leads, and thats why.")
-check(new == "Its all built around leads, and that's why." and amb, "an ambiguous 'Its all' is reported, never changed")
+# 17.2 (owner, 2026-12-14): "its" before all / usually / hard / more / one / that / where / ... is now "it's"
+for src, want in [
+    ("Its all built around leads, and thats why.", "It's all built around leads, and that's why."),   # KB #802
+    ("so its hard to tell which channel", "so it's hard to tell which channel"),                     # KB #598
+    ("Its usually cheaper to split", "It's usually cheaper to split"),                               # KB #818
+    ("and its more in the first month", "and it's more in the first month"),                         # KB #841
+    ("Its one person doing the work", "It's one person doing the work"),                             # KB #901
+    ("its that review that decides", "it's that review that decides"),                               # KB #812
+    ("Its usually where a seasonal business", "It's usually where a seasonal business"),             # KB #855
+    ("its still worth a look", "it's still worth a look"),
+    ("its worth checking", "it's worth checking"),
+]:
+    got = F.fix_text(src)[0]
+    check(got == want, f"17.2 fix_text {src!r} -> {want!r}" + ("" if got == want else f" (got {got!r})"))
+for src in ["The feed and its budget.", "its feed is thin", "Google at its best.", "on its own, it works",
+            "its campaigns and its conversions"]:
+    check(F.fix_text(src)[0] == src, f"17.2 the possessive stays: {src!r}")
+new, fixes, amb = F.fix_text("Its fine, and thats why.")
+check(new == "Its fine, and that's why." and amb, "an ambiguous 'Its fine' (outside the list) is reported, never changed")
 
 # ── only the Cover Letter section ──
 ENTRY = ("## Job Posting\nanything else youd like to share? the the posting\n\n"

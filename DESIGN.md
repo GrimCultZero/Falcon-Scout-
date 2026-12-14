@@ -2882,3 +2882,41 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
   Short replies 93 (28034) / 85 (28223) / 103 (28257), no "Next, I'd ..." sentence (28223 was 127). 28034's "you keep
   your account history" is allowed: its posting says "manage and optimize existing campaigns" (Task 16.4's premise that
   it named no account was wrong).
+
+### 27.8 Task 17: letters polish (owner decisions, 2026-12-14)
+- **Never an hourly figure below the floor.** Floors: $30/hr Google Ads / PPC / SEO, $40/hr web development
+  (`rateFloorFor` in `lib/lettersV2.js`, the same regex as the generator's `_genFloor` and the analyser). When the
+  posting's hourly ceiling is below the floor and it asks for a rate, the letter states NO hourly figure (not the
+  posting's, not the floor) and answers in one sentence with the fixed-price deliverable ("$300 fixed for the audit,
+  1 working day" / "$700 for the first month including setup, then $600/month"). Cause on job 26601 ($6-10/hr): the
+  RATE ANCHOR said "Quote at the floor", the model wrote "$30/hr", and `_forceFixQuotedHourlyRate` (which pulls a quote
+  above the posted ceiling down to it) rewrote it to "$10/hr". That rewrite now never runs when the ceiling is under the
+  floor, and `wrongHourlyRateAboveCeiling` does not fire there. `subFloorRateNote` ("RATE BELOW THE FLOOR", per job)
+  goes to the generator RATE ANCHOR, the chat edit suffix, the Short reply prompt and both screening repair calls;
+  `SUB_FLOOR_RATE_RULE` sits in `LETTERS_V2_RULES` and both repair calls. RATE WORDING and RATE DISCLOSURE no longer
+  send a budget-tier posting to "$30-40/hr". Record-only `subFloorRateQuoted` (all three chains): an hourly figure
+  ("$10/hr", "$20-25/hr", "$25 per hour", "$20 an hour", "15 USD/hr") below the posting's floor, numbered answers
+  included. Last 100 sent letters: 2, both on Google Ads / SEO postings that mention WordPress / Shopify and so get the
+  $40 web-dev floor (open owner question, REPORT 2026-12-14).
+- **"its" = "it's".** `missingApostrophe` / `deliberateTypo` read "its" before a / the / not / been and now all,
+  usually, still, worth, hard, more, one, that, where, likely, easy, just, also, often, really, important, possible,
+  better, best, why, how, what, when (`ITS_CONTRACTION_NEXT`); "at its best" is the possessive and is skipped.
+  `tools/fix_kb_letter_typos.py` uses the same list: 2026-12-14 it corrected exactly the 12 KB `sent_proposal` copies
+  listed in 27.7 (#597 #598 #802 #808 #812 #818 #840 #841 #849 #855 #884 #901), Cover Letter section only,
+  updated_at and `proposals.sent_text` untouched.
+- **One case cited once, one intro line.** `LETTERS_V2_RULES`: each case at most once in the letter, numbered answers
+  included (a later answer refers back, "the same store"); at most one lead-in sentence before the case(s), none when
+  the case sentence stands on its own. Cause of 27555's double intro: `_ensureCaseStudyHighlightsLeadIn` (and
+  `_splitCrammedCaseStudies`) counted only a "...:" line as a lead-in, so under the model's own "1. These are my two
+  closest ecommerce examples." it inserted "A couple of relevant wins:". Both now treat an intro sentence
+  (`isCaseIntroSentence`: no case name, no digit, up to 14 words, ends in ":" or announces examples / results / wins /
+  cases / proof) as the lead-in. The second Skin Reboot in 27555 was the model's (answer 2), not an insert; the one
+  insert that can still add a case already cited is `ensureLocalSeoResultsAnswer` (Golden State Trailers, only when that
+  numbered question is unanswered): left as is. Record-only `stackedCaseIntro` (two intro sentences in a row right
+  before a cited case). Last 100 sent letters: 4.
+- **`missingDeliverableLine`** also reads "and get / and receive / you('ll) also get / plus" (still only with a
+  deliverable noun in the same sentence).
+- **Proof runs (14 Dec 11:25-11:31, CLI bridge, scratch copy after the KB fix, 5 CLI calls):** 26601 standard answers
+  the rate "I work fixed-fee rather than hourly: $300 ... or $700 ... then $600/month" (no hourly); 26601 Short reply
+  answers "$700 for the first month including setup, then $600/month"; 27555 cites Skin Reboot once, no stacked intro,
+  `caseDuplicated` silent. Body words (numbered answers excluded): 97 / 88 (Short) / 200.

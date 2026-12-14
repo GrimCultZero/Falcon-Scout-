@@ -22,7 +22,7 @@ import { applyLiveSessionGuard } from '../lib/liveSession'
 import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
-import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -2132,8 +2132,12 @@ function _extractQuotedHourlyRate(t) {
 function _hourlyRateThreshold(hMax) {
   return Math.max(hMax * 1.1, hMax + 3)
 }
-function _forceFixQuotedHourlyRate(text, hMax) {
+// 17.1 (2026-12-14, job 26601): never lower a quote BELOW Artem's floor. On a $6-10/hr posting the model quoted
+// the $30/hr floor and this rewrote it to "$10/hr". When the posted ceiling is under the floor, nothing is rewritten
+// (the prompt asks for no hourly figure there; the record-only subFloorRateQuoted check reports any that slips).
+function _forceFixQuotedHourlyRate(text, hMax, floor = 0) {
   if (!text || !hMax || !(hMax > 0)) return text
+  if (floor > 0 && hMax < floor) return text
   const threshold = _hourlyRateThreshold(hMax)
   let out = text
   for (const re of _QUOTED_RATE_PATTERNS) {
@@ -2770,7 +2774,9 @@ function _splitCrammedCaseStudies(text) {
       }
       entries.push(`${hits[i].meta.name}${label}: ${after}`.trim())
     }
-    if (!alreadyHasPhrase) {
+    const _prevOut = result.length ? String(result[result.length - 1]).trim() : ''
+    const _prevIntro = (_prevOut.match(/[^.!?\n]+[.!?:]?\s*$/) || [''])[0].trim()
+    if (!alreadyHasPhrase && !isCaseIntroSentence(_prevIntro)) {  // 17.3: never a second intro
       result.push(hasNonPdf
         ? _HIGHLIGHTS_LEADINS[Math.floor(Math.random() * _HIGHLIGHTS_LEADINS.length)]
         : 'Here are some relevant results:')
@@ -2858,11 +2864,16 @@ function _ensureCaseStudyHighlightsLeadIn(text) {
   }
   // 3) Ensure the block is introduced by a PLAIN lead-in (no attachment label on it).
   const prev = firstCaseIdx > 0 ? paras[firstCaseIdx - 1].trim() : ''
-  const hasLeadIn = firstCaseIdx > 0 && prev.length <= 160 && /:$/.test(prev) && !_ANY_CASE_NAME_RE.test(prev)
+  // 17.3 (2026-12-14, job 27555): an intro written as a sentence ("1. These are my two closest ecommerce
+  // examples.") is a lead-in too; only "...:" counted before, so a second intro ("A couple of relevant wins:") was
+  // inserted under it.
+  const _prevLast = (prev.match(/[^.!?\n]+[.!?:]?\s*$/) || [''])[0].trim()
+  const hasSentenceLeadIn = firstCaseIdx > 0 && !/:$/.test(prev) && isCaseIntroSentence(_prevLast)
+  const hasLeadIn = hasSentenceLeadIn || (firstCaseIdx > 0 && prev.length <= 160 && /:$/.test(prev) && !_ANY_CASE_NAME_RE.test(prev))
   // The lead-in must NOT claim a deliverable TYPE the cases don't represent. The KB cases
   // are campaign / SEO RESULTS, not audit deliverables, so a lead-in like "Recent audit
   // work:" mislabels them. Neutralize any lead-in that types the cases as audits.
-  if (hasLeadIn && /\baudits?\b/i.test(prev)) {
+  if (hasLeadIn && !hasSentenceLeadIn && /\baudits?\b/i.test(prev)) {
     paras[firstCaseIdx - 1] = _HIGHLIGHTS_LEADINS[Math.floor(Math.random() * _HIGHLIGHTS_LEADINS.length)]
     console.log('[Falcon] Neutralized a case-study lead-in that mislabeled the cases as "audit work".')
     _recordViolations('generator', null, ['caseLeadInMislabel'])
@@ -4119,6 +4130,9 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           if (_agency) effectiveSuffix += `\n\n${_agency}`
           const _usd = usdCurrencyNote(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_usd) effectiveSuffix += `\n\n${_usd}`
+          // 17.1: a posting that pays under the floor gets no hourly figure after a chat edit either
+          const _subFloor = subFloorRateNote(job?.hourly_rate_max, `${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
+          if (_subFloor) effectiveSuffix += `\n\n${_subFloor}`
         }
         // Task 7.4 (owner, 2026-11-23, job 25615): the chat revision path must
         // receive the SAME deliverable rules, attachment inventory, offer-
@@ -6873,7 +6887,7 @@ function ProposalColumn({
       // Rate anchor — computed so a quoted rate tracks the POSTED CEILING, not a fixed
       // default. The model kept quoting $30-35 even on high-ceiling premium clients.
       const _hMax = Number(job.hourly_rate_max) || 0
-      const _genFloor = /\b(shopify|woocommerce|wordpress|opencart|magento|web\s*develop|website\s+develop|landing\s+page|\bliquid\b|theme\s+(?:dev|customi))\b/i.test(`${job.title || ''} ${fullDescription}`) ? 40 : 30
+      const _genFloor = rateFloorFor(`${job.title || ''} ${fullDescription}`)  // 17.1: one definition, lib/lettersV2.js
       // The analyser already cross-checks job.avg_rate (the client's own
       // historical average paid to freelancers) against the posted ceiling
       // and Artem's floor when scoring a job -- but the generator's rate
@@ -6904,7 +6918,10 @@ function ProposalColumn({
           _rateAnchorNote = `RATE ANCHOR (apply ONLY if the posting asks for your rate/pricing/estimate — otherwise quote no rate): the posted ceiling is $${_hMax}/hr${_avgRate > 0 ? ` (this client's historical average paid to freelancers, $${_avgRate}/hr, supports this)` : ''}. Anchor your quote in the UPPER part of the range, roughly $${_naiveAnchor}-$${_hMax}/hr — NOT at your $${_genFloor}/hr floor. A client posting a $${_hMax} ceiling, or asking for senior / expert / "top-tier" talent, expects a senior rate; quoting $30-35 here reads as budget-tier and leaves money on the table. Give a concrete figure/range, never a [[ ARTEM: … ]] placeholder for a price the client explicitly asked for.`
         }
       } else if (_hMax > 0) {
-        _rateAnchorNote = `RATE ANCHOR (apply ONLY if the posting asks for your rate): the posted ceiling ($${_hMax}/hr) is at/below Artem's ~$${_genFloor}/hr floor. Quote at the floor or as a fixed project price sized to scope; never write a sub-floor effective hourly.`
+        // 17.1 (2026-12-14, job 26601): this used to say "Quote at the floor"; the model wrote "$30/hr" and
+        // _forceFixQuotedHourlyRate then lowered it to the $10 ceiling. Now: no hourly figure at all, a fixed price.
+        _rateAnchorNote = subFloorRateNote(_hMax, `${job.title || ''} ${fullDescription}`) ||
+          `RATE ANCHOR (apply ONLY if the posting asks for your rate): the posted ceiling ($${_hMax}/hr) is at Artem's ~$${_genFloor}/hr floor. Quote a fixed project price sized to scope, or the floor; never write a sub-floor effective hourly.`
       }
       // NO PRICING AT ALL when the posting never asked for one (owner rule,
       // 2026-08-28: "we shouldn't even tell client any rates or retainer unless
@@ -7427,7 +7444,7 @@ The goal is a natural human voice: plain words, varied sentence length, no corpo
 The letter should read as a sharp professional who writes clearly and correctly: human through plain words and rhythm, never through errors.
 - Offer a quick audit/read as low-commitment entry point
 - Never quote a price upfront
-- RATE WORDING when the posting EXPLICITLY asks for a rate/day-rate/project quote (you must answer, but protect the positioning): quote a project price and timeline, or an hourly anchored to the POSTED CEILING per the RATE ANCHOR line — bid in the UPPER part of the posted range when the ceiling is at/above Artem's floor ($40/hr web-dev, $30/hr PPC/SEO), NOT at the floor. Do NOT default to $30-35 on a client whose ceiling is well above it. NEVER write out an "effective hourly" that sits below the floor — "$20-25/hr" or "~$25/hr effective" anchors him as a budget contractor and contradicts his Top Rated positioning. If the client's range is genuinely below his floor, quote a fixed project price + timeline and let that stand; do not convert it into a sub-floor per-hour number.
+- RATE WORDING when the posting EXPLICITLY asks for a rate/day-rate/project quote (you must answer, but protect the positioning): quote a project price and timeline, or (ONLY when the posted ceiling is at/above Artem's floor) an hourly anchored to the POSTED CEILING per the RATE ANCHOR line — bid in the UPPER part of the posted range when the ceiling is at/above Artem's floor ($40/hr web-dev, $30/hr PPC/SEO), NOT at the floor. Do NOT default to $30-35 on a client whose ceiling is well above it. NEVER write out an "effective hourly" that sits below the floor — "$20-25/hr" or "~$25/hr effective" anchors him as a budget contractor and contradicts his Top Rated positioning. If the client's range is below his floor, write NO hourly figure at all (not the posting's figure, not the floor): one sentence with the fixed-price deliverable from the facts block ("$300 fixed for the audit, 1 working day" / "$700 for the first month including setup, then $600/month"). Never "match" their range. This holds in numbered answers too.
 - Never use corporate signoffs like "Best regards", "Sincerely", "Looking forward"
 - Length (Task 15.4, owner 2026-12-10): the letter body is 180-260 words, never more than 280. Numbered screening / application answers do NOT count toward this (they have their own space, 2-3 sentences each). A long letter is not read: when you are over, cut the method walkthrough and any second case before you cut an answer to a question. HARD RULE: if the posting contains explicit signals that the client wants a SHORT answer — phrases like "just tell me X", "that's enough for me", "keep it brief", "don't send me an essay", "send a short note", "a short note", "brief note", "quick note", "a few sentences", "short message", "short intro", "keep it short" — cap the letter at 150 words maximum. When they ask for "a short note plus links/examples", the whole proposal is: 2-4 tight sentences on the relevant experience, then the requested links — nothing else. NO differentiator paragraph, NO multi-case block, NO separate rate/availability section unless they asked. If the posting asks specific questions (hour estimates, tool lists, rate, availability, experience breakdown) — answer every one, briefly, inside the same budget (or as numbered answers, which do not count). If the posting is short and open-ended, keep it tight (100–150 words). Never drop an answer to a specific question just to stay short.
   BUDGET-BASED LENGTH CAP (mandatory): For fixed-price jobs where the budget is under $1,000, cap the letter at 200 words. A low fixed-price client is evaluating proposals quickly — a long letter signals that you don't understand the scope, or that you're trying to compensate for weak fit with volume. Under $1,000 flat: make your point in 150-200 words, one case study max, clean close. Over $1,000 flat or any hourly job: normal length rules apply. If the budget is not specified or unclear, apply normal length rules.
@@ -7439,7 +7456,7 @@ The letter should read as a sharp professional who writes clearly and correctly:
 - THE ONLY VALID ENDING IS "Artem" (capital A) on its own line — nothing else. No CTA, no closing filler, no invitation, no question, no next-step prompt. Every one of these is banned as a closing line: "happy to answer questions", "feel free to reach out", "let me know if you have questions", "looking forward to hearing from you", "happy to discuss further", "happy to chat", "reach out anytime", "let's talk", "keen to hear more", "would love to connect", "open to a quick call", "communication will be efficient", or ANY variation. The letter ends with the last content sentence and then "Artem" on its own line. Period. The concrete deliverable offer is NOT one of these banned lines — on an existing / running account the audit offer IS the last content paragraph (see WHEN TO OFFER AN AUDIT), and on a launch job the setup-and-launch commitment is.
 - NEVER write "i work async" anywhere in the letter — not as a closing line, not as a mid-letter description of communication style. This phrase is banned entirely. If you need to explain communication cadence, describe it concretely ("weekly summary report covering spend, leads, CPL, and next actions") without the phrase "async".
 - CIRCUMVENTION SAFETY (Trust & Safety — absolute, zero exceptions): Upwork's automated scanners flag accounts over wording that even RESEMBLES moving work, payments, or communication off-platform. A real enforcement flag already hit Artem's account over the innocent line "managing through Upwork hits friction … we'll find workaround". Therefore NEVER write, in any context: "outside Upwork", "off Upwork", "around Upwork", "without Upwork", any sentence putting "Upwork" near "friction"/"workaround"/"limitations"; any payment method (PayPal, Wise, wire, crypto, "pay directly"); any contact channel (WhatsApp, Telegram, Skype, email addresses, phone numbers). If a platform-access difficulty is genuinely relevant (e.g. Meta Business Manager 2FA), describe the solution positively without mentioning Upwork at all: "i'll set up secure partner access through Meta Business Manager". When in doubt, omit the topic entirely.
-- RATE DISCLOSURE RULE: if the posting explicitly asks for your rate, pricing, or a cost/phase estimate, you MUST give a concrete number or range — never skip it, and NEVER leave a [[ ARTEM: … ]] placeholder for a price the client asked for (fill it with a real figure). ANCHOR TO THE POSTED CEILING per the RATE ANCHOR line in the job context — do NOT default to $30-35. On a client with a high posted ceiling, or one asking for senior / expert / "top-tier" talent, quote a SENIOR rate near the ceiling (e.g. $50-55/hr for a $60 ceiling), not your floor — quoting the floor on a premium client reads as budget-tier and leaves money on the table. Only quote toward $30-40 when the posted ceiling itself is near the floor or the client is clearly budget-tier. For fixed / per-phase estimates on non-audit jobs, give concrete ranges sized to the described scope. For a Google Ads / PPC account audit specifically, use the fixed $300 audit price and, if ongoing management follows, the fixed $700 (first month) / $600 (per month after) fee per the FEE STRUCTURE rule below — never a scope-sized range for either figure. Both skipping the rate AND lowballing it against a high ceiling fail the client's ask.
+- RATE DISCLOSURE RULE: if the posting explicitly asks for your rate, pricing, or a cost/phase estimate, you MUST give a concrete number or range — never skip it, and NEVER leave a [[ ARTEM: … ]] placeholder for a price the client asked for (fill it with a real figure). ANCHOR TO THE POSTED CEILING per the RATE ANCHOR line in the job context — do NOT default to $30-35. On a client with a high posted ceiling, or one asking for senior / expert / "top-tier" talent, quote a SENIOR rate near the ceiling (e.g. $50-55/hr for a $60 ceiling), not your floor — quoting the floor on a premium client reads as budget-tier and leaves money on the table. Only quote toward $30-40 when the posted ceiling itself is at or just above the floor. When the posted ceiling is BELOW the floor (a RATE BELOW THE FLOOR line is in the job context), the concrete figure is the fixed-price deliverable, never an hourly. For fixed / per-phase estimates on non-audit jobs, give concrete ranges sized to the described scope. For a Google Ads / PPC account audit specifically, use the fixed $300 audit price and, if ongoing management follows, the fixed $700 (first month) / $600 (per month after) fee per the FEE STRUCTURE rule below — never a scope-sized range for either figure. Both skipping the rate AND lowballing it against a high ceiling fail the client's ask.
 - NEVER run multiple case studies into a single paragraph. Each case study MUST be its own paragraph with a blank line above it. If you have two case studies back to back with no blank line between them, that is a formatting error — fix it before emitting.
 
 AUDIT OFFER RULES — context-dependent (read carefully before applying):
@@ -7832,7 +7849,7 @@ PRIORITY RULE: the JOB POSTING defines what this proposal must accomplish. An at
       // Google Ads" is still an SEO job (a replied SEO letter, 2026-09-25).
       const _postingTitleDescLower = [job?.title, job?.description_full || job?.description_snippet || job?.raw_message]
         .filter(Boolean).join('\n').toLowerCase()
-      text = _fixCaseCountClaim(_restoreRequiredOpenerCasing(_ensureAuditSampleMention(_ensureManualAuditClaim(_stripRedundantTrailingCaseBlock(_stripDigitBombDuplicateCase(_gcShadow(_splitLongBodyParagraphs(_unwrapFilledPlaceholders(_humanizeCasing(_stripUnaskedRate(_stripDuplicateDifferentiator(_stripCallOffers(_stripKbLeak(_fixPdfCaseLabelMisattribution(_stripFabricatedVerticalOpener(_stripFabricatedOpener(_stripOffDomainWebDevCases(_stripDuplicateCaseBlockLabel(_stripGenericCaseParagraphs(_stripSeoAuditTurnaround(_stripDuplicateAuditSampleMention(_stripDuplicateAttachmentLabel(_ensureCaseStudyHighlightsLeadIn(_cleanPasteText(expandCasePlaceholders(_restoreProperNounCasing(_stripTopicNounLabelLines(_forceFixQuotedHourlyRate(_forceFixOngoingFee(text, _postingAsksRate), _hMaxForRateCheck)), _protectedProperNouns)).text))))), jobIsRegulatedForStrip)), _postingTitleDescLower, _webDevCasesOffForGoogleAds))))))), _postingAsksRate))).trim()), job), _digitBombCase))), _postingOnlyLowerForStrips), _requiredOpenerPhrase))
+      text = _fixCaseCountClaim(_restoreRequiredOpenerCasing(_ensureAuditSampleMention(_ensureManualAuditClaim(_stripRedundantTrailingCaseBlock(_stripDigitBombDuplicateCase(_gcShadow(_splitLongBodyParagraphs(_unwrapFilledPlaceholders(_humanizeCasing(_stripUnaskedRate(_stripDuplicateDifferentiator(_stripCallOffers(_stripKbLeak(_fixPdfCaseLabelMisattribution(_stripFabricatedVerticalOpener(_stripFabricatedOpener(_stripOffDomainWebDevCases(_stripDuplicateCaseBlockLabel(_stripGenericCaseParagraphs(_stripSeoAuditTurnaround(_stripDuplicateAuditSampleMention(_stripDuplicateAttachmentLabel(_ensureCaseStudyHighlightsLeadIn(_cleanPasteText(expandCasePlaceholders(_restoreProperNounCasing(_stripTopicNounLabelLines(_forceFixQuotedHourlyRate(_forceFixOngoingFee(text, _postingAsksRate), _hMaxForRateCheck, _genFloor)), _protectedProperNouns)).text))))), jobIsRegulatedForStrip)), _postingTitleDescLower, _webDevCasesOffForGoogleAds))))))), _postingAsksRate))).trim()), job), _digitBombCase))), _postingOnlyLowerForStrips), _requiredOpenerPhrase))
 
       // ── Never state what Artem lacks (owner rule T22, 2026-11-16) ──
       // Deterministic second layer behind the prompt rule: any sentence that admits a missing case, proof or
@@ -8026,6 +8043,7 @@ PRIORITY RULE: the JOB POSTING defines what this proposal must accomplish. An at
 FACTS (non-negotiable): use ONLY the approved case ledger (names, metrics, places and periods exactly as given) and ARTEM'S BUSINESS FACTS below. Never invent a number, count, duration, client name, URL, result or timeframe. When a question needs a figure that is NOT on record, write NOTHING about that figure — answer the rest of the question from what IS on record, and never apologise, say you lack it, promise to send it, or leave a placeholder.
 FORMAT: for EACH question below, write ONE paragraph, 2-3 sentences max, beginning with its number and (if given) its short title, exactly like "${_missingQs[0]?.n ?? 8}. ${_missingQs[0]?.title || 'Pricing'}:". Output ONLY the numbered paragraph(s), one per line with a blank line between — no preamble, no closing, no signature, nothing else.
 ${CORRECT_WRITING_RULE}
+${SUB_FLOOR_RATE_RULE}${subFloorRateNote(job?.hourly_rate_max, _postingTitleDesc) ? `\n${subFloorRateNote(job?.hourly_rate_max, _postingTitleDesc)}` : ''}
 MISSING QUESTIONS TO ANSWER:
 ${_missingList}
 ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
@@ -9251,6 +9269,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             // itself is declared earlier, outside the try/catch -- see there.)
             const _quotedHourlyRate = _extractQuotedHourlyRate(text)
             const wrongHourlyRateAboveCeiling = _quotedHourlyRate != null && _hMaxForRateCheck > 0
+              && _hMaxForRateCheck >= _genFloor   // 17.1: under the floor, subFloorRateQuoted is the check
               && _quotedHourlyRate > _hourlyRateThreshold(_hMaxForRateCheck)
 
             // ── SEO promotion plan check ──────────────────────────────────────
@@ -9916,7 +9935,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           if (rules.length) kbRules = '\n\nKB RULES (they constrain WHAT you write; the SHORT REPLY SHAPE above wins over any rule about length, sections, extra paragraphs, attachments or closing offers):\n' + rules.map(r => `- ${r.content}`).join('\n')
         }
       } catch (_) { /* the facts block still binds */ }
-      const p = buildShortReplyPrompt({ title: job.title || '', postingText, rule, observation, instr,
+      const p = buildShortReplyPrompt({ title: job.title || '', postingText, rule, observation, instr, hourlyMax: job.hourly_rate_max,
         facts: `\n\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`, kbRules, screeningBlock: shortScreeningBlock(sq) })
       const res = await fetch('/claude', {
         method: 'POST',
@@ -9945,7 +9964,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ _kind: 'proposal_repair', model: SONNET_MODEL, max_tokens: 3000,
-                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. ${CORRECT_WRITING_RULE} Figures only from the facts below; a figure not on record is left out silently. Never write anything about AI, bots or being human.\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
+                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. ${CORRECT_WRITING_RULE} ${SUB_FLOOR_RATE_RULE}${subFloorRateNote(job?.hourly_rate_max, titleDesc) ? ' ' + subFloorRateNote(job?.hourly_rate_max, titleDesc) : ''} Figures only from the facts below; a figure not on record is left out silently. Never write anything about AI, bots or being human.\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
                 messages: [{ role: 'user', content: 'Write the missing answer(s) now.' }] }),
             })
             const _rd = await _rr.json()

@@ -5,7 +5,8 @@ letter ("alot", "the the", "some thing") and, since June, an "occasional missing
 from late November). The KB `sent_proposal` copies of those letters are injected into the prompt as examples, so
 they keep teaching the old habit. This tool corrects ONLY the typo tokens in them:
 
-    thats -> that's, whats -> what's, its (before a / the / not / been) -> it's, ..., alot -> a lot,
+    thats -> that's, whats -> what's, its (before a / the / not / been, and since 17.2 all / usually / hard / more /
+    one / that / where / ...) -> it's, ..., alot -> a lot,
     "the the" -> "the", "some thing" -> "something", "any thing" -> "anything" (not "any thing that")
 
 Only the "## Cover Letter" section of an entry is corrected: the same entry also carries the client's posting
@@ -44,9 +45,14 @@ CONTRACTIONS = {
     "werent": "weren't", "youre": "you're", "youll": "you'll", "youd": "you'd", "youve": "you've", "im": "I'm",
     "ive": "I've", "its": "it's",
 }
+# 17.2 (owner, 2026-12-14): "its" is also "it's" before the words that read as "it is / it has" ("its usually",
+# "its all", "its hard"), the list in lettersV2.js ITS_CONTRACTION_NEXT; "at its best" stays (the possessive).
+ITS_CONTRACTION_NEXT = ("a", "the", "not", "been", "all", "usually", "still", "worth", "hard", "more", "one", "that",
+                        "where", "likely", "easy", "just", "also", "often", "really", "important", "possible", "better",
+                        "best", "why", "how", "what", "when")
 MISSING_APOSTROPHE_RE = re.compile(
     r"\b(theres|whats|thats|dont|doesnt|didnt|cant|wont|isnt|arent|wasnt|werent|youre|youll|youd|youve|im|ive"
-    r"|its(?=\s+(?:a|the|not|been)\b))\b", re.I)
+    r"|(?<!\bat\s)its(?=\s+(?:" + "|".join(ITS_CONTRACTION_NEXT) + r")\b))\b", re.I)
 ALOT_RE = re.compile(r"\balot\b", re.I)
 DOUBLE_RE = re.compile(r"\b([A-Za-z]+)([ \t]+)(\1)\b", re.I)
 DOUBLE_OK = {"that", "had"}

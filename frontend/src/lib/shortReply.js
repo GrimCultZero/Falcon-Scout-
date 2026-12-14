@@ -21,7 +21,7 @@
 //
 // Every check here is RECORD-ONLY. The only text-changing steps on a Short reply are the ones every letter already
 // has (markdown / dash cleanup, the never-state-what-Artem-lacks strip, the placeholder gate) plus A.3.
-import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote } from './lettersV2.js'
+import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote } from './lettersV2.js'
 
 export const SHORT_MIN_WORDS = 60
 export const SHORT_MAX_WORDS = 110
@@ -129,7 +129,9 @@ const RULE_TEXT = {
  * The Short reply prompt. facts = buildArtemFactsBlock(...) + renderCaseFactsBlock() text from JobDetail (the same
  * facts the standard letter uses). screeningBlock = shortScreeningBlock(sq) or ''.
  */
-export function buildShortReplyPrompt({ title = '', postingText = '', rule, observation = '', instr = null, facts = '', kbRules = '', screeningBlock = '' }) {
+export function buildShortReplyPrompt({ title = '', postingText = '', rule, observation = '', instr = null, facts = '', kbRules = '', screeningBlock = '', hourlyMax = null }) {
+  // 17.1: a posting that pays under Artem's floor gets no hourly figure, a fixed price instead
+  const subFloor = subFloorRateNote(hourlyMax, `${title}\n${postingText}`)
   const dq = directQuestions(postingText)
   const obs = cleanObservation(observation)
   const system = `You write a SHORT REPLY to an Upwork job posting for Artem Yatsuk, a Google Ads / PPC / SEO and ecommerce web development specialist (12 years). It is a reply, not a cover letter: the client should be able to read all of it in the preview.
@@ -150,7 +152,9 @@ FACTS (non-negotiable): 12 years is Artem's only experience figure (you may leav
 ${(RULE_TEXT[rule] || RULE_TEXT[3])(dq, obs, { priceFirst: rule === 1 && postingWantsPriceFirst(postingText), existingAccount: postingHasExistingAccount(`${title}\n${postingText}`) })}
 The opening sentence is never a stock sentence that would open every reply of this type. If the posting requires a phrase or code word first (INSTRUCTIONS IN THE POSTING), it comes first, then sentence 1.${usdCurrencyNote(postingText) ? `
 
-${usdCurrencyNote(postingText)}` : ''}
+${usdCurrencyNote(postingText)}` : ''}${subFloor ? `
+
+${subFloor}` : ''}
 
 LENGTH CHECK: count the words of the reply before you answer; over ${SHORT_MAX_WORDS}, cut (drop the proof line before anything else).${obs && rule === 1 ? ' With a price answer AND Artem\'s observation, leave the proof line out.' : ''}
 

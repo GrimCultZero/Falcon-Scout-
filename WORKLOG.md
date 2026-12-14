@@ -11844,3 +11844,22 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Still open (REPORT 2026-12-10-2220): the 12 ambiguous "its" in KB letter copies, whether the checks should read "its"
   before all / usually / hard, and the out-of-scope proof findings (26601 "$10/hr", 27555 duplicate case + double intro,
   28034 missingDeliverableLine on "and get").
+
+## 2026-12-14 — Task 17: letters polish (branch feature/letters-v2-polish)
+- 17.1 never an hourly below the floor (DESIGN 27.8). Cause on 26601 ($6-10/hr): "Quote at the floor" in the RATE
+  ANCHOR, then `_forceFixQuotedHourlyRate` lowered "$30/hr" to the $10 ceiling. Fixed in every path (generator, chat,
+  Short reply, both screening repair calls) + RATE DISCLOSURE no longer says "$30-40 for budget-tier". Record-only
+  `subFloorRateQuoted`: 2 of the last 100 sent letters (27032 "Rate: $30/hr" on a $7-17 Google Ads posting, 22734
+  "$35 an hour" on an SEO posting), both read with the $40 web-dev floor because the posting mentions WordPress /
+  Shopify: owner question.
+- 17.2 backup `C:\Users\syzov\Dropbox\FalconScoutBackups\upwork_jobs-20261214-1114.db`, then
+  `fix_kb_letter_typos.py --apply`: exactly the 12 "its" KB copies from Task 16's list, nothing else changed. Checks now
+  read "its" before all / usually / hard / ... (not "its budget", not "at its best").
+- 17.3 prompt rule (one case once, one lead-in) + the generator no longer inserts "A couple of relevant wins:" under a
+  sentence intro. `stackedCaseIntro` record-only: 4 of the last 100 sent letters.
+- 17.4 `missingDeliverableLine` reads "and get / and receive / you'll also get / plus".
+- Proofs: 5 CLI calls on a scratch copy (`scratch_check --copy-live --provider cli`, :8001 / :5190). 26601 standard and
+  Short reply quote fixed fees only; 27555 Skin Reboot once, no stacked intro.
+- Harness gotcha: the generator chain now reads `_genFloor`; `tests/jobDetailHarness.cjs` CHAIN_LOCALS has it.
+- Suites: 90 JS, 72 Python; the one Python failure is the live-data check in test_country_codes.py (new jobs 28520 PSE
+  and 28580 FJI, codes not in the map), unrelated, not fixed.
