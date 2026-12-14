@@ -2939,3 +2939,8 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
 - **One conditional offer paragraph.** The "If an account is already running" / "If you're starting from zero" paragraphs are written by the model; no
   insert produces them. Fix is `ONE_CONDITIONAL_OFFER_RULE` (prompt) + record-only `splitConditionalOffers`.
 - `standardLetterHasHeader` no longer reads "Closest example: FridgeFix (...)" (a case line with its lead-in) as a header.
+- **Owner answers (2026-12-14, after the first proofs):** (1) a launch / new-build posting (`postingSaysLaunch`) gets the SETUP offer only, no audit, no
+  "is an account running" question; the both-cases paragraph stays for postings that do not say. (2) The "12 years" line stays in standard letters
+  (experiment control). (3) `postingIsVague` = under ~500 characters AND no scope signal (was: under 300 OR no signal): 8.1% of the last 60 days (228 of
+  2,824). (4) The thin-posting opening must vary: the prompt gives a range of ways in, forbids "Happy to help" every time and a fixed "Two things decide
+  where I'd start"; `previewRepeatsRecent` is the safety net. (5) The standard note caps at 130 words, "count them, cut the sample line first".

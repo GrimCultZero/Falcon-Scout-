@@ -11882,3 +11882,5 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Proofs on a scratch copy through the CLI bridge: 28627 standard + Short, 28034 Short (typed observation), 28257 standard. A mistaken Generate click
   on another job (a prop-firm posting) cost 2 extra bridge calls.
 - Gotcha: scratch UI search box appends typed text; use form_input. The sidebar card needs a dispatched click on its container.
+- Task 18 owner answers applied and merged into main (`fadf4a4`): launch = setup only, vague = <500 chars and no scope signal (8.1%), varied opening,
+  130-word cap, "12 years" kept. 28257 re-run: no audit offer, no wrongAuditOfferOnLaunch. The model reused the prompt's example sentence 1 nearly verbatim.
