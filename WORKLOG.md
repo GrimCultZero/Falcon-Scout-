@@ -11863,3 +11863,14 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Harness gotcha: the generator chain now reads `_genFloor`; `tests/jobDetailHarness.cjs` CHAIN_LOCALS has it.
 - Suites: 90 JS, 72 Python; the one Python failure is the live-data check in test_country_codes.py (new jobs 28520 PSE
   and 28580 FJI, codes not in the map), unrelated, not fixed.
+
+## 2026-12-14 — Task 17 merged to main
+- Owner OK in chat ("Yes, merge it"). `feature/letters-v2-polish` (dc3d8b0, 0cf96c7) merged into main as `aebb010`
+  (--no-ff, no conflicts). Suites on main: 90 JS, 0 failing; 72 Python, 1 failing (the live-data country-code check:
+  PSE / FJI not in the map, unrelated, still open).
+- The prompt changes reach the running app after a restart (header Restart button or falconscout.bat); the KB fix
+  (17.2) is already in the live DB.
+- Two Claude sessions worked on Task 17 at the same time (the other paused at 11:22, reports\2026-12-14-1122.md); this
+  merge contains both sessions' work.
+- Still open (REPORT 2026-12-14): the $40 web-dev floor on Google Ads / SEO postings that only mention a platform,
+  PSE / FJI, the doubled audit offer the inserts put into 26601's answer 3, "same-day WhatsApp replies" not verified.
