@@ -22,7 +22,7 @@ import { applyLiveSessionGuard } from '../lib/liveSession'
 import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
-import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, postingScopeItems, scopeItemsNote, CHATBOT_SETUP_FACT, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, postingScopeItems, scopeItemsNote, buildPostingNote, CHATBOT_SETUP_FACT, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -2710,6 +2710,11 @@ const _CASE_META = [
   { re: /\bderma\s*solution\b/i, name: 'Derma Solution', pdf: true },
   { re: /\bskin\s*reboot\b/i, name: 'Skin Reboot', pdf: true },
 ]
+// Task 20.4: a match that is part of a domain or URL ("casaeleganza.com", "www.casaeleganza.com/collections").
+function _inDomain(str, off, len) {
+  return /[\w.\/:-]$/.test(str.slice(Math.max(0, off - 1), off)) && /[.\/]/.test(str.slice(Math.max(0, off - 1), off)) ||
+    /^\.(?:com|net|org|io|co|us|uk|ca|shop|store)\b/i.test(str.slice(off + len, off + len + 7))
+}
 // Split a CRAMMED case-study paragraph (2+ case studies run together in one line/
 // paragraph) into one entry per paragraph — the enforcer is unreliable at this, so
 // do it deterministically. Each entry becomes "Name: <description>." with a blank
@@ -2823,8 +2828,9 @@ function _ensureCaseStudyHighlightsLeadIn(text) {
   // alone by the crammed-study split above precisely because it's a recap, not
   // a fresh citation) would otherwise keep whatever casing the model happened
   // to write, which reads as an unprofessional lowercase mid-sentence mention.
+  // Task 20.4 (generation 131): never inside a domain or URL. "casaeleganza.com" became "Casa Eleganza.com".
   for (const meta of _CASE_META) {
-    text = text.replace(new RegExp(meta.re.source, 'gi'), meta.name)
+    text = text.replace(new RegExp(meta.re.source, 'gi'), (m, off, str) => (_inDomain(str, off, m.length) ? m : meta.name))
   }
   const paras = text.split(/\n{2,}/)
   const hasNonPdf = paras.some(p => _NON_PDF_CASE_NAME_RE.test(p.trim()))
@@ -3157,8 +3163,29 @@ function _fixUnnamedAttachment(text) {
 // is wrong on two counts: (1) wrong attachment label, (2) a block header instead
 // of per-case inline labels. Fix: strip the wrong section header, then add
 // "(attached as PDF)" inline after each PDF case name if not already present.
+// "(attached in profile highlights)" in its canonical form: optional opening paren, optional "the", any caps,
+// optional trailing period / closing paren. Task 20 proof (generation 131, job 28898): "(both attached in profile
+// highlights)" became "(both(attached in profile highlights)": a phrase that already sits inside an open parenthesis
+// keeps that parenthesis and gets no second one.
+function _normalizeHighlightsPhrase(text) {
+  if (!text) return text
+  return text.replace(/\(?\s*attached\s+in\s+(?:the\s+)?profile\s+highlights?\.?\s*\)?/gi, (m, off, str) => {
+    if (!m.startsWith('(')) {
+      const line = str.slice(str.lastIndexOf('\n', off - 1) + 1, off)
+      if ((line.match(/\(/g) || []).length > (line.match(/\)/g) || []).length) return ' attached in profile highlights)'
+    }
+    return '(attached in profile highlights)'
+  })
+}
 function _fixPdfCaseLabelMisattribution(text) {
   if (!text) return text
+  // Task 20.6: the mention's own sentence already says attached / PDF (see the loop below)
+  const _pdfAlreadySaid = (str, off, len) => {
+    const before = str.slice(Math.max(0, off - 40), off)
+    const after = str.slice(off + len, off + len + 45)
+    if (/\battached\s+(?:[\w-]+\s+){0,2}$/i.test(before)) return true
+    return /^[^.!?\n]{0,40}?(?:\(\s*pdf\s*\)|\bpdf\b|\battached\b)/i.test(after)
+  }
   // Remove section-header form: "Experience (attached in profile highlights):\n"
   // Targets lines where a generic label ("Experience", "Case studies", etc.) is
   // paired with "(attached in profile highlights)" — NOT the per-case inline form
@@ -3185,9 +3212,13 @@ function _fixPdfCaseLabelMisattribution(text) {
   // which _stripDuplicateAttachmentLabel produces when it merges two parentheticals.
   // Neither lookahead alternative saw it, so this loop added a second label:
   // "Derma Solution (attached as PDF) (USA, YMYL medical aesthetics, attached as PDF)".
+  // Task 20.6 (generation 133): "The attached Skin Reboot case (PDF) shows ..." already says it twice; the label made it
+  // "The attached Skin Reboot (attached as PDF) case (PDF)". A mention whose own sentence already says it is attached
+  // ("attached" up to 3 words before the name) or a PDF ("(PDF)", "PDF", "attached" within ~40 characters after it)
+  // gets no label.
   for (const name of ['Derma Solution', 'Skin Reboot']) {
     const re = new RegExp(`\\b(${name})\\b(?!\\s*[,(]\\s*attached)(?!\\s*\\([^()]*\\battached\\s+(?:as\\s+(?:a\\s+)?pdf|in\\s+(?:the\\s+)?profile\\s+highlights)\\b)`, 'gi')
-    text = text.replace(re, '$1 (attached as PDF)')
+    text = text.replace(re, (m, nm, off, str) => (_pdfAlreadySaid(str, off, m.length) ? m : `${nm} (attached as PDF)`))
   }
   return text
 }
@@ -3775,6 +3806,12 @@ const _EMPHASIS_WORD_STOPLIST = new Set([
   'awesome', 'fantastic', 'outstanding', 'exceptional', 'flexible', 'affordable',
   'competitive', 'custom', 'tailored', 'immediate', 'ongoing', 'hardworking',
   'motivated', 'driven', 'ambitious', 'friendly', 'responsive', 'honest',
+  // Task 20.6 (generation 130, job 28097): "Review Foundation Kit in Month 1" made every "month" in the letter
+  // "Month" ("$1,050 a Month"). Calendar and step words capitalised as a LABEL ("Month 1", "Week 2", "Phase 3") are not
+  // proper nouns.
+  'month', 'months', 'week', 'weeks', 'day', 'days', 'year', 'years', 'quarter', 'hour', 'hours',
+  'phase', 'phases', 'step', 'steps', 'stage', 'stages', 'option', 'options', 'package', 'packages', 'tier', 'level',
+  'part', 'item', 'milestone', 'milestones', 'deliverable', 'deliverables', 'budget', 'price', 'fee',
 ])
 function _extractProtectedProperNouns(rawContext) {
   if (!rawContext) return []
@@ -4146,6 +4183,9 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           // 19.3: a chat edit keeps every piece of work the client listed
           const _scope = scopeItemsNote(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`, { title: job?.title || '' })
           if (_scope) effectiveSuffix += `\n\n${_scope}`
+          // 20.3: a build posting keeps its build offer and proof after a chat edit too
+          const _build = buildPostingNote(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
+          if (_build) effectiveSuffix += `\n\n${_build}`
           // 17.1: a posting that pays under the floor gets no hourly figure after a chat edit either
           const _subFloor = subFloorRateNote(job?.hourly_rate_max, `${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_subFloor) effectiveSuffix += `\n\n${_subFloor}`
@@ -7093,6 +7133,7 @@ function ProposalColumn({
         usdCurrencyNote(`${job.title || ''}\n${fullDescription}`),
         vaguePostingNote(fullDescription),   // 18.2: a thin posting gets a direct opening, no invented observation
         scopeItemsNote(`${job.title || ''}\n${fullDescription}`, { title: job.title || '' }),   // 19.3: name every piece of work the client listed
+        buildPostingNote(`${job.title || ''}\n${fullDescription}`),   // 20.3 / 20.4 / 20.7: a build headline: no unasked audit, a build proof, no unasked build price
       ].filter(Boolean).join('\n\n')
 
       // Is there FIRST-PARTY evidence about the client's own site in this prompt?
@@ -7470,7 +7511,7 @@ The letter should read as a sharp professional who writes clearly and correctly:
 - Never quote a price upfront
 - RATE WORDING when the posting EXPLICITLY asks for a rate/day-rate/project quote (you must answer, but protect the positioning): quote a project price and timeline, or (ONLY when the posted ceiling is at/above Artem's floor) an hourly anchored to the POSTED CEILING per the RATE ANCHOR line — bid in the UPPER part of the posted range when the ceiling is at/above Artem's floor ($40/hr web-dev, $30/hr PPC/SEO), NOT at the floor. Do NOT default to $30-35 on a client whose ceiling is well above it. NEVER write out an "effective hourly" that sits below the floor — "$20-25/hr" or "~$25/hr effective" anchors him as a budget contractor and contradicts his Top Rated positioning. If the client's range is below his floor, write NO hourly figure at all (not the posting's figure, not the floor): one sentence with the fixed-price deliverable from the facts block ("$300 fixed for the audit, 1 working day" / "$700 for the first month including setup, then $600/month"). Never "match" their range. This holds in numbered answers too.
 - Never use corporate signoffs like "Best regards", "Sincerely", "Looking forward"
-- Length (Task 15.4, owner 2026-12-10): the letter body is 180-260 words, never more than 280. Numbered screening / application answers do NOT count toward this (they have their own space, 2-3 sentences each). A long letter is not read: when you are over, cut the method walkthrough and any second case before you cut an answer to a question. HARD RULE: if the posting contains explicit signals that the client wants a SHORT answer — phrases like "just tell me X", "that's enough for me", "keep it brief", "don't send me an essay", "send a short note", "a short note", "brief note", "quick note", "a few sentences", "short message", "short intro", "keep it short" — cap the letter at 150 words maximum. When they ask for "a short note plus links/examples", the whole proposal is: 2-4 tight sentences on the relevant experience, then the requested links — nothing else. NO differentiator paragraph, NO multi-case block, NO separate rate/availability section unless they asked. If the posting asks specific questions (hour estimates, tool lists, rate, availability, experience breakdown) — answer every one, briefly, inside the same budget (or as numbered answers, which do not count). If the posting is short and open-ended, keep it tight (100–150 words). Never drop an answer to a specific question just to stay short.
+- Length (Task 20.2, owner 2026-12-14): the letter body is 150-220 words, never more than 220. Count the words before you answer. Numbered screening / application answers do NOT count toward this (they have their own space, 2-3 sentences each). A long letter is not read. When you are over, cut in THIS order: (1) an audit offer and audit sample line the posting did not ask for, (2) method / approach walkthrough sentences, (3) a second case or a list of extra builds, (4) background lines (years, Partner status) beyond one short line. Never cut an answer to something the posting asked. HARD RULE: if the posting contains explicit signals that the client wants a SHORT answer — phrases like "just tell me X", "that's enough for me", "keep it brief", "don't send me an essay", "send a short note", "a short note", "brief note", "quick note", "a few sentences", "short message", "short intro", "keep it short" — cap the letter at 150 words maximum. When they ask for "a short note plus links/examples", the whole proposal is: 2-4 tight sentences on the relevant experience, then the requested links — nothing else. NO differentiator paragraph, NO multi-case block, NO separate rate/availability section unless they asked. If the posting asks specific questions (hour estimates, tool lists, rate, availability, experience breakdown) — answer every one, briefly, inside the same budget (or as numbered answers, which do not count). If the posting is short and open-ended, keep it tight (100–150 words). Never drop an answer to a specific question just to stay short.
   BUDGET-BASED LENGTH CAP (mandatory): For fixed-price jobs where the budget is under $1,000, cap the letter at 200 words. A low fixed-price client is evaluating proposals quickly — a long letter signals that you don't understand the scope, or that you're trying to compensate for weak fit with volume. Under $1,000 flat: make your point in 150-200 words, one case study max, clean close. Over $1,000 flat or any hourly job: normal length rules apply. If the budget is not specified or unclear, apply normal length rules.
 - Sound like a human, not AI
 - PLAIN TEXT ONLY — absolutely no markdown: no **bold**, no *italic*, no ## headings, no asterisks of any kind. Use plain dashes or line breaks for lists.
@@ -7544,7 +7585,7 @@ ${_hasVerifiedSiteData ? '- Describe their business from anything OTHER than the
 
 What you CAN do instead (this is how you sound sharp WITHOUT lying):
 - Restate the problem THEY described in the posting, in your words.
-- Offer expertise as a PATTERN or HYPOTHESIS, explicitly framed as such: "often when a site isn't ranking for its own brand name, it comes down to [X, Y, or Z] — i'd pin down which in the audit." "in my experience, branded-search gaps usually trace back to [common causes]." The audit is where you FIND OUT; the cover letter is where you show you know WHERE to look.
+- Offer expertise as the ONE thing you would check first, tied to what THEY wrote: "with your own brand name not ranking, the first thing I'd check is whether the homepage is indexed." Never a list of generic causes ("it usually comes down to X, Y or Z", "it's usually one of four things", "the usual culprits are"): Task 20.5, see TONE. The audit or the work is where you FIND OUT; the letter shows you know WHERE to look first.
 - Describe what your audit/process WILL check — future tense, not claimed past findings: "first thing i'd check is whether [X]" not "your [X] is broken".
 The line: talk about what you'll INVESTIGATE and the patterns you KNOW, never about what you've supposedly already FOUND on their specific property.
 
@@ -7836,12 +7877,7 @@ PRIORITY RULE: the JOB POSTING defines what this proposal must accomplish. An at
       //   "attached in the profile highlights"     → "(attached in profile highlights)"
       //   "(Attached in profile highlights.)"      → "(attached in profile highlights)"
       //   "Attached in Profile Highlights."        → "(attached in profile highlights)"
-      text = text.replace(
-        // Optional opening paren, optional "the", any caps, optional trailing
-        // period/closing paren combo.
-        /\(?\s*attached\s+in\s+(?:the\s+)?profile\s+highlights?\.?\s*\)?/gi,
-        '(attached in profile highlights)'
-      )
+      text = _normalizeHighlightsPhrase(text)
 
       // ── DETERMINISTIC STRIP CHAIN — runs BEFORE the checks (moved 2026-09-15) ──
       // Every check below now evaluates the text Artem will actually receive.

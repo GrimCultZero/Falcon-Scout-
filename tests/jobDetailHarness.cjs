@@ -45,7 +45,7 @@ export function __runGenerator(text, ctx) {
   text = _stripBareSeoAuditTurnaround(text, false)
   text = _stripLoomReference(text)
   text = _fixUnnamedAttachment(text)
-  text = text.replace(/\\(?\\s*attached\\s+in\\s+(?:the\\s+)?profile\\s+highlights?\\.?\\s*\\)?/gi, '(attached in profile highlights)')
+  text = _normalizeHighlightsPhrase(text)
 ${chain}
   for (const f of [stripAdmissions, stripOffStandardYearsClaim, stripVapeNearLocalSeo, stripUnledgeredCaseQualifiers, stripRecordLeakSentences, stripResultsComingSentences, repairDoubleParenOrphan]) text = f(text).text
   text = ensureRunningAccountAuditCta(text, { postingText: _postingTitleDesc, asksRate: _postingAsksRate }).text
@@ -58,6 +58,8 @@ export function __runChat(text, ctx) {
   const { job, _chatJobContextLower = '', _chatRequiredOpener = null } = ctx
   return ${chatExpr}
 }
+// Task 20.6: the proper nouns the generator protects (built from the description, as generate() does)
+export function __extractProperNouns(desc) { return _extractProtectedProperNouns(desc) }
 export function __runShortReply(text, ctx) {
   const { job, instr = null, postingText = '' } = ctx
   text = _stripLeadingSignoff(_cleanPasteText(text)).trim()
@@ -87,6 +89,7 @@ export function __runShortReply(text, ctx) {
     runGenerator: quiet(M.__runGenerator),
     runChat: quiet(M.__runChat),
     runShortReply: quiet(M.__runShortReply),
+    extractProperNouns: quiet(M.__extractProperNouns),
     chainLocals: CHAIN_LOCALS,
   }
 }

@@ -2997,3 +2997,52 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
   The AI ban is reworded everywhere (LETTERS_V2_RULES, Short reply, the AI-trap note, the screening repair call): it is about Artem being human /
   AI and how the letter was written; the client's AI deliverables are named plainly. `mentionsAiOrHuman` skips sentences naming the client's AI
   deliverable on a chatbot / AI-search posting, unless the sentence also speaks about Artem or the letter.
+
+### 27.11 Task 20: the offer and the proof fit the ask (owner answers to Task 19, 2026-12-14)
+- **Scope counting (owner answers 1, 3).** `SCOPE_MERGES`: Google Ads + tracking in one posting = ONE item "Google Ads with tracking";
+  local SEO + Google Business Profile = ONE item "local SEO with Business Profile". Tracking alone (a GA4 setup job) and a Business Profile
+  alone stay their own item. Everything else as in 27.10 (AEO/GEO with schema / FAQ; "SEO" + "schema" = 2). A merged item keeps both members,
+  so `scopeItemsMissing` still asks for each (`_memberLetterRes` looks rows up by label). Every reader (scope note, `scopeItemsMissing`,
+  `postingIsVague`, the variant-suggestion count) already read `description_full` and fell back to the snippet only when it is empty (tested).
+  - Numbers (DB copy, 2026-12-14 22:30): last 30 days, 3+ items 1,205 of 2,730 (44%; the merged Task 19 code gives 1,333 = 49%). The
+    "38%" in the Task 19 report did not add up (its table rows sum to 2,469 of 2,789: the 5+ bucket was left out). Scored 5+: 31 of 86 with
+    3+ items (was 42). Last 100 sent letters: 31 postings with 3+ (was 41); `scopeItemsMissing` 17 (unchanged).
+- **Standard letter 150-220 words** (owner answer 2): `STANDARD_TARGET_MIN/MAX` 150 / 220, `standardLetterTooLong` over 220. The prompt gives
+  the cut order: (1) an unasked audit offer and sample line, (2) method walkthrough, (3) a second case or a list of extra builds, (4) background
+  beyond one short line; never an answer the posting asked for. Short reply and thin-posting caps unchanged. Last 100 sent letters: median 274.5
+  body words (numbered answers excluded), 75 over 220.
+- **Build postings** (`postingBuildHeadline`): the headline is the title's FIRST piece of work (19.1 lexicon) and it is WordPress / a store /
+  a website or landing page build. A platform named in the title counts only next to a development word ("WordPress Developer", not "WordPress
+  SEO Specialist", "Amazon Store/Shopify Store", "Webflow Programmatic SEO"); with no work in the title, the description's first sentence
+  decides, only with a build verb and a "we need / looking for". 294 of 2,730 jobs in 30 days; 1 of the last 100 sent letters (28883).
+  `buildPostingNote` (standard, Short reply, chat edit) overrides any audit-first / audit-sample instruction:
+  - no audit offer and no audit sample line unless the posting asks for an audit (`postingAsksAudit`); the receive line names THEIR list live;
+  - the ONE proof line is a build on the same or nearest platform: WordPress / WooCommerce -> ToTheBeauty, EnvieQ, Redwall Mural (live builds,
+    NO metrics on record, named without figures); Shopify -> Casa Eleganza (ledger figures) + paramusmegafurniture.com; OpenCart -> SMASH,
+    Game-X, GKit; platform open -> the nearest of those. An SEO / Ads case only within 220 words and with one figure line;
+  - no build price, build timeline or maintenance figure unless the posting asks (`postingAsksPriceOrTimeline`: a quote / estimated cost /
+    budget / "how much" / timeline / "how long"; a feature list's "Product pricing" and an ad budget are not asks). When asked: an estimate WITH
+    its basis, hours at a web-dev rate never below $40/hr, and the maintenance range from the facts block. There is no build price on record:
+    this rule is the only anchor (owner decision open, REPORT 2026-12-14 late).
+  - The inserts never add audit text to a build posting without an audit ask (`ensureAuditSampleMention`, `ensureRunningAccountAuditCta`,
+    `ensureAuditOfferLeads` return early).
+  - The scope shape example is "Your list covers ..." and the note says never to state a count (127 said "all six pieces" and listed five).
+  - Record-only: `auditOfferOnBuildPosting`, `buildPostingNonBuildProof`, `unaskedBuildPrice`, `buildPriceWithoutBasis`.
+- **Lecture opener, two sentences** (`lectureOpener`, `NO_LECTURE_RULE`): sentences 1 AND 2; a generic cause list ("it's usually one of four
+  things", "usually comes down to", "the usual culprits are", "most accounts like this", `CAUSE_LIST_RE`) fires even with "you", unless the
+  text after the shape is tied to the posting; no methodology manifesto ("I don't run blanket PMax campaigns"). The generator prompt itself
+  taught the shape ("Offer expertise as a PATTERN or HYPOTHESIS: it comes down to [X, Y, or Z]"); that bullet now says "the ONE thing you
+  would check first, tied to what they wrote". Last 100 sent letters: 25 fire (Task 18 version: 1), most of them "usually one of three things".
+- **Glitches** (all tested through `tests/jobDetailHarness.cjs`):
+  - `_fixPdfCaseLabelMisattribution` adds no "(attached as PDF)" when the mention's own sentence already says attached / (PDF) / PDF
+    ("The attached Skin Reboot case (PDF)", 133).
+  - `ensureAuditOfferLeads` removes "audit delivered within 1 working day" with no comma before it, and inserts nothing when a turnaround still
+    remains (26601's doubled offer, Task 17).
+  - "Month" / "Week" / "Phase" / "Step" ... are never protected proper nouns ("Review Foundation Kit in Month 1" made "$1,050 a Month", 130).
+  - The case-name casing pass skips domains ("casaeleganza.com" became "Casa Eleganza.com", 131).
+  - `_normalizeHighlightsPhrase`: "(both attached in profile highlights)" keeps one parenthesis (was "(both(attached ...", proof 131).
+  - `scopeItemsMissing` reads "fast loading" as site speed; `missingDeliverableLine` reads "You get a faster site, tracking live ..." and
+    "when it's done you have ..." as receive lines (build nouns only with an explicit "you get / you'll have"; last 100 unchanged at 44).
+- Proof (2026-12-14 22:35-22:55, scratch copy, CLI bridge, 11 calls): 28883 standard 187 words, WordPress builds as the proof, no audit;
+  28883 Short reply 116, receive line = his list; 24950 204 (audit-first kept, no case cited); 28097 319 (the posting asks ~10 questions);
+  28898 244 (price with its basis, 3 builds cited); 28815 166, no cause list; 28627 Short 93, Task 18 shape.

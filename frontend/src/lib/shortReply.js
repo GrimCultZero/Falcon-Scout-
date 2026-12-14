@@ -21,7 +21,7 @@
 //
 // Every check here is RECORD-ONLY. The only text-changing steps on a Short reply are the ones every letter already
 // has (markdown / dash cleanup, the never-state-what-Artem-lacks strip, the placeholder gate) plus A.3.
-import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote, vaguePostingNote, postingIsVague, scopeItemsNote, shortMaxWords } from './lettersV2.js'
+import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote, vaguePostingNote, postingIsVague, scopeItemsNote, shortMaxWords, buildPostingNote } from './lettersV2.js'
 
 export const SHORT_MIN_WORDS = 60
 export const SHORT_MAX_WORDS = 110
@@ -139,6 +139,8 @@ export function buildShortReplyPrompt({ title = '', postingText = '', rule, obse
   // 19.2 / 19.3: a multi-part posting (3+ pieces of work) may run to 130 words and must name every piece
   const maxWords = shortMaxWords(`${title}\n${postingText}`)
   const scope = scopeItemsNote(`${title}\n${postingText}`, { title })
+  // 20.3: a build headline: the receive line names their list, no audit, a build proof
+  const build = buildPostingNote(`${title}\n${postingText}`)
   const system = `You write a SHORT REPLY to an Upwork job posting for Artem Yatsuk, a Google Ads / PPC / SEO and ecommerce web development specialist (12 years). It is a reply, not a cover letter: the client should be able to read all of it in the preview.
 
 SHAPE (absolute):
@@ -162,6 +164,8 @@ ${usdCurrencyNote(postingText)}` : ''}${subFloor ? `
 ${subFloor}` : ''}
 
 ${scope ? `${scope}
+
+` : ''}${build ? `${build}
 
 ` : ''}LENGTH CHECK: count the words of the reply before you answer; over ${maxWords}, cut (drop the proof line before anything else).${obs && rule === 1 ? ' With a price answer AND Artem\'s observation, leave the proof line out.' : ''}
 

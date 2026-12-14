@@ -127,7 +127,8 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
   assert(!/shortReplyRule1NoFigureFirst/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'shortReply.js'), 'utf8')), '15.3 the old check name is gone')
 
   // ═══ 15.4 standard letters ═══════════════════════════════════════════════════════════════════
-  assert(/the letter body is 180-260 words, never more than 280/.test(SRC) && !/even if that means 300–500 words/.test(SRC), '15.4 prompt: 180-260 words (280 max); the old "300-500 words" licence is gone')
+  // Task 20.2 (owner, 2026-12-14) replaced 180-260 / 280 with 150-220 / 220
+  assert(/the letter body is 150-220 words, never more than 220/.test(SRC) && !/even if that means 300–500 words/.test(SRC), '15.4 / 20.2 prompt: 150-220 words (220 max); the old "300-500 words" licence is gone')
   assert(/Numbered screening \/ application answers do NOT count/.test(SRC), '15.4 prompt: numbered answers are outside the budget')
   assert(/ONE receive line in the whole letter: it REPLACES/.test(V.LETTERS_V2_RULES) && /ONE OFFER, STATED ONCE/.test(V.LETTERS_V2_RULES), '15.4 rules: one receive line, one offer stated once')
   assert(/It is also the ONLY place the audit's turnaround and price appear/.test(SRC), '15.4 the RUNNING ACCOUNT note keeps price and turnaround in the closing offer')
@@ -135,7 +136,7 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
   const screen = `${w(150)}.\n\n1. ${w(80)}.\n\n2. ${w(80)}.\n\n${w(60)}.\n\nArtem`
   assert(V.standardBodyWords(screen, { screeningAnswers: true }) === 210 && V.standardBodyWords(screen) === 372, '15.4 standardBodyWords: numbered answers are left out only when the posting has screening questions')
   assert(!V.standardLetterTooLong(screen, { screeningAnswers: true }) && V.standardLetterTooLong(screen), '15.4 standardLetterTooLong: 210 body words + answers -> silent; the same counted whole (372) -> fires')
-  assert(V.standardLetterTooLong(`${w(281)}.\n\nArtem`) && !V.standardLetterTooLong(`${w(280)}.\n\nArtem`), '15.4 standardLetterTooLong: over 280 fires, 280 does not')
+  assert(V.standardLetterTooLong(`${w(221)}.\n\nArtem`) && !V.standardLetterTooLong(`${w(220)}.\n\nArtem`), '15.4 / 20.2 standardLetterTooLong: over 220 fires, 220 does not')
   assert(V.lettersV2Checks(`${w(300)}. You get a prioritized fix list.`, { standard: true }).includes('standardLetterTooLong') && !V.lettersV2Checks(`${w(300)}. You get a prioritized fix list.`).includes('standardLetterTooLong'), '15.4 standardLetterTooLong only on the standard path')
   assert(/standard: true, screeningAnswers: !!\(inlineScreening \|\| applicationChecklist\)/.test(SRC), '15.4 the generator passes standard + screeningAnswers')
   // job 27555's real letter, the two audit statements

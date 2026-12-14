@@ -106,7 +106,7 @@ const P28627 = 'Google Ads specialist for electrician in USA\nHey,\n\nI need som
   assert(!S.shortReplyChecks(w120, { postingText: P28883 }).includes('shortReplyLengthOff'), 'shortReplyLengthOff: 120 words is fine on a multi-part posting')
   assert(S.shortReplyChecks(w120, { postingText: P28627 }).includes('shortReplyLengthOff'), 'shortReplyLengthOff: 120 words is still too long on a simple posting')
   assert(V.shortMaxWords(P28883) === 130 && V.shortMaxWords(P28627) === 110, 'shortMaxWords: 130 multi-part, 110 otherwise')
-  const vague5 = 'Help with my plumbing site\nI need a WordPress redesign, local SEO, Google Business Profile, link building and someone to build a landing page.'
+  const vague5 = 'Help with my plumbing site\nI need a WordPress redesign, local SEO, Google Ads, link building and someone to build a landing page.'
   assert(V.postingIsVague(vague5) && V.postingScopeItems(vague5).length >= 5 && /at most 150 words/.test(V.vaguePostingNote(vague5)), 'a thin posting with 5+ items may run to 150 words')
   assert(/at most 130 words/.test(V.vaguePostingNote(P28627)), 'a thin one-item posting keeps 130')
 
