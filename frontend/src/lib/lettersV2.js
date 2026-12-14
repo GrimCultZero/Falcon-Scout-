@@ -914,28 +914,46 @@ export function postingHasScopeSignal(text) {
   const b = postingBody(text)
   return _SCOPE_NUMBER_RE.test(b) || _SCOPE_SITE_RE.test(b) || _SCOPE_ACCOUNT_RE.test(b) || _SCOPE_PROBLEM_RE.test(b)
 }
-export const VAGUE_POSTING_CHARS = 300
-/** 18.2: a thin posting: under ~300 characters after the greeting, or no concrete scope signal at all. */
+export const VAGUE_POSTING_CHARS = 500
+// a posting that says the work is a launch / new build: there is no account to audit (owner, 2026-12-14: setup offer only)
+const _LAUNCH_RE = /\b(?:launch(?:ing)?|set(?:ting)?\s+up|build(?:ing)?\s+(?:out\s+)?(?:a\s+|our\s+|my\s+|the\s+)?(?:new\s+)?(?:campaigns?|account|store|shop|site|website)|new\s+(?:campaigns?|account|store|brand|build|website|site)|from\s+scratch|starting\s+(?:out|from\s+zero|from\s+scratch)|start(?:ing)?\s+up)\b/i
+/** true when the posting asks to launch / set up / build something new. */
+export function postingSaysLaunch(text) {
+  const t = String(text || '')
+  if (/\b(?:not|n['’]t)\s+(?:a\s+)?(?:new\s+account|starting\s+(?:from\s+scratch|over))/i.test(t)) return false
+  return _LAUNCH_RE.test(t)
+}
+/** 18.2: a thin posting: under ~500 characters after the greeting AND no concrete scope signal (owner, 2026-12-14). */
 export function postingIsVague(text) {
   const b = postingBody(text)
   if (!b) return false
-  return b.length < VAGUE_POSTING_CHARS || !postingHasScopeSignal(b)
+  return b.length < VAGUE_POSTING_CHARS && !postingHasScopeSignal(b)
 }
 /** The per-job prompt note for a vague posting ('' otherwise): open by engaging directly, no generated observation. */
 export function vaguePostingNote(text, { short = false } = {}) {
   if (!postingIsVague(text)) return ''
-  const words = short ? '60-110 words' : 'under about 130 words'
+  const words = short ? '60-110 words' : 'at most 130 words (count them; cut the sample-attachment sentence and any detail before going over)'
+  const launch = postingSaysLaunch(text)
+  const q2 = launch
+    ? 'ask the 1-2 questions that decide where Artem would start (budget; which markets / products; what a good sale or lead is). Do NOT ask whether an account or ads already exist: the posting says this is a launch.'
+    : 'ask the 1-2 questions that decide where Artem would start (are ads already running; which cities / area they serve; budget; what a good lead is for them).'
+  const offer = launch
+    ? 'ONE offer paragraph, SETUP ONLY: what Artem builds and when it goes live (only deliverables and timings on record). NO audit offer, no audit sample, nothing about "if an account exists": the posting is a launch, there is nothing to audit.'
+    : 'ONE offer paragraph that covers both cases in one breath: if an account exists, the offer for an existing account; if they start from zero, the offer for a new setup (only deliverables, prices and timings on record). Never two separate paragraphs, one per case.'
   return `THIN POSTING (mandatory, overrides every opening instruction above): the client wrote very little, so there is nothing about THEIR account to observe. Do NOT invent an observation and do NOT state a general fact about their industry or about how Google Ads works for it. Shape, in this order, ${words}:
-1. SENTENCE 1: say plainly that Artem can help with what they asked, in their own words ("Happy to help with Google Ads for your electrical company.").
-2. SENTENCE 2: ask the 1-2 questions that decide where Artem would start (are ads already running; which cities / area they serve; budget; what a good lead is for them). Questions only, no explanation.
-3. ONE offer paragraph that covers both cases in one breath: if an account exists, the offer for an existing account; if they start from zero, the offer for a new setup (only deliverables, prices and timings on record). Never two separate paragraphs, one per case. Exception: when the posting itself says they want to launch / build something new (no account yet), offer only the new-setup option and ask nothing about an existing account.
+1. SENTENCE 1: say plainly that Artem can help with what they asked, in their own words. VARY the wording from letter to letter: never a stock opening. Different ways in: "Google Ads for your electrical company is work I take on." / "I can run your Google Ads, and an electrical company is a clean fit." / "Yes, I can help with Google marketing for your electrical company." / "Count me in for the Google side of your electrical company." These four show the range only, do not reuse them word for word, and never open every thin-posting letter with "Happy to help".
+2. SENTENCE 2: ${q2} Questions only, no explanation. Phrase it your own way too: not always "Two things decide where I'd start".
+3. ${offer}
 4. ONE proof line: the single closest case with one real figure, and where to see it.
 5. "Artem" alone on the last line.
-No credential opener, no industry explanation, no "how it works". The model letter below shows tone and shape only; it is NOT text to copy, the wording must be this client's own:
-"Happy to help with Google Ads for your electrical company. Two things decide where I'd start: are ads already running, and which US cities do your crews cover?
+No credential opener, no industry explanation, no "how it works". The model letter below shows tone and shape only; it is NOT text to copy, the wording (including sentence 1 and the way the questions are put) must be this client's own and different from it:
+${launch ? `"Yes, I can help with Google Ads for your clothing brand. What budget are you planning per month, and which markets do you want to sell into?
+I'll set up Search, Shopping and Performance Max with purchase tracking from day one, live within 5 working days.
+Closest example: Skin Reboot, an ecommerce store where feed-based PMax reached a 17.51 ROAS (attached as PDF).
+Artem"` : `"Google Ads for your electrical company is work I take on. Before I'd quote anything: are ads already running, and which US cities do your crews cover?
 If an account exists, I'll audit it by hand within 1 working day and show you where money is being wasted, $300 fixed, credited back if we continue. If you're starting from zero, I'll set up Search, Local Services Ads and call tracking, live within 5 working days.
 Closest example: FridgeFix, a local repair company in Orange County. Cost per conversion fell 92% once calls and forms were tracked properly (in my profile highlights).
-Artem"`
+Artem"`}`
 }
 
 // ── record-only: lectureOpener ──
