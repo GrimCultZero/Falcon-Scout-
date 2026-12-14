@@ -12,6 +12,7 @@
 // functions: JobDetail.jsx wraps them to record telemetry.
 
 import { casesMentioned, CASE_BY_ID } from './caseLedger.js'
+import { postingIsBuildNoAudit } from './lettersV2.js'
 
 // ── call offers ──────────────────────────────────────────────────────────────
 // Offer shapes only. A bare "call" is nearly always a phone-call CONVERSION in
@@ -497,6 +498,8 @@ export function ensureAuditSampleMention(text, { postingLower = '' } = {}) {
   const none = { text: src, inserted: null }
   if (!src || _SAMPLE_MENTION_RE.test(src) || _SEO_PLAN_RE.test(src)) return none
   if (postingLower && ALREADY_AUDITED_RE.test(postingLower)) return none
+  // Task 20.3: a build posting that does not ask for an audit never gets an audit sample line added
+  if (postingLower && postingIsBuildNoAudit(postingLower)) return none
   const paras = src.split(/\n\s*\n/)
   const ppcIdx = paras.findIndex(p => _PPC_AUDIT_OFFER_RE.test(p))
   const seoIdx = paras.findIndex(p => _SEO_AUDIT_OFFER_RE.test(p))
@@ -776,6 +779,7 @@ export function ensureRunningAccountAuditCta(text, { postingText = '', asksRate 
   const none = { text: src, inserted: null }
   const post = String(postingText || '')
   if (!src.trim() || !_PPC_POSTING_RE.test(post) || !postingHasRunningAccount(post)) return none
+  if (postingIsBuildNoAudit(post)) return none   // Task 20.3: no audit added to a build posting
   if (ALREADY_AUDITED_RE.test(post.toLowerCase()) || _LETTER_OFFERS_AUDIT_RE.test(src) || _SAMPLE_MENTION_RE.test(src)) return none
   const ongoing = ONGOING_SIGNAL_RE.test(post) && !AUDIT_ONLY_NO_ONGOING_RE.test(post)
   const para = asksRate
@@ -812,6 +816,7 @@ export function ensureAuditOfferLeads(text, { postingText = '' } = {}) {
   const none = { text: src, inserted: false }
   if (!src.trim() || _AUDIT_OFFER_SENTENCE_RE.test(src)) return none
   if (_LAUNCH_ONLY_RE.test(blankNegatedLaunch(String(postingText || '')))) return none
+  if (postingText && postingIsBuildNoAudit(postingText)) return none   // Task 20.3
   const paras = src.split(/\n\s*\n/)
   let idx = -1
   for (let i = paras.length - 1; i >= 0; i--) {
@@ -831,6 +836,12 @@ export function ensureAuditOfferLeads(text, { postingText = '' } = {}) {
   let rest = pieces.slice(at).map(p => p.text + p.sep).join('').trim()
     .replace(/,\s*(?:and\s+)?(?:it['’]?s\s+|it\s+is\s+)?(?:completed\s+and\s+)?delivered\s+(?:with)?in\s+1\s+working\s+day(?=[,.;]|\s+as\b)/i, '')
     .replace(/^(?:the\s+)?(?:google\s+ads\s+)?audit\s+(?:is\s+|gets\s+)?(?:completed\s+and\s+)?delivered\s+(?:with)?in\s+1\s+working\s+day[,.]?\s*/i, '')
+    // Task 20.6 (job 26601, Task 17 proof): "$300 for an account audit delivered within 1 working day, or $700 ..."
+    // has no comma before "delivered", so the turnaround stayed and the letter said the audit and its day twice
+    .replace(/(\baudit)\s+(?:(?:is\s+)?(?:completed\s+and\s+)?delivered\s+)?(?:with)?in\s+(?:1|one)\s+working\s+day\b/i, '$1')
+  // Still a turnaround left in the paragraph (a shape none of the above knows): the paragraph already states the
+  // audit with its day, which IS the offer. Adding the lead would say it twice, so leave the letter as it is.
+  if (/\b(?:1|one)\s+(?:full\s+)?working\s+day\b/i.test(rest)) return none
   rest = rest.charAt(0).toUpperCase() + rest.slice(1)
   paras[idx] = `${head}${AUDIT_OFFER_LEAD}${rest ? ` ${rest}` : ''}`
   return { text: paras.join('\n\n'), inserted: true }

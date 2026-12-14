@@ -11899,3 +11899,19 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Open for owner (REPORT 2026-12-14 evening): borderline counts (Google Ads + tracking as 2 items, local SEO vs GBP, AEO vs schema), the
   "standard cap stays 130" reading, Meta / CRM marked not offered.
 
+
+## 2026-12-14 (late): Task 19 merged; Task 20, the offer and the proof fit the ask (branch feature/letters-v2-fit)
+- 20.0: DB backup, `feature/letters-v2-scope` merged into main (784915a, no squash), pushed; restarted through POST /admin/restart (not the
+  bridge): /health ok, new boot id, `variant_reason` on generations and proposals, the frontend rebuilt at 22:15.
+- Task 20 (DESIGN 27.11): Google Ads + tracking and local SEO + GBP are one item each; standard letters 150-220 with a cut order; build
+  postings get no unasked audit, a build proof and no unasked build price (prompt block + inserts gated + four record-only checks); the lecture
+  check reads two sentences and generic cause lists; five text glitches fixed (PDF label, doubled audit day, "a Month", "Casa Eleganza.com",
+  "(both(attached ...").
+- Found: the generator prompt TAUGHT the lecture shape ("it comes down to [X, Y, or Z]", the PATTERN OR HYPOTHESIS bullet). 25 of the last
+  100 sent letters carry a generic cause list in sentence 1-2.
+- Found: the Task 19 "38% of jobs have 3+ items" was a table that left out the 5+ bucket; the real figure was 49%, 44% after the merges.
+- Found: 28898 DOES ask for "Estimated total development cost" and "Expected project completion timeline"; the $4,500 / 6 weeks in Task 19's
+  proof had no basis. With the new rule the model wrote "about 90 hours at $40/hr, so about $3,600 ... about 5 weeks". No build price is on
+  record: owner decision.
+- Not done (in the report): 24950's letter dropped its only case under the 220 cap; 28097 runs 319 because the posting asks ~10 questions;
+  28898 still cites three builds.

@@ -500,7 +500,7 @@ export function findSubFloorRateQuotes(letter, floor = PPC_RATE_FLOOR) {
   }
   return out
 }
-export const NO_LECTURE_RULE = `TONE (mandatory, every letter): write to the client as a peer who is about to help, never as a teacher. The FIRST SENTENCE may NOT be a general statement about an industry, a trade, a platform or "how searches / buyers / budgets usually behave" ("Electrical work gets searched two ways...", "In dentistry, budget usually leaks...", "The usual leak on...", "With apparel, ...", "Most local businesses..."), unless it is explicitly tied to a fact the client wrote in the posting (their budget, their account state, their numbers, their stated problem, their site). Do not explain the client's own industry to them and write no "here's how it works" sentence unless they asked how you would approach it. Sentence 2 follows the same rule: tied to the posting, or cut.`
+export const NO_LECTURE_RULE = `TONE (mandatory, every letter): write to the client as a peer who is about to help, never as a teacher. The FIRST SENTENCE may NOT be a general statement about an industry, a trade, a platform or "how searches / buyers / budgets usually behave" ("Electrical work gets searched two ways...", "In dentistry, budget usually leaks...", "The usual leak on...", "With apparel, ...", "Most local businesses..."), unless it is explicitly tied to a fact the client wrote in the posting (their budget, their account state, their numbers, their stated problem, their site). Do not explain the client's own industry to them and write no "here's how it works" sentence unless they asked how you would approach it. Sentence 2 follows the same rule: tied to the posting, or cut. In the first TWO sentences never list generic causes the client did not write ("it's usually one of four things: ...", "it usually comes down to ...", "the usual culprits are ...", "most accounts like this ..."): name a cause only when the posting states it; otherwise say what you would check first, or ask. No methodology manifesto anywhere in the letter ("I don't run blanket PMax campaigns", "I don't believe in ...") unless the client asked how you work.`
 export const ONE_CONDITIONAL_OFFER_RULE = `ONE OFFER PARAGRAPH FOR BOTH CASES: when the posting does not say whether an account exists, the offer for an existing account ("If an account exists, I'll audit it...") and the offer for a new setup ("If you're starting from zero, I'll set up...") go in ONE paragraph, never two separate "If ..." paragraphs one after the other.`
 export const LETTERS_V2_RULES = `${CORRECT_WRITING_RULE}
 ${NO_LECTURE_RULE}
@@ -521,14 +521,21 @@ const RECEIVE_RE = /\byou(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:also\s+)?(?:
 // missed; "and get / and receive / you'll also get / plus" now count (still only with a deliverable noun).
 // plurals too (Task 15 proof, job 28034: "You get weekly and detailed monthly Looker Studio reports" was not read as a
 // deliverable because only "report" was listed)
+// Task 20.3: on a build posting the receive line names the client's list live ("You get a faster site, tour-request
+// tracking live, schema and FAQs live and the chatbot answering parents"): a site / store / page / tracking / schema /
+// chatbot is a deliverable too, and "when it's done you have ..." is a receive line.
+// Only with an explicit "you get / you'll have / when it's done you have" (the looser receive cues, "plus",
+// "deliverables", would pair with any "site" or "page").
 const DELIVERABLE_NOUN_RE = /\b(?:(?:report|audit|plan|roadmap|list|ticket|map|spreadsheet|sheet|doc(?:ument)?|pdf|breakdown|recommendation|change\s*log|log|deck|checklist|sample|setup|structure|campaign)s?|summar(?:y|ies)|findings|fix(?:es)?)\b/i
+const _BUILD_DELIVERABLE_RE = /\b(?:(?:site|website|store|page|landing\s+page|chatbot)s?|tracking|schema)\b/i
+const _RECEIVE_EXPLICIT_RE = /\byou(?:['’]ll|\s+will)?\s+(?:get|receive|end\s+up\s+with)\b|\b(?:when\s+it['’]?s\s+(?:done|finished|live)|at\s+the\s+end|by\s+(?:launch|the\s+end))\b[^.!?\n]{0,20}\byou(?:['’]ll)?\s+have\b/i
 const _sentences = (t) => String(t || '').split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(Boolean)
 
 /** C (record-only): true when no sentence says what the client receives. */
 export function missingDeliverableLine(letter) {
   const sents = _sentences(letter)
   if (!sents.length) return false
-  return !sents.some(s => RECEIVE_RE.test(s) && DELIVERABLE_NOUN_RE.test(s))
+  return !sents.some(s => (RECEIVE_RE.test(s) && DELIVERABLE_NOUN_RE.test(s)) || (_RECEIVE_EXPLICIT_RE.test(s) && _BUILD_DELIVERABLE_RE.test(s)))
 }
 
 // Agency replacement: the posting is moving work away from someone who ran it before.
@@ -727,10 +734,11 @@ export function priceWithoutUsd(letter, postingText) {
 }
 
 // 15.4 A standard letter's length, EXCLUDING the numbered screening answers (they have their own space) and
-// the "Artem" signature. Target 180-260 words; the check fires over 280.
-export const STANDARD_TARGET_MIN = 180
-export const STANDARD_TARGET_MAX = 260
-export const STANDARD_MAX_WORDS = 280
+// the "Artem" signature. 20.2 (owner, 2026-12-14): target 150-220 words; the check fires over 220 (was 180-260 / 280:
+// the Task 19 proof letters ran 226-289).
+export const STANDARD_TARGET_MIN = 150
+export const STANDARD_TARGET_MAX = 220
+export const STANDARD_MAX_WORDS = 220
 const _wc = (t) => (String(t || '').match(/[A-Za-z0-9$€£%][\w$€£%'’.,/+-]*/g) || []).length
 /**
  * Words in the letter body. With screeningAnswers, the paragraphs that open with a screening question's number
@@ -974,13 +982,6 @@ const _GENERIC_OPENER_RES = [
   /^(?:most|many|some|every|all|almost\s+all|a\s+lot\s+of)\s+(?!of\s+(?:your|the\s+clicks\s+you))\w+/i,
   /\b(?:gets?|get|is|are|was|were)\s+(?:usually\s+|typically\s+)?(?:searched|bought|found|researched)\b|\b(?:usually|typically|generally|tends?\s+to|more\s+often\s+than\s+not|can['’]?t\s+treat)\b/i,
 ]
-function _firstSentence(letter) {
-  const lines = String(letter || '').replace(/\r\n?/g, '\n').replace(/^\s+/, '').split('\n')
-  const first = (lines[0] || '').trim()
-  // a lone code-word line (no end punctuation, up to 6 words) is not the opening sentence
-  const body = lines.length > 1 && first && !/[.!?]$/.test(first) && first.split(/\s+/).length <= 6 ? lines.slice(1).join('\n') : lines.join('\n')
-  return (_sentences(body)[0] || '').replace(/^["“*(\[]+/, '')
-}
 const _wordsOf = (s) => (String(s || '').toLowerCase().match(/[a-z0-9][a-z0-9'’-]*/g) || [])
 /** true when the sentence uses a SPECIFIC thing from the posting: a number, a domain, a hyphenated term or a 3-word run. */
 const _GENERIC_CAPS = new Set(['Google','Ads','Shopify','Meta','Facebook','Amazon','Search','Performance','Merchant','Center','Analytics','WordPress','Local','Services','Shopping','Display','Smart','Tracking','Manager','Premier','Partner','Brand'])
@@ -999,12 +1000,35 @@ function _tiedToPosting(sentence, postingText) {
   for (let i = 0; i + 2 < sw.length; i++) if (pj.includes(' ' + sw.slice(i, i + 3).join(' ') + ' ')) return true
   return false
 }
-/** 18.1 (record-only): sentence 1 is a general statement about an industry / platform / how buyers behave, tied to nothing in the posting. */
+// 20.5 (generation 133, job 28815, sentence 2): "When the return on ad spend you want to lift is stuck, it's usually one of
+// four things: Shopping or PMax pushing budget into low-margin products, a conversion tag counting add-to-carts ...". A
+// list of generic causes is a lecture whether or not it says "you": it counts in sentence 1 or 2 unless the causes
+// themselves come from the posting (only the text AFTER the shape is compared).
+export const CAUSE_LIST_RE = /\b(?:it['’]?s|it\s+is|that['’]?s|that\s+is|this\s+is|it)\s+(?:usually|almost\s+always|nearly\s+always|typically|generally|often|mostly)\s+(?:one\s+of\s+)?(?:(?:\w+|\d+)\s+)?(?:things|causes|reasons|culprits|suspects|places|issues|problems|leaks)\b|\b(?:usually|almost\s+always|nearly\s+always|typically|generally|often|mostly)\s+comes?\s+down\s+to\b|\bthe\s+usual\s+(?:culprits|suspects|causes|reasons|leaks)\b|\bmost\s+(?:accounts|stores|sites|businesses|campaigns|clients)\s+like\s+(?:this|yours|these)\b|\bone\s+of\s+(?:two|three|four|five|six|\d)\s+(?:things|causes|reasons|culprits|suspects|places|issues|problems|leaks)\b/i
+function _openingSentences(letter, n = 2) {
+  const lines = String(letter || '').replace(/\r\n?/g, '\n').replace(/^\s+/, '').split('\n')
+  const first = (lines[0] || '').trim()
+  const body = lines.length > 1 && first && !/[.!?]$/.test(first) && first.split(/\s+/).length <= 6 ? lines.slice(1).join('\n') : lines.join('\n')
+  return _sentences(body).slice(0, n).map(s => s.replace(/^["“*(\[]+/, ''))
+}
+/**
+ * 18.1 / 20.5 (record-only): sentence 1 or 2 is a general statement about an industry / platform / how buyers behave,
+ * tied to nothing in the posting; or either of them lists generic causes ("it's usually one of four things") the
+ * posting does not state.
+ */
 export function lectureOpener(letter, postingText = '') {
-  const s = _firstSentence(letter)
-  if (!s || _FIRST_PERSON_START_RE.test(s) || /\b(?:you|your|you['’]re)\b/i.test(s)) return false
-  if (!_GENERIC_OPENER_RES.some(re => re.test(s))) return false
-  return !_tiedToPosting(s, postingText)
+  for (const s of _openingSentences(letter, 2)) {
+    if (!s) continue
+    const m = s.match(CAUSE_LIST_RE)
+    if (m) {
+      if (!_tiedToPosting(s.slice(m.index + m[0].length), postingText)) return true
+      continue
+    }
+    if (_FIRST_PERSON_START_RE.test(s) || /\b(?:you|your|you['’]re)\b/i.test(s)) continue
+    if (!_GENERIC_OPENER_RES.some(re => re.test(s))) continue
+    if (!_tiedToPosting(s, postingText)) return true
+  }
+  return false
 }
 
 // ── record-only: caseIntroCountMismatch ──
@@ -1057,7 +1081,8 @@ export function splitConditionalOffers(letter) {
 // Artem's facts or proven lanes, so the letter scopes it in one clause instead of claiming it.
 // Merges that are a judgment call (documented in DESIGN.md 27.10): site speed + conversion / CRO / lead capture are one
 // item (the client usually lists them together: "website speed and conversion performance"); schema + FAQ content +
-// AEO/GEO are one; WordPress and a WooCommerce / Shopify store are two; local SEO and Google Business Profile are two.
+// AEO/GEO are one; WordPress and a WooCommerce / Shopify store are two. 20.1 (owner): Google Ads + tracking are one, and
+// local SEO + Google Business Profile are one, when both are in the posting (SCOPE_MERGES, below).
 export const SCOPE_LEXICON = [
   { group: 'wordpress', label: 'WordPress', context: true, post: [/\bword\s?press\b/i], letter: /\bword\s?press\b|\bWP\b/i },
   { group: 'store', label: 'store work', context: true, post: [/\bshopify\b|\bwoo\s?commerce\b|\bopencart\b|\bmagento\b|\bbigcommerce\b/i], letter: /\bshopify\b|\bwoo\s?commerce\b|\bopencart\b|\bmagento\b|\bbigcommerce\b|\bstore\b|\btheme\b/i },
@@ -1067,7 +1092,8 @@ export const SCOPE_LEXICON = [
   { group: 'landing', label: 'landing page', post: [/\b(?:build|creat|design|develop|redesign|set\s+up|launch|new|custom|optimi[sz]|improv|rebuild|make|write)\w*\s+(?:(?:a|an|the|our|my|\d+|high[\s-]converting|dedicated|separate)\s+){0,2}(?:[\w-]+\s+){0,2}landing\s+pages?\b|\blanding\s+pages?\s+(?:design|build|creation|development|optimi[sz]ation|builder|designer|developer|copy)\b|\bsales\s+pages?\b/i], title: [/\blanding\s+pages?\b/i], letter: /\blanding\s+pages?\b|\bsales\s+page|\bpage\b/i },
   { group: 'speed_cro', label: 'site speed',
     post: [/\b(?:site|page|website|load(?:ing)?|mobile)\s+speed\b|\bspeed\s+(?:optimi[sz]ation|up|improvements?)\b|\bpage\s?speed\b|\bcore\s+web\s+vitals\b|\bCWV\b|\bload(?:ing)?\s+times?\b|\bslow\s+(?:site|website|pages?|loading)\b|\b(?:site|website)\s+performance\b/i],
-    letter: /\bspeed|\bfaster\b|\bload(?:s|ing)?\s+(?:time|fast|in)\b|\bcore\s+web\s+vitals|\bpage\s?speed|\b(?:site|page|website)\s+performance\b/i },
+    // Task 20 proof (131): "fast loading" is the speed item in other words
+    letter: /\bspeed|\bfaster\b|\bfast[\s-]load|\bload(?:s|ing)?\s+(?:time|fast|in)\b|\bcore\s+web\s+vitals|\bpage\s?speed|\b(?:site|page|website)\s+performance\b/i },
   { group: 'speed_cro', label: 'conversion',
     post: [/\bconversion\s+(?:rate|performance|optimi[sz]ation|funnel)s?\b|\blead[\s-]capture\b|\bcheckout\s+(?:optimi[sz]ation|flow|abandonment)\b|\bincrease\s+(?:conversions|the\s+conversion)\b/i, /\bCRO\b/],
     // a bare "conversion" counts, but not "cost per conversion" (a case figure) or "conversion tracking / events"
@@ -1154,6 +1180,9 @@ function _scopePhrase(text, start, end) {
   return [...pre, text.slice(start, end), ...post].join(' ').replace(/\s+/g, ' ').trim()
 }
 const _SCOPE_TAIL_END = new Set(('and or to which that so with plus as in on instead but who where while because using via').split(' '))
+// 20.1: [kept group, folded group]: both in one posting = one item, named by SCOPE_MERGED_LABELS
+export const SCOPE_MERGES = [['google_ads', 'tracking'], ['local_seo', 'gbp']]
+export const SCOPE_MERGED_LABELS = { google_ads: 'Google Ads with tracking', local_seo: 'local SEO with Business Profile' }
 
 /**
  * 19.1: the distinct pieces of work the client listed, in posting order:
@@ -1190,6 +1219,18 @@ export function postingScopeItems(text) {
       }
     }
   }
+  // 20.1 (owner, 2026-12-14): Google Ads + conversion tracking in the same posting is ONE item ("Google Ads with
+  // tracking"); local SEO + Google Business Profile is ONE item ("local SEO with Business Profile"). Tracking alone (a
+  // GA4 setup job) and a Business Profile alone stay their own item.
+  for (const [keep, fold] of SCOPE_MERGES) {
+    const a = hits.get(keep), b = hits.get(fold)
+    if (!a || !b) continue
+    a.first = Math.min(a.first, b.first)
+    for (const r of b.rows) a.rows.add(r)
+    for (const p of b.phrases) if (!a.phrases.some(x => x.text.toLowerCase() === p.text.toLowerCase())) a.phrases.push(p)
+    a.merged = fold
+    hits.delete(fold)
+  }
   const present = new Set(hits.keys())
   const items = []
   for (const [group, h] of hits) {
@@ -1197,7 +1238,7 @@ export function postingScopeItems(text) {
     if (rows.every(r => (r.unless || []).some(u => present.has(u)))) continue
     if (rows.every(r => r.alone) && present.size > 1) continue
     const members = [...new Set(rows.map(r => r.label))]
-    let label = members.join(' / ')
+    let label = h.merged ? SCOPE_MERGED_LABELS[group] : members.join(' / ')
     if (group === 'store') {
       const p = (h.phrases[0].text.match(/shopify|woo\s?commerce|opencart|magento|bigcommerce/i) || [''])[0].toLowerCase().replace(/\s/g, '')
       label = `${{ shopify: 'Shopify', woocommerce: 'WooCommerce', opencart: 'OpenCart', magento: 'Magento', bigcommerce: 'BigCommerce' }[p] || 'online'} store`
@@ -1211,7 +1252,8 @@ export function postingScopeItems(text) {
 
 // the letter matchers of one member of an item: its lexicon row(s) plus the client's own phrases for it
 function _memberLetterRes(item, member) {
-  const res = SCOPE_LEXICON.filter(r => r.group === item.key && r.label === member).map(r => r.letter)
+  // by label (labels are unique): a merged item (20.1) carries members from another group
+  const res = SCOPE_LEXICON.filter(r => r.label === member).map(r => r.letter)
   for (const p of item.phrases || []) {
     if (p.member !== member || p.text.trim().length < 4) continue
     res.push(new RegExp(_esc(p.text.trim()).replace(/\s+/g, '\\s+'), 'i'))
@@ -1260,7 +1302,8 @@ export function postingAsksChatbot(text) {
   return postingScopeItems(text).some(it => it.key === 'chatbot')
 }
 
-const _SCOPE_SHAPE_EXAMPLE = '"You\'ve listed five pieces: speed and conversion, local SEO, AEO/GEO schema with structured FAQs, tour-request tracking, and the FAQ chatbot."'
+// 20.3: no count in the example (generation 127 said "all six pieces" and listed five)
+const _SCOPE_SHAPE_EXAMPLE = '"Your list covers speed and conversion, local SEO, AEO/GEO schema with structured FAQs, tour-request tracking and the FAQ chatbot."'
 /**
  * 19.3: the per-job prompt block ('' when the posting lists fewer than 2 pieces of work). Every path gets it: the
  * standard letter, Short reply and the chat edit. `title` is the job title (its items are the headline ask).
@@ -1275,6 +1318,7 @@ export function scopeItemsNote(postingText, { title = '' } = {}) {
   lines.push(`- Every item above appears in the letter at least once, in the client's words or an obvious equivalent. NOTHING SKIPPED SILENTLY: an item you are unsure about is still named, never left out.`)
   if (n >= MULTI_PART_MIN_ITEMS) {
     lines.push(`- With ${n} items, one compact line that names them is fine (shape only, never text to copy: ${_SCOPE_SHAPE_EXAMPLE}). Then one or two sentences on how Artem would sequence or run them. The receive line says what the client gets for THEIR list, not a generic deliverable.`)
+    lines.push(`- NEVER state how many items there are ("all six pieces", "five pieces", "these four things"): just name them.`)
     lines.push(`- The observation that opens the letter may be about sequencing the client's own items (e.g. "tracking first, so every change shows up in tour requests"). One receive line, one checkable proof line, no lecture opener: those rules still hold.`)
   }
   const head = postingScopeItems(title)
@@ -1291,6 +1335,185 @@ export function scopeItemsNote(postingText, { title = '' } = {}) {
     lines.push(`- The client's "AI" deliverables (an AI chatbot, AI search tools) are WORK to name plainly; the rule against writing about AI is only about Artem being human / AI or how the letter was written.`)
   }
   return lines.join('\n')
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// Task 20 (2026-12-14): the offer and the proof must fit the ask. Generation 127 (job 28883, "WordPress Developer and
+// SEO Specialist", an upgrade into a lead-capture system) closed on "I'd start with one manual technical SEO audit ...
+// I'm attaching a sample technical SEO audit" and proved it with Derma Solution, an SEO case; generation 131 (28898, a
+// store build) wrote "$4,500 and takes about 6 weeks ... maintenance from $800/month", figures on record nowhere.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+const _BUILD_KEYS = new Set(['wordpress', 'store', 'website', 'landing'])
+const _BUILD_VERB_RE = /\b(?:build|rebuild|redesign|develop|create|upgrade|revamp|launch|set\s*up|migrate)\b/i
+const _NEED_RE = /\b(?:i|we)\s+(?:need|want|would\s+like|['’]d\s+like|am\s+looking|are\s+looking)|\b(?:i['’]m|we['’]re)\s+(?:looking|seeking|planning)|\blooking\s+for\b|\bseeking\b|\bplanning\s+to\b/i
+const _PLATFORM_RES = [
+  ['opencart', /\bopencart\b/i],
+  ['shopify', /\bshopify\b/i],
+  ['woocommerce', /\bwoo\s?commerce\b/i],
+  ['wordpress', /\bword\s?press\b/i],
+]
+function _splitTitle(postingText) {
+  const t = String(postingText || '').replace(/\r\n?/g, '\n')
+  const nl = t.indexOf('\n')
+  return nl < 0 ? [t, ''] : [t.slice(0, nl), t.slice(nl + 1)]
+}
+function _platformIn(text) {
+  const found = _PLATFORM_RES.filter(([, re]) => re.test(text)).map(([p]) => p)
+  return found
+}
+/**
+ * 20.3: the HEADLINE ask is building or upgrading a site / store (WordPress, Shopify, WooCommerce, OpenCart, a website
+ * or landing page build). Pass title + "\n" + description. The headline is the title's FIRST piece of work (19.1's
+ * lexicon); a platform named in the title counts only next to a development word ("WordPress Developer" yes,
+ * "WordPress SEO Specialist" no). With no piece of work in the title, the description's first sentence decides.
+ * Returns { platform } (opencart / shopify / woocommerce / wordpress / landing / null = not named or several) or null.
+ */
+export function postingBuildHeadline(postingText) {
+  const [title, desc] = _splitTitle(postingText)
+  let head = postingScopeItems(title)
+  let scope = title
+  if (!head.length) {
+    // no piece of work in the title: the description's first sentence, only when it asks for a build in so many words
+    scope = _sentences(postingBody(desc))[0] || ''
+    if (!_BUILD_VERB_RE.test(scope) || !_NEED_RE.test(scope)) return null
+    head = postingScopeItems(`\n${scope}`)
+  }
+  const first = head[0]
+  if (!first || !_BUILD_KEYS.has(first.key)) return null
+  // a platform named in the title is a build only next to a development word ("WordPress Developer", "Shopify store
+  // setup"; not "Amazon Store/Shopify Store", "WordPress SEO Specialist", "Webflow Programmatic SEO Project")
+  const barePlatform = first.key === 'wordpress' || first.key === 'store' ||
+    (first.key === 'website' && /^(?:wix|webflow|squarespace)$/i.test(String(first.posting_words).trim()))
+  if (barePlatform && !_SCOPE_DEV_CONTEXT_RE.test(scope.replace(/\blink[\s-]?building\b|\b(?:systems?\s+)?builders?\b|\blaunch\s+(?:strateg\w*|manager|specialist)\b/gi, ' '))) return null
+  let plats = _platformIn(title)
+  if (!plats.length) plats = _platformIn(desc)
+  let platform = plats.length === 1 ? plats[0] : (plats.length === 2 && plats.includes('woocommerce') && plats.includes('wordpress') ? 'woocommerce' : null)
+  if (!platform && first.key === 'landing') platform = 'landing'
+  return { platform, key: first.key }
+}
+// the posting asks for an audit / review of what exists (then the audit-first offer stays)
+const _AUDIT_ASK_RE = /\baudit(?:s|ing|ed)?\b|\b(?:site|seo|website|technical|account|performance)\s+review\b|\breview\s+(?:of\s+)?(?:our|my|the)\s+(?:current\s+)?(?:site|website|store|seo|account)\b|\bhealth\s+check\b/i
+export function postingAsksAudit(postingText) {
+  const t = String(postingText || '')
+  const g = new RegExp(_AUDIT_ASK_RE.source, 'gi')
+  let m
+  while ((m = g.exec(t))) {
+    if (!_SCOPE_NEGATED_BEFORE_RE.test(t.slice(Math.max(0, m.index - 60), m.index))) return true
+  }
+  return false
+}
+/** 20.3: a build-headline posting that does not ask for an audit: no audit offer, no audit sample, a build proof. */
+export function postingIsBuildNoAudit(postingText) {
+  return !!postingBuildHeadline(postingText) && !postingAsksAudit(postingText)
+}
+
+// 20.4 (owner, 2026-12-14): the build proof per platform. Ledger facts only (caseLedger.js; the WordPress builds and
+// paramusmegafurniture.com are live sites with NO metrics on record: name them as live builds, never with a figure).
+export const WORDPRESS_LIVE_BUILDS = ['ToTheBeauty (tothebeauty.com)', 'EnvieQ (envieq.com)', 'Redwall Mural (redwallmural.com)']
+const _BUILD_PROOF_LINES = {
+  wordpress: `WordPress -> ToTheBeauty (tothebeauty.com), EnvieQ (envieq.com), Redwall Mural (redwallmural.com): live WordPress builds; NO metrics on record, so name them as live builds of Artem's, never with a figure.`,
+  shopify: `Shopify -> Casa Eleganza (casaeleganza.com, attached in profile highlights): custom Shopify 2.0 build for a US premium furniture retailer (multi-axis filtering, a "Complete the Look" room bundler, Synchrony financing); ledger figures: +41% conversion on filtered pages, +28% AOV, -45% PDP bounce, 3x special-order inquiries. paramusmegafurniture.com is a live Shopify store (no figures).`,
+  opencart: `OpenCart -> SMASH (streetwear store, custom theme + Lucky Box gamification module), Game-X (PC-hardware store, custom Configurator + Compatibility Engine + Smart Cart modules), GKit (branded fashion / footwear store, KeepinCRM sync, bilingual SEO): attached in profile highlights; figures ONLY from the case facts block.`,
+}
+_BUILD_PROOF_LINES.woocommerce = `WooCommerce runs on WordPress, so: ${_BUILD_PROOF_LINES.wordpress}`
+function _buildProofFor(platform) {
+  if (platform && _BUILD_PROOF_LINES[platform]) return [_BUILD_PROOF_LINES[platform]]
+  return [_BUILD_PROOF_LINES.shopify, _BUILD_PROOF_LINES.wordpress, _BUILD_PROOF_LINES.opencart]   // platform open: the nearest one
+}
+const _BUILD_NAME_RE = /\bto\s*the\s*beauty\b|\btothebeauty(?:\.com)?\b|\benvieq(?:\.com)?\b|\bredwall\s*mural\b|\bredwallmural(?:\.com)?\b|\bparamus\s*mega\s*furniture\b|\bparamusmegafurniture(?:\.com)?\b|\bcasaeleganza\.com\b/i
+
+// 20.7: does the posting ask for a price / quote / budget, or for a timeline?
+// an ASK, not a feature list ("Product pricing and sale-price displays" is a page element) or an ad budget
+const _PRICE_ASK_RE = /\b(?:quote|quotation|quoted|estimated?\s+(?:total\s+)?(?:development\s+|project\s+|build\s+)?(?:cost|price|budget)|(?:total|development|project|build|overall|your)\s+(?:cost|price|fee|rate|quote)s?|cost\s+(?:estimate|breakdown)|how\s+much|price\s+(?:for|of|range|per)|your\s+(?:pricing|rates?|fees?|budget)|(?:our|my|a)\s+budget|(?<!\b(?:ad|ads|advertising|media|daily|spend|marketing)\s)budget\s*(?:is|of|:|range|around|up\s+to|\$)|pricing\s+(?:for|structure|options?|details?|breakdown)|what\s+(?:would|will|does)\s+(?:it|this)\s+cost|fixed[\s-]price\s+(?:proposals?|quotes?|bids?)|itemi[sz]e\s+(?:the\s+)?costs)\b/i
+const _TIME_ASK_RE = /\b(?:timeline|time\s*frame|timescale|turnaround|how\s+long|completion\s+(?:time|date)|deadline|delivery\s+(?:time|date)|eta|when\s+(?:can|could)\s+you\s+(?:start|finish|deliver|complete)|how\s+(?:many|much)\s+(?:weeks|days|time))\b/i
+export function postingAsksPriceOrTimeline(postingText) {
+  const t = String(postingText || '')
+  return { price: _PRICE_ASK_RE.test(t), timeline: _TIME_ASK_RE.test(t) }
+}
+
+/** 20.3 / 20.4 / 20.7: the per-job prompt block for a build-headline posting ('' for any other posting). */
+export function buildPostingNote(postingText) {
+  const head = postingBuildHeadline(postingText)
+  if (!head) return ''
+  const asksAudit = postingAsksAudit(postingText)
+  const asks = postingAsksPriceOrTimeline(postingText)
+  const what = head.platform === 'landing' ? 'a landing page build' : head.platform ? `building / upgrading a ${head.platform === 'woocommerce' ? 'WooCommerce' : head.platform === 'opencart' ? 'OpenCart' : head.platform === 'shopify' ? 'Shopify' : 'WordPress'} site or store` : 'building / upgrading a site or store'
+  const lines = [`BUILD POSTING (mandatory; it overrides any audit-first, "start with an audit", audit-sample or attach-the-audit instruction elsewhere in this prompt): the headline ask is ${what}.`]
+  if (!asksAudit) {
+    lines.push(`- The posting does not ask for an audit: NO audit offer paragraph, NO "I'd start with an audit", NO audit sample attachment line, no audit price.`)
+    lines.push(`- The receive line names what THEY listed, live and working, in their words (shape only: "you get a faster site, tour-request tracking live, schema and FAQs live and the chatbot answering parents"), never "a findings document" or "prioritized fixes".`)
+  }
+  lines.push(`- THE ONE PROOF LINE is a BUILD on the same or nearest platform, using only these facts:`)
+  for (const l of _buildProofFor(head.platform)) lines.push(`  ${l}`)
+  lines.push(`- An SEO / Google Ads case may still appear for an SEO / Ads item only if the letter stays within 220 words and there is still only ONE proof line with figures. Otherwise leave it out.`)
+  if (!asks.price && !asks.timeline) {
+    lines.push(`- PRICE AND TIMELINE: the posting asks for neither. Write NO build price, NO build timeline ("takes about 6 weeks") and NO maintenance retainer figure. Close with a question that scopes the build instead.`)
+  } else {
+    lines.push(`- PRICE AND TIMELINE: the posting asks for ${asks.price && asks.timeline ? 'a price and a timeline' : asks.price ? 'a price' : 'a timeline'}. There is no build price or build timeline in ARTEM'S BUSINESS FACTS, so give it as an estimate WITH ITS BASIS: the hours of work for what they listed, at a web-development rate never below $${WEB_DEV_RATE_FLOOR}/hr (e.g. "about N hours at $${WEB_DEV_RATE_FLOOR}/hr, so about $X"), and the timeline that follows from those hours. A maintenance retainer, only if asked, from the facts block's range. Never a bare figure with no basis.${!asks.price ? ' No price: they asked only for the timeline.' : ''}${!asks.timeline ? ' No timeline: they asked only for the price.' : ''}`)
+  }
+  return lines.join('\n')
+}
+
+// ── record-only: auditOfferOnBuildPosting ──
+const _AUDIT_OFFER_IN_LETTER_RE = /\b(?:i\s+(?:can|could|would|will)|i['’](?:d|ll)|happy\s+to|ready\s+to)\s+(?:start\s+with|begin\s+with|run|do|deliver|offer|carry\s+out|kick\s+off\s+with|open\s+with)\s+(?:[\w-]+\s+){0,5}?audit\b|\b(?:start(?:ing)?|begin(?:ning)?|first\s+step\s+is)\s+(?:with\s+|on\s+)?(?:a|an|one|the|my)\s+(?:[\w-]+\s+){0,4}?audit\b|\battach\w*\s+(?:a\s+|an\s+|my\s+|the\s+|recent\s+)*(?:[\w-]+\s+){0,4}?audit\s+samples?\b|\battach\w*\s+(?:a\s+|an\s+)?(?:recent\s+)?samples?\s+(?:of\s+(?:a\s+)?(?:recent\s+)?)?(?:[\w-]+\s+){0,3}?audit\b|\byou(?:['’]ll|\s+will)?\s+(?:get|receive)\s+(?:a|an|the|my)\s+(?:[\w-]+\s+){0,4}?audit\b|\baudit\b[^.!?\n]{0,40}\b(?:\$\s?\d|working\s+days?)\b/i
+/** 20.3 (record-only): a build-headline posting with no audit ask got an audit offer, an audit receive line or an audit sample line. */
+export function auditOfferOnBuildPosting(letter, postingText) {
+  if (!postingIsBuildNoAudit(postingText)) return false
+  return _AUDIT_OFFER_IN_LETTER_RE.test(_letterForScope(letter))
+}
+
+// ── record-only: buildPostingNonBuildProof ──
+const _FIGURE_RE = /[+\-−]?\d[\d,.]*\s*(?:%|x\b|×)|\b\d[\d,.]*\s+(?:to|→|->)\s+\d[\d,.]*|\$\s?\d/
+/**
+ * 20.4 (record-only): on a build-headline posting the proof is not a build. Fires when a non-build ledger case is cited
+ * and either no build is named at all, or the letter runs past 220 words, or more than one sentence carries case figures.
+ */
+export function buildPostingNonBuildProof(letter, postingText) {
+  if (!postingBuildHeadline(postingText)) return false
+  const t = _letterForScope(letter)
+  const cited = casesMentioned(t)
+  const nonBuild = cited.filter(id => (CASE_LEDGER.find(c => c.id === id) || {}).service !== 'web-dev')
+  if (!nonBuild.length) return false
+  const hasBuild = cited.length > nonBuild.length || _BUILD_NAME_RE.test(t)
+  if (!hasBuild) return true
+  if (standardBodyWords(letter) > STANDARD_MAX_WORDS) return true
+  const figureProofs = _sentences(t).filter(s => casesMentioned(s).length && _FIGURE_RE.test(s)).length
+  return figureProofs > 1
+}
+
+// ── record-only: unaskedBuildPrice (and buildPriceWithoutBasis) ──
+const _ON_RECORD_FEE_RE = /\$\s?(?:300|700|600|1,?050)\b/
+const _BUILD_PRICE_SENT_RE = /\b(?:build|store|site|website|project|development|design|theme|package|launch|the\s+whole\s+thing|it\s+all|full\s+build)\b/i
+const _MONEY_RE = /\$\s?\d[\d,]*(?:\.\d+)?\s*(?:k\b)?|\b\d[\d,]*\s*(?:USD|usd)\b/g
+const _TIMELINE_RE = /\b(?:takes?|taking|within|in|about|around|roughly|over|delivered\s+in|ready\s+in|live\s+in|done\s+in|complete(?:d)?\s+in)\s+(?:about\s+|around\s+|roughly\s+)?(?:\d+(?:\s*(?:-|–|to)\s*\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:weeks?|months?)\b|\b\d+(?:\s*(?:-|–|to)\s*\d+)?[\s-]weeks?\s+(?:build|project|timeline|turnaround)\b/i
+const _RETAINER_RE = /\b(?:maintenance|support|retainer|care\s+plan)\b[^.!?\n]{0,60}\$\s?\d|\$\s?\d[\d,]*\s*(?:\/\s*mo(?:nth)?|(?:a|per)\s+month)\b[^.!?\n]{0,60}\b(?:maintenance|support|retainer)\b/i
+/**
+ * 20.7: the build price / build timeline / maintenance retainer figures in the letter: [{ kind, text }]. The fees on
+ * record ($300 audit, $700 / $600 management, $1,050 SEO) and the setup "within 5 working days" are not build figures.
+ */
+export function buildFiguresInLetter(letter) {
+  const out = []
+  for (const s of _sentences(_letterForScope(letter))) {
+    if (_RETAINER_RE.test(s) && !_ON_RECORD_FEE_RE.test(s)) out.push({ kind: 'maintenance', text: s })
+    else if (_BUILD_PRICE_SENT_RE.test(s) && (s.match(_MONEY_RE) || []).some(m => !_ON_RECORD_FEE_RE.test(m) && !/\/\s*(?:hr|hour)/i.test(s.slice(s.indexOf(m) + m.length, s.indexOf(m) + m.length + 8)))) out.push({ kind: 'price', text: s })
+    if (_TIMELINE_RE.test(s) && !/\bworking\s+days?\b/i.test(s) && !/\b(?:results?|ranking|traffic|visible|seo)\b[^.]{0,40}\b(?:weeks?|months?|days?)\b|\b(?:60|90)\s*(?:-|–|to)?\s*(?:90)?\s*days\b/i.test(s)) out.push({ kind: 'timeline', text: s })
+  }
+  return out
+}
+/** 20.7 (record-only): a build price, build timeline or maintenance figure the posting did not ask for. [] = none. */
+export function unaskedBuildPrice(letter, postingText) {
+  const items = postingScopeItems(postingText)
+  if (!postingBuildHeadline(postingText) && !items.some(it => _BUILD_KEYS.has(it.key))) return []
+  const asks = postingAsksPriceOrTimeline(postingText)
+  return buildFiguresInLetter(letter).filter(f => (f.kind === 'timeline' ? !asks.timeline : !asks.price))
+}
+/** 20.7 (record-only): the posting asked, and the letter gave a build price with no basis (no hours and hourly rate in the sentence). */
+export function buildPriceWithoutBasis(letter, postingText) {
+  if (!postingBuildHeadline(postingText)) return []
+  const asks = postingAsksPriceOrTimeline(postingText)
+  if (!asks.price) return []
+  return buildFiguresInLetter(letter).filter(f => f.kind === 'price' && !/\b\d[\d,]*\s*(?:-|–|to)?\s*\d*\s*hours?\b[^.!?\n]{0,40}\$\s?\d+\s*(?:\/\s*(?:hr|hour)|an\s+hour|per\s+hour)/i.test(f.text))
 }
 
 // The checks for Part 1 (and Tasks 15-16), in one place, for the generator, the chat path and Short reply
@@ -1313,6 +1536,11 @@ export function lettersV2Checks(letter, { postingText = '', standard = false, sc
   // 19.3: the check text names what the letter skipped ("scopeItemsMissing: chatbot, conversion"); telemetry keeps the bare code
   const _miss = postingText ? scopeItemsMissing(letter, postingText) : []
   if (_miss.length) codes.push(`scopeItemsMissing: ${_miss.join(', ')}`)
+  // 20.3 / 20.4 / 20.7 (record-only): the offer and the proof fit the ask
+  if (postingText && auditOfferOnBuildPosting(letter, postingText)) codes.push('auditOfferOnBuildPosting')
+  if (postingText && buildPostingNonBuildProof(letter, postingText)) codes.push('buildPostingNonBuildProof')
+  if (postingText && unaskedBuildPrice(letter, postingText).length) codes.push('unaskedBuildPrice')
+  if (postingText && buildPriceWithoutBasis(letter, postingText).length) codes.push('buildPriceWithoutBasis')
   if (standard && standardLetterTooLong(letter, { screeningAnswers })) codes.push('standardLetterTooLong')
   if (standard && standardLetterHeaders(letter, postingText).length) codes.push('standardLetterHasHeader')
   return codes
