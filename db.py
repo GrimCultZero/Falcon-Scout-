@@ -306,6 +306,7 @@ class Proposal(Base):
     # style_variant (that is the T13 opening-shape class). Copied from the linked generation at submit.
     letter_variant       = Column(String, nullable=True)    # "short_reply" | "standard"
     variant_suggested    = Column(String, nullable=True)    # what Falcon Scout suggested (jobs scored 5+)
+    variant_reason       = Column(String, nullable=True)    # Task 19.2: "alternation" | "multi_part" (NULL = before 19.2)
     observation_source   = Column(String, nullable=True)    # "owner" | "generated" (Short reply only)
     first_line_rule      = Column(Integer, nullable=True)   # 1 price/scope/timing Qs, 2 agency replacement, 3 observation
     minutes_post_to_send = Column(Integer, nullable=True)   # job posted_date -> submitted_at
@@ -365,6 +366,7 @@ class Generation(Base):
     # Task 14 G (record-only): the Short reply experiment, see api/letters_experiment.py
     letter_variant     = Column(String, nullable=True)   # "short_reply" | "standard"; a chat edit inherits it
     variant_suggested  = Column(String, nullable=True)
+    variant_reason     = Column(String, nullable=True)   # Task 19.2: "alternation" | "multi_part"
     observation_source = Column(String, nullable=True)
     first_line_rule    = Column(Integer, nullable=True)
     proposal_id     = Column(Integer, nullable=True, index=True)

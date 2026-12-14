@@ -16,6 +16,7 @@ import { geoVerdict, geoPromptValue } from './geoEvidence.js'
 import { SONNET_MODEL } from './models.js'
 import { paymentFlag, paymentRisk, competitionFlags, applyClientRiskGuards, cleanKeyPoints, highRiskCountriesLabel } from './clientRisk.js'
 import { applyLiveSessionGuard } from './liveSession.js'
+import { postingAsksChatbot, CHATBOT_ANALYSER_FLAG } from './lettersV2.js'
 
 export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, deps = {} } = {}) {
   const fetch = deps.fetch || globalThis.fetch
@@ -209,6 +210,8 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   // Payment not verified: NOT a disqualifier unless the client is in a high-risk country.
   const _payFlag = paymentFlag(job)
   if (_payFlag) mandatoryFlags.push(_payFlag)
+  // Task 19.4 (owner, 2026-12-14): a chatbot request is "capable, no case on record", never "outside Artem's scope"
+  if (postingAsksChatbot(`${job.title || ''}\n${fullDescription}`)) mandatoryFlags.push(CHATBOT_ANALYSER_FLAG)
   // Connect COST is intentionally NOT a scoring factor: Artem boosts every
   // proposal, so the flat connects-required number doesn't change his calculus.
   // BOOST COMPETITION, however, IS meaningful — it shows how aggressively
@@ -327,6 +330,7 @@ CORE EXPERTISE (strong fit — score these 7-10 if scope matches):
 - Technical & Local SEO: Log file analysis, indexation fixes, Core Web Vitals, site architecture, Google Business Profile, City-Silo / Map Pack ranking across 70+ cities.
 - Ecommerce SEO: Shopify, OpenCart, WooCommerce. YMYL/EEAT compliance frameworks.
 - Analytics & Tracking: GA4, Google Tag Manager, conversion tracking audits, attribution.
+- Website chatbot setup (owner, 2026-12-14): Artem can set up an AI FAQ chatbot on a client's site (a configured chatbot tool or plugin, trained on the client's own content, with guardrails such as sending visitors to call or book). CAPABLE, NO CASE ON RECORD. A chatbot request is NOT outside Artem's scope and NOT custom software: never flag it as outside scope, and never lower the score for a chatbot item alone. Do not cite a chatbot case (there is none); the proof comes from the posting's other items.
 - Web Development (ecommerce platforms): Shopify store setup, theme customization, app integration, SEO-optimized builds. WordPress/WooCommerce site development, plugin/theme work, performance optimization. OpenCart store builds with CRM integration (KeepinCRM bidirectional sync), bilingual SEO, analytics setup. Full-scope delivery: architecture → development → GA4/GTM → technical SEO. Proven cases — OpenCart: GKit (branded fashion store, KeepinCRM + dual-language SEO), SMASH (streetwear — custom theme + Lucky Box gamification module, +217% revenue), Game-X (PC-hardware store — custom Configurator + Compatibility Engine + Smart Cart modules, +34% conversion); Shopify: Casa Eleganza (USA premium furniture retailer — custom Shopify 2.0 theme, multi-axis filtering, "Complete the Look" room bundler, Synchrony financing integration; +41% conversion on filtered pages, +28% AOV). Game-X proves complex custom-module/backend work, not just theming; Casa Eleganza is DIRECT Shopify proof for US ecommerce/furniture/luxury builds. Score 7-10 when scope is ecommerce platform work on Shopify / WordPress / WooCommerce / OpenCart.
 
 PROVEN RESULTS (use these to judge vertical fit — if the job is in one of these verticals, it's a stronger match):

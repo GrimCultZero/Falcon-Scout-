@@ -21,7 +21,7 @@
 //
 // Every check here is RECORD-ONLY. The only text-changing steps on a Short reply are the ones every letter already
 // has (markdown / dash cleanup, the never-state-what-Artem-lacks strip, the placeholder gate) plus A.3.
-import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote, vaguePostingNote, postingIsVague } from './lettersV2.js'
+import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote, vaguePostingNote, postingIsVague, scopeItemsNote, shortMaxWords } from './lettersV2.js'
 
 export const SHORT_MIN_WORDS = 60
 export const SHORT_MAX_WORDS = 110
@@ -136,10 +136,13 @@ export function buildShortReplyPrompt({ title = '', postingText = '', rule, obse
   const obs = cleanObservation(observation)
   // 18.2: a thin posting with no observation typed by Artem opens by engaging directly (his own typed observation always stays sentence 1)
   const vague = !obs ? vaguePostingNote(postingText, { short: true }) : ''
+  // 19.2 / 19.3: a multi-part posting (3+ pieces of work) may run to 130 words and must name every piece
+  const maxWords = shortMaxWords(`${title}\n${postingText}`)
+  const scope = scopeItemsNote(`${title}\n${postingText}`, { title })
   const system = `You write a SHORT REPLY to an Upwork job posting for Artem Yatsuk, a Google Ads / PPC / SEO and ecommerce web development specialist (12 years). It is a reply, not a cover letter: the client should be able to read all of it in the preview.
 
 SHAPE (absolute):
-- ${SHORT_MIN_WORDS}-${SHORT_MAX_WORDS} words for the reply itself, aim for 80-95 (screening answers, if any, come after it and do not count). Proof runs on 2026-12-09 landed at 112-121 words when aiming at the limit.
+- ${SHORT_MIN_WORDS}-${maxWords} words for the reply itself, aim for ${maxWords > SHORT_MAX_WORDS ? '100-120 (this posting lists several pieces of work, and every one is named)' : '80-95'} (screening answers, if any, come after it and do not count). Proof runs on 2026-12-09 landed at 112-121 words when aiming at the limit.
 - No credential sentence (years of experience, Partner status, "I've run Google Ads for..."): the proof line is the only proof.
 - Plain prose in 3-5 short paragraphs. No headings, no labels, no bullet or numbered lists, no em-dashes or en-dashes, no case-study block, no greeting line ("Hi", "Hello", "Dear"), no pleasantries ("thanks for posting", "I hope", "I'd love to"), no credential opener.
 - Order: the opening (rule below), which is the only place that says what Artem checks or does first; then ONE line saying what the client receives; then at most ONE proof line; then ONE direct question the client can answer in a line; then "Artem" alone on the last line.
@@ -149,7 +152,7 @@ SHAPE (absolute):
 
 WRITING: Spelling, grammar and punctuation are correct. Never add a mistake on purpose.
 
-FACTS (non-negotiable): 12 years is Artem's only experience figure (you may leave it out). Never state what Artem lacks. Never invent a number, client, timeline, fee or result: figures come only from ARTEM'S BUSINESS FACTS and the case facts. GEO/AEO: describe the approach only, never a result. Capacity only when the posting asks. NEVER write anything about AI, bots, being human, a "real person" or ChatGPT.
+FACTS (non-negotiable): 12 years is Artem's only experience figure (you may leave it out). Never state what Artem lacks. Never invent a number, client, timeline, fee or result: figures come only from ARTEM'S BUSINESS FACTS and the case facts. GEO/AEO: describe the approach only, never a result. Capacity only when the posting asks. NEVER write anything about Artem being human or AI, or how the reply was written (no "real person", "not ChatGPT", "not a bot"); the client's own AI deliverables (an AI chatbot, AI search tools) are work you name plainly.
 
 ${(RULE_TEXT[rule] || RULE_TEXT[3])(dq, obs, { priceFirst: rule === 1 && postingWantsPriceFirst(postingText), existingAccount: postingHasExistingAccount(`${title}\n${postingText}`) })}
 ${vague ? `\n${vague}\n` : ''}The opening sentence is never a stock sentence that would open every reply of this type. If the posting requires a phrase or code word first (INSTRUCTIONS IN THE POSTING), it comes first, then sentence 1.${usdCurrencyNote(postingText) ? `
@@ -158,7 +161,9 @@ ${usdCurrencyNote(postingText)}` : ''}${subFloor ? `
 
 ${subFloor}` : ''}
 
-LENGTH CHECK: count the words of the reply before you answer; over ${SHORT_MAX_WORDS}, cut (drop the proof line before anything else).${obs && rule === 1 ? ' With a price answer AND Artem\'s observation, leave the proof line out.' : ''}
+${scope ? `${scope}
+
+` : ''}LENGTH CHECK: count the words of the reply before you answer; over ${maxWords}, cut (drop the proof line before anything else).${obs && rule === 1 ? ' With a price answer AND Artem\'s observation, leave the proof line out.' : ''}
 
 ${LETTERS_V2_RULES}
 ${facts}${kbRules}`
@@ -195,7 +200,7 @@ export function shortReplyChecks(letter, { postingText = '', rule = null } = {})
   const body = replyBody(t)
   const codes = []
   const wc = wordCount(body)
-  if (wc < SHORT_MIN_WORDS || wc > SHORT_MAX_WORDS) codes.push('shortReplyLengthOff')
+  if (wc < SHORT_MIN_WORDS || wc > shortMaxWords(postingText)) codes.push('shortReplyLengthOff')   // 19.2: 130 on a multi-part posting
   if (/^\s*(?:#{1,6}\s|[A-Z][\w &/'’-]{1,40}:\s*$)/m.test(body)) codes.push('shortReplyHasHeading')
   if (/^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+)/m.test(body)) codes.push('shortReplyHasList')
   if (/[—–]/.test(t)) codes.push('shortReplyHasEmDash')

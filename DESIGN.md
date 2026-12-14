@@ -2944,3 +2944,56 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
   (experiment control). (3) `postingIsVague` = under ~500 characters AND no scope signal (was: under 300 OR no signal): 8.1% of the last 60 days (228 of
   2,824). (4) The thin-posting opening must vary: the prompt gives a range of ways in, forbids "Happy to help" every time and a fixed "Two things decide
   where I'd start"; `previewRepeatsRecent` is the safety net. (5) The standard note caps at 130 words, "count them, cut the sample line first".
+
+### 27.10 Task 19: answer the whole posting (owner request, 2026-12-14)
+- **Why:** job 28883 ("WordPress Developer and SEO Specialist", a daycare) listed six pieces of work. Falcon Scout suggested Short reply; the
+  letter named tracking and part of the SEO, never the chatbot, and read as generic. A 60-110 word reply cannot carry a six-part brief, and no
+  rule made the letter name every item.
+- **`postingScopeItems(text)`** (`lib/lettersV2.js`, pass title + description): the pieces of work the client listed, deterministic, from one
+  exported table `SCOPE_LEXICON` (row = signal; rows with the same `group` are one item). Each item: `{ key, label, posting_words, offered,
+  members, phrases }`; `posting_words` are the client's own phrases ("conversion tracking for tour-request forms").
+  - Merges (judgment calls, owner may change): site speed + conversion / CRO / lead capture = one item ("speed_cro"); schema + FAQ content +
+    AEO/GEO / AI search = one ("ai_search"); GA4 + GTM + conversion tracking = one. NOT merged: WordPress and a store platform; local SEO and
+    Google Business Profile; Google Ads and tracking; bare "SEO" and GEO.
+  - Folds: a bare "SEO" is dropped when local / technical / content / links SEO is named; a generic "website upgrade" when WordPress or a store
+    platform is named; "audit" counts only when nothing else does ("Google Ads audit" = 1 item).
+  - Not work: a platform named as context ("our Shopify store") outside the title, unless development words are within ~50 characters
+    (develop, build, theme, plugin, redesign, fix, speed, ...); "landing page" unless built / designed / optimised (or in the title); "weekly
+    reporting" inside management (a Looker Studio / dashboard build counts); anything the client rules out ("instead of automated CRM
+    follow-ups", "not", "without", "rather than").
+  - `offered: false` (not in ARTEM'S BUSINESS FACTS or the proven lanes): Meta / social ads and social media management, email / CRM. The letter
+    names them in one clause ("I'd scope the ... with you before quoting it"), never skips them, never says what Artem lacks. The task's example
+    said "on a call"; not used, because Artem does no live calls (analyser Rule 2) and LETTERS_V2_RULES forbids promising a call.
+  - Rates: last 30 days of jobs (2,789 with text): 0 items 73, 1: 670, 2: 659, 3+: 1,067 (38%). Of the 86 scored 5+: 42 with 3+ items.
+- **19.2 Short reply only for simple postings.** `suggest_variant(..., scope_items)`: the frontend counts the items and passes
+  `scope_items`; 3+ = "standard", reason "multi-part posting (N items)", `source` / `variant_reason` "multi_part", and the alternation does NOT
+  advance (the "last suggestion" query skips multi_part rows). Order: score gate (5+) first, then a job keeps the suggestion it already has
+  (history is not rewritten), then the multi-part rule, then alternation. New column `variant_reason` on generations and proposals ("alternation"
+  / "multi_part"; NULL = before 19.2 = alternation), copied at submit like the other letter fields. The chip tooltip shows the reason.
+  - **The card compares variants only on jobs whose suggestion came from the alternation.** Multi-part jobs got Standard by rule and jobs scored
+    under 5 got no suggestion at all: neither was assigned by the coin, so putting them in would compare different kinds of postings, not the two
+    letter shapes. They show as a count line ("Multi-part, standard by rule: N · no suggestion, not compared: M").
+  - **Bug found and fixed:** the suggestion was fetched only when a job was opened, before the analyser had scored a fresh job, so it came back
+    empty and was never recorded (live DB 2026-12-14: 0 generations with `variant_suggested`; 28883's Short reply was opened by hand). It is now
+    refetched when `last_analysis_at` changes; the typed observation is reset on job change only.
+  - Short reply on a multi-part posting is still allowed: cap 130 words (`shortMaxWords`), and it carries the scope block.
+- **19.3 every letter names every item.** `scopeItemsNote(posting, { title })` ("SCOPE THE CLIENT LISTED (name every item, in the client's
+  words):" + the items + rules) goes to the standard letter (next to LETTERS_V2_RULES), the Short reply prompt and the chat-edit suffix, for
+  postings with 2+ items (a one-item posting keeps the Task 18 shape). 3+ items: one compact line naming them is fine, then 1-2 sentences of
+  sequencing, the receive line maps to their list, the opening observation may be about sequencing. The title's items are named ("THE TITLE is
+  ...: name the WordPress work and the SEO ... himself"). Thin-posting cap 130 -> 150 when 5+ items. The standard letter's own length rule
+  (180-260, max 280) is unchanged: the task's "standard cap stays 130" matches only the thin-posting path (owner question in the report).
+  - Record-only **`scopeItemsMissing`** in `lettersV2Checks` (all three chains): each member of an item is checked on its own (speed AND
+    conversion), against its lexicon letter pattern or the client's own phrase. The code carries the detail ("scopeItemsMissing: chatbot,
+    conversion") in fired_checks and the flag strip; `/rule-violations` gets the bare name. "Cost per conversion" (a case figure) does not count
+    as naming conversion work.
+  - The flagged 28883 letter fires with "chatbot" only: it does say "WordPress", "conversion" and "AI search tools". The auditor's reference
+    letter does not fire. Last 100 sent letters: 17 fire; 41 of the 100 postings have 3+ items.
+  - The local-SEO member counts "citations", "local directories", "map rankings", "single-location": proof letter 28097 covered local SEO in
+    those words and fired a false "scopeItemsMissing: local SEO" before this.
+- **19.4 chatbot fact.** `CHATBOT_SETUP_FACT` (owner's words) in ARTEM'S BUSINESS FACTS (every place it is built) and in the scope block of a
+  chatbot posting, with "the proof line comes from the other items". Analyser: prompt line "CAPABLE, NO CASE ON RECORD ... never lower the score
+  for a chatbot item alone" and the mandatory flag "Chatbot: Artem can set it up; no case on record, so offer it without claiming past work."
+  The AI ban is reworded everywhere (LETTERS_V2_RULES, Short reply, the AI-trap note, the screening repair call): it is about Artem being human /
+  AI and how the letter was written; the client's AI deliverables are named plainly. `mentionsAiOrHuman` skips sentences naming the client's AI
+  deliverable on a chatbot / AI-search posting, unless the sentence also speaks about Artem or the letter.

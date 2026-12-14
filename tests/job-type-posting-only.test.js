@@ -33,9 +33,10 @@ const isWebdev = new Function('WEBDEV_INTENT_REQUIRED', '_WEBDEV_EXPLICIT_RE', '
 // line and the business-facts block (added when the posting has a checklist).
 const ctStart = src.indexOf('CLIENT TYPE: DIRECT end client');
 const clientTypeDirect = src.slice(ctStart, src.indexOf('`', ctStart));
-const factsLib = new Function(`${src.slice(src.indexOf('function extractWebsiteUrl(text)'), src.indexOf('function buildArtemFactsBlock'))}
+// CHATBOT_SETUP_FACT is imported from lib/lettersV2.js in JobDetail (Task 19.4); given here as a stand-in
+const factsLib = new Function('CHATBOT_SETUP_FACT', `${src.slice(src.indexOf('function extractWebsiteUrl(text)'), src.indexOf('function buildArtemFactsBlock'))}
 ${src.slice(src.indexOf('function buildArtemFactsBlock'), src.indexOf('\n}\n', src.indexOf('function buildArtemFactsBlock')) + 3)}
-return { extractApplicationChecklist, buildArtemFactsBlock }`)();
+return { extractApplicationChecklist, buildArtemFactsBlock }`)('Website chatbot setup: (fact)');
 
 // Shaped like 16878's posting (paraphrased): pure technical SEO, a checklist, a fixed-price ask.
 const posting = [

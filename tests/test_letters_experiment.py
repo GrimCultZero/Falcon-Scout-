@@ -60,7 +60,9 @@ check(lx.first_substantive_sentence("Hi Artem,\nThanks for your proposal.\nWe ru
 check(lx.first_substantive_sentence("Thanks!") == "Thanks!", "a reply that is only thanks keeps it")
 
 m = lx.clean_meta({"letter_variant": "short_reply", "variant_suggested": "standard", "observation_source": "owner", "first_line_rule": "2"})
-check(m == {"letter_variant": "short_reply", "variant_suggested": "standard", "observation_source": "owner", "first_line_rule": 2}, "clean_meta keeps a valid Short reply")
+check(m == {"letter_variant": "short_reply", "variant_suggested": "standard", "variant_reason": None, "observation_source": "owner", "first_line_rule": 2}, "clean_meta keeps a valid Short reply")
+check(lx.clean_meta({"letter_variant": "standard", "variant_suggested": "standard", "variant_reason": "multi_part"})["variant_reason"] == "multi_part", "19.2 clean_meta keeps the suggestion's reason")
+check(lx.clean_meta({"letter_variant": "standard", "variant_reason": "multi_part"})["variant_reason"] is None and lx.clean_meta({"letter_variant": "standard", "variant_suggested": "standard", "variant_reason": "x"})["variant_reason"] is None, "19.2 no reason without a suggestion, an unknown reason -> NULL")
 m = lx.clean_meta({"letter_variant": "standard", "observation_source": "owner", "first_line_rule": 1})
 check(m["observation_source"] is None and m["first_line_rule"] is None, "standard letters carry no observation source / first-line rule")
 check(lx.clean_meta({"letter_variant": "weird", "first_line_rule": 9})["letter_variant"] is None, "an unknown variant -> NULL")
@@ -92,7 +94,7 @@ Base.metadata.create_all(engine)
 ns = {"Session": Session, "engine": engine, "Job": Job, "Proposal": Proposal, "Generation": Generation, "HTTPException": HTTPException,
       "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bids, "_letters_exp": lx,
       "_is_invite_response": lambda t: False, "_snapshot_job": lambda j: "{}", "_get_ai_provider": lambda: "cli"}
-ns["_serialize_proposal"] = lambda p: {k: getattr(p, k) for k in ("id", "letter_variant", "variant_suggested", "observation_source", "first_line_rule",
+ns["_serialize_proposal"] = lambda p: {k: getattr(p, k) for k in ("id", "letter_variant", "variant_suggested", "variant_reason", "observation_source", "first_line_rule",
                                                                   "minutes_post_to_send", "boosted", "reply_quality", "reply_quality_source", "reply_first_sentence")}
 exec(compile(ast.Module(body=[lift(n) for n in ("record_generation", "record_proposal_submitted", "letters_variant_suggestion",
                                                  "letters_experiment_card", "set_reply_quality")], type_ignores=[]), "main_lx", "exec"), ns)
@@ -128,6 +130,27 @@ check(suggest(job_id=J3)["suggested"] == "short_reply", "and the next one altern
 J4 = add_job(score=4)
 check(suggest(job_id=J4)["suggested"] is None, "jobs scored under 5 get no suggestion")
 check(suggest(job_id=add_job(score=None))["suggested"] is None, "unscored jobs get no suggestion")
+# ── Task 19.2: multi-part postings get Standard by rule and do not advance the alternation ──
+# J3 takes its alternation turn (Short reply); then a multi-part job gets Standard by rule; the next simple job must get
+# Standard (the alternation continues from J3), not Short reply (which it would if the multi-part job had advanced it).
+record({"job_id": J3, "kind": "generate", "text": "Short letter three. What would you check?\n\nArtem", "letter_variant": "short_reply",
+        "variant_suggested": "short_reply", "variant_reason": "alternation", "observation_source": "generated", "first_line_rule": 3})
+J5 = add_job(score=8)
+s5 = suggest(job_id=J5, scope_items=6)
+check(s5["suggested"] == "standard" and s5["reason"] == "multi-part posting (6 items)" and s5["source"] == "multi_part", f"19.2 a posting with 6 items -> standard, reason 'multi-part posting (6 items)' ({s5})")
+record({"job_id": J5, "kind": "generate", "text": "A standard letter on a multi-part posting.", "letter_variant": "standard",
+        "variant_suggested": s5["suggested"], "variant_reason": s5["source"]})
+J6 = add_job(score=7)
+check(suggest(job_id=J6, scope_items=2)["suggested"] == "standard", "19.2 the multi-part job did not advance the alternation (last alternation: Short reply on J3 -> the next simple job gets Standard)")
+check(suggest(job_id=J5, scope_items=1)["suggested"] == "standard" and suggest(job_id=J5, scope_items=1)["source"] == "multi_part", "19.2 a job keeps its multi-part suggestion (history is not rewritten)")
+check(suggest(job_id=J2, scope_items=7)["suggested"] == "standard" and suggest(job_id=J2, scope_items=7)["reason"] == "already suggested for this job", "19.2 a job that already got an alternation suggestion keeps it, even when the count is now 3+")
+check(suggest(job_id=add_job(score=4), scope_items=6)["suggested"] is None, "19.2 the score gate still comes first (a 4/10 multi-part job gets no suggestion)")
+with Session(engine) as s:
+    g5 = s.query(Generation).filter(Generation.job_id == J5).first()
+    check(g5.variant_reason == "multi_part", "19.2 the generation stores variant_reason = multi_part")
+out5 = submit({"job_id": J5, "bid_amount": "15", "bid_currency": "Connects", "submitted_at": "2027-01-01T12:30:00Z", "sent_text": "A standard letter on a multi-part posting."})
+check(out5.get("variant_reason") == "multi_part", "19.2 submit copies variant_reason onto the proposal")
+
 out2 = submit({"job_id": J2, "bid_amount": "15", "bid_currency": "Connects", "submitted_at": "2027-01-01T12:00:00Z", "sent_text": "A standard letter."})
 check(out2["letter_variant"] == "standard" and out2["boosted"] is False and out2["first_line_rule"] is None, "a standard letter: variant standard, not boosted, no first-line rule")
 pid = out2["id"]
@@ -137,13 +160,16 @@ r = set_q(pid, {"reply_quality": "qualified"})
 check(r["reply_quality"] == "qualified" and r["reply_quality_source"] == "manual", "POST /proposals/{id}/reply-quality: the manual override is stored")
 live = card()
 v = {c["variant"]: c for c in live["variants"]}
-check(v["short_reply"]["n"] == 1 and v["standard"]["n"] == 1 and v["standard"]["qualified_pct"] == 100.0, "the live card reads the proposals (n per variant, the override counted)")
-check(live["suggested_vs_used"] == {"followed": 2, "overridden": 0, "no_suggestion": 0}, f"suggested vs used is recorded ({live['suggested_vs_used']})")
+check(v["short_reply"]["n"] == 1 and v["standard"]["n"] == 1 and v["standard"]["qualified_pct"] == 100.0, "the live card reads the proposals (n per variant, the override counted; the multi-part job is not in it)")
+check(live["multi_part"] == {"n": 1, "standard": 1, "short_reply": 0}, f"19.2 the live card counts the multi-part job apart ({live['multi_part']})")
+check(live["suggested_vs_used"] == {"followed": 3, "overridden": 0, "no_suggestion": 0}, f"suggested vs used is recorded ({live['suggested_vs_used']})")
 
 # ── the card's math on fixtures ──────────────────────────────────────────────
-def row(variant, status="sent", q=None, mins=60, boosted=False, reply=None, sug=None, auto=False):
+def row(variant, status="sent", q=None, mins=60, boosted=False, reply=None, sug="short_reply", auto=False, why=None):
+    # 19.2: the variant rows count alternation jobs only, so the fixtures carry a suggestion by default
     return {"letter_variant": variant, "status": status, "reply_quality": q, "minutes_post_to_send": mins, "boosted": boosted,
-            "client_reply_text": reply, "first_reply_at": datetime(2026, 12, 1) if reply else None, "variant_suggested": sug, "auto_captured": auto}
+            "client_reply_text": reply, "first_reply_at": datetime(2026, 12, 1) if reply else None, "variant_suggested": sug,
+            "variant_reason": why, "auto_captured": auto}
 fx = ([row("short_reply", "viewed")] * 10 + [row("short_reply", "replied", "qualified", reply="Can you start?")] * 8
       + [row("short_reply", "replied", "polite", reply="Thanks")] * 4 + [row("short_reply", "hired", "qualified", mins=500, boosted=True, reply="Go ahead")] * 2
       + [row("short_reply")] * 16
@@ -161,6 +187,13 @@ check(st["polite_pct"] == 25.0 and st["qualified_pct"] == 0.0, f"a reply with no
 check(st["boost_known_n"] == 8 and st["boosted_share_pct"] == 0.0, "boosted share counts only rows where the boost is known")
 fair = {x["variant"]: x for x in c["fair"]}
 check(fair["short_reply"]["n"] == 38 and fair["standard"]["n"] == 8, f"second row: sent within 6 h and not boosted only ({fair['short_reply']['n']}, {fair['standard']['n']})")
+# 19.2: multi-part jobs and jobs with no suggestion are not in the comparison
+fx2 = fx + [row("standard", "hired", sug="standard", why="multi_part")] * 3 + [row("short_reply", "hired", sug="standard", why="multi_part")] + [row("standard", "hired", sug=None)] * 2
+c2 = lx.experiment_card(fx2)
+st2 = {x["variant"]: x for x in c2["variants"]}["standard"]
+check(st2["n"] == 12 and st2["hires"] == 0, f"19.2 multi-part and no-suggestion jobs stay out of the variant rows (standard n 12, {st2['n']})")
+check(c2["multi_part"] == {"n": 4, "standard": 3, "short_reply": 1} and c2["not_compared_no_suggestion"] == 2, f"19.2 the card's separate count line ({c2['multi_part']}, {c2['not_compared_no_suggestion']})")
+check("multi-part" in c2["note"], "19.2 the card note says multi-part postings are counted apart")
 check(lx.experiment_card([])["variants"][0]["n"] == 0 and lx.experiment_card([])["variants"][0]["opened_pct"] is None, "no data: n = 0, no rates, no crash")
 
 # ── record-only: nothing that writes a letter reads these fields ─────────────
