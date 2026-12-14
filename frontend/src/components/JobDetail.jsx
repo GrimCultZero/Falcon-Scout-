@@ -22,7 +22,7 @@ import { applyLiveSessionGuard } from '../lib/liveSession'
 import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
-import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -2777,9 +2777,8 @@ function _splitCrammedCaseStudies(text) {
     const _prevOut = result.length ? String(result[result.length - 1]).trim() : ''
     const _prevIntro = (_prevOut.match(/[^.!?\n]+[.!?:]?\s*$/) || [''])[0].trim()
     if (!alreadyHasPhrase && !isCaseIntroSentence(_prevIntro)) {  // 17.3: never a second intro
-      result.push(hasNonPdf
-        ? _HIGHLIGHTS_LEADINS[Math.floor(Math.random() * _HIGHLIGHTS_LEADINS.length)]
-        : 'Here are some relevant results:')
+      // 18.3: the intro matches the count (never "A few results" before ONE case)
+      result.push(caseLeadInFor(entries.length))
     }
     for (const e of entries) result.push(e)
   })
@@ -2870,15 +2869,22 @@ function _ensureCaseStudyHighlightsLeadIn(text) {
   const _prevLast = (prev.match(/[^.!?\n]+[.!?:]?\s*$/) || [''])[0].trim()
   const hasSentenceLeadIn = firstCaseIdx > 0 && !/:$/.test(prev) && isCaseIntroSentence(_prevLast)
   const hasLeadIn = hasSentenceLeadIn || (firstCaseIdx > 0 && prev.length <= 160 && /:$/.test(prev) && !_ANY_CASE_NAME_RE.test(prev))
+  // 18.3 (job 28627): the lead-in matches the count. One case never gets "A few results from similar work:".
+  const _caseCount = Math.max(1, paras.slice(firstCaseIdx).filter(p => _ANY_CASE_NAME_RE.test(p.trim())).length)
+  if (hasLeadIn && _caseCount === 1 && CASE_LEADINS_PLURAL.includes(prev)) {
+    paras[firstCaseIdx - 1] = caseLeadInFor(1)
+    console.log('[Falcon] Swapped a plural case lead-in for a singular one (one case cited).')
+    _recordViolations('generator', null, ['caseIntroCountMismatch'])
+  }
   // The lead-in must NOT claim a deliverable TYPE the cases don't represent. The KB cases
   // are campaign / SEO RESULTS, not audit deliverables, so a lead-in like "Recent audit
   // work:" mislabels them. Neutralize any lead-in that types the cases as audits.
   if (hasLeadIn && !hasSentenceLeadIn && /\baudits?\b/i.test(prev)) {
-    paras[firstCaseIdx - 1] = _HIGHLIGHTS_LEADINS[Math.floor(Math.random() * _HIGHLIGHTS_LEADINS.length)]
+    paras[firstCaseIdx - 1] = caseLeadInFor(_caseCount)
     console.log('[Falcon] Neutralized a case-study lead-in that mislabeled the cases as "audit work".')
     _recordViolations('generator', null, ['caseLeadInMislabel'])
   } else if (!hasLeadIn) {
-    const leadIn = _HIGHLIGHTS_LEADINS[Math.floor(Math.random() * _HIGHLIGHTS_LEADINS.length)]
+    const leadIn = caseLeadInFor(_caseCount)
     paras.splice(firstCaseIdx, 0, leadIn)
   }
   if (labeled) {
@@ -4130,6 +4136,9 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           if (_agency) effectiveSuffix += `\n\n${_agency}`
           const _usd = usdCurrencyNote(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_usd) effectiveSuffix += `\n\n${_usd}`
+          // 18.2: a thin posting keeps a direct opening after a chat edit too
+          const _vague = vaguePostingNote(job?.description_full || job?.description_snippet || '')
+          if (_vague) effectiveSuffix += `\n\n${_vague}`
           // 17.1: a posting that pays under the floor gets no hourly figure after a chat edit either
           const _subFloor = subFloorRateNote(job?.hourly_rate_max, `${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_subFloor) effectiveSuffix += `\n\n${_subFloor}`
@@ -7069,6 +7078,7 @@ function ProposalColumn({
         LETTERS_V2_RULES,
         agencyReplacementNote(`${job.title || ''}\n${fullDescription}`),
         usdCurrencyNote(`${job.title || ''}\n${fullDescription}`),
+        vaguePostingNote(fullDescription),   // 18.2: a thin posting gets a direct opening, no invented observation
       ].filter(Boolean).join('\n\n')
 
       // Is there FIRST-PARTY evidence about the client's own site in this prompt?

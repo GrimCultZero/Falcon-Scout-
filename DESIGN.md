@@ -2920,3 +2920,22 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
   the rate "I work fixed-fee rather than hourly: $300 ... or $700 ... then $600/month" (no hourly); 26601 Short reply
   answers "$700 for the first month including setup, then $600/month"; 27555 cites Skin Reboot once, no stacked intro,
   `caseDuplicated` silent. Body words (numbered answers excluded): 97 / 88 (Short) / 200.
+
+### 27.9 Task 18: tone, no lectures, talk to the client (owner request, 2026-12-14)
+- **No lecture openers.** Job 28627 (posting: one line, "help me with Google marketing for my electrical company in USA"): sentence 1 was
+  "Electrical work gets searched two ways ... one Google Ads budget can't treat both the same". With nothing to observe the model invented a
+  general industry truth. `NO_LECTURE_RULE` (in `LETTERS_V2_RULES`, so generator, chat edit and Short reply) bans a first sentence that is a general
+  statement about an industry / trade / platform / buyer behaviour unless tied to a fact the client wrote; sentence 2 follows the same rule; peer
+  tone. The Short reply generated-observation prompt no longer asks for "what a setup like theirs usually means". An owner-typed observation
+  stays sentence 1. Record-only `lectureOpener` (generic pattern in sentence 1, no number / domain / proper name / 3-word run shared with the posting,
+  no "you / your").
+- **Thin postings open directly.** `postingIsVague`: under 300 characters after the greeting, or no scope signal (digit, site, account / budget word,
+  stated problem). `vaguePostingNote` (generator, chat edit, Short reply with an empty observation): sentence 1 "happy to help with X" in their words,
+  sentence 2 the 1-2 deciding questions, ONE offer paragraph for both cases, one proof line, no industry explanation; ~130 words standard, 60-110 Short.
+  Exception written into the note: a posting that says launch / new build gets the setup offer only.
+- **Case intro matches the count.** The three lead-in inserts picked a random plural line ("A few results from similar work:") before ONE case.
+  `caseLeadInFor(count)` now picks singular ("Closest example:") for one case; a plural insert-style lead-in already in the letter is swapped when one
+  case is cited. Record-only `caseIntroCountMismatch`.
+- **One conditional offer paragraph.** The "If an account is already running" / "If you're starting from zero" paragraphs are written by the model; no
+  insert produces them. Fix is `ONE_CONDITIONAL_OFFER_RULE` (prompt) + record-only `splitConditionalOffers`.
+- `standardLetterHasHeader` no longer reads "Closest example: FridgeFix (...)" (a case line with its lead-in) as a header.

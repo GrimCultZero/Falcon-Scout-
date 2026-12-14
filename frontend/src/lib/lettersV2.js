@@ -500,7 +500,11 @@ export function findSubFloorRateQuotes(letter, floor = PPC_RATE_FLOOR) {
   }
   return out
 }
+export const NO_LECTURE_RULE = `TONE (mandatory, every letter): write to the client as a peer who is about to help, never as a teacher. The FIRST SENTENCE may NOT be a general statement about an industry, a trade, a platform or "how searches / buyers / budgets usually behave" ("Electrical work gets searched two ways...", "In dentistry, budget usually leaks...", "The usual leak on...", "With apparel, ...", "Most local businesses..."), unless it is explicitly tied to a fact the client wrote in the posting (their budget, their account state, their numbers, their stated problem, their site). Do not explain the client's own industry to them and write no "here's how it works" sentence unless they asked how you would approach it. Sentence 2 follows the same rule: tied to the posting, or cut.`
+export const ONE_CONDITIONAL_OFFER_RULE = `ONE OFFER PARAGRAPH FOR BOTH CASES: when the posting does not say whether an account exists, the offer for an existing account ("If an account exists, I'll audit it...") and the offer for a new setup ("If you're starting from zero, I'll set up...") go in ONE paragraph, never two separate "If ..." paragraphs one after the other.`
 export const LETTERS_V2_RULES = `${CORRECT_WRITING_RULE}
+${NO_LECTURE_RULE}
+${ONE_CONDITIONAL_OFFER_RULE}
 WHAT THE CLIENT RECEIVES (every letter, one concrete line):
 - Say what the client gets (the deliverable), and what they can check afterwards. Use ONLY deliverables on record: the Google Ads audit (prioritized fixes, a PMax relaunch action plan, a wasted-spend breakdown; done by hand within 1 working day), the technical SEO audit (issues numbered and prioritized High / Medium, each with its business impact, the exact URLs affected and an implementation-ready fix), the 3-month SEO promotion plan (deliverables, costs, link-building budget, a basic site check and a competitor overview), ongoing Google Ads management (full setup within 5 working days). For ONGOING MANAGEMENT only (Google Ads or SEO), the evidence afterwards is on record: a weekly report and a detailed monthly report in Looker Studio. Never offer those reports with a one-off audit, and never promise any other format or frequency (no daily report, no change log, no separate dashboard access) or a call.
 - ONE receive line in the whole letter: it REPLACES any other "you get" / "you'll receive" / "I'll send you" sentence, never adds to one.
@@ -508,7 +512,7 @@ ONE OFFER, STATED ONCE: the audit / SEO plan / management offer appears in ONE p
 - When the work involves implementation, say in the same line what Artem does himself and what the client's developer / team does (e.g. "I make the account changes myself; the site fixes come to your developer as tickets with the URLs").
 ONE PROOF LINE THE CLIENT CAN CHECK:
 - When you cite a case, point to the ONE metric in it that matches this brief, and say where to see it (e.g. "The attached Skin Reboot case shows PMax ROAS (17.51) separately from overall ROAS (15.04)."). Only figures from the case facts block. Prefer ONE best-matching case over several, unless the posting asks for more.
-- EACH CASE AT MOST ONCE in the whole letter, numbered answers included: if a second answer needs a case already cited, refer back to it ("the same store") without repeating its name, label or figures. At most ONE lead-in sentence before the case(s) ("These are my two closest ecommerce examples." OR "A couple of relevant wins:", never both), and none when the case sentence can stand on its own.
+- EACH CASE AT MOST ONCE in the whole letter, numbered answers included: if a second answer needs a case already cited, refer back to it ("the same store") without repeating its name, label or figures. At most ONE lead-in sentence before the case(s) ("These are my two closest ecommerce examples." OR "A couple of relevant wins:", never both), and none when the case sentence can stand on its own. The intro matches the count: with ONE case never "A few results" / "A couple of wins" / "some examples" (write "Closest example:" or no intro).
 ${SUB_FLOOR_RATE_RULE}
 NEVER write anything about AI, bots, being human, "a real person" or "not ChatGPT".`
 
@@ -852,6 +856,7 @@ export function standardLetterHeaders(letter, postingText = '') {
     if (!/:$/.test(l) && label.split(/\s+/).length > 4) continue          // a sentence with a colon in it
     if (/^(?:phrase|code\s*word)$/i.test(label)) continue                 // the A.3 read-check lead ("Phrase: ...")
     if (/\battached\b|profile\s+highlights/i.test(label)) continue        // a case entry: "GKit (attached as PDF): ..."
+    if (!/:$/.test(l) && _CASE_NAME_RE.test(l.slice(l.indexOf(':') + 1).trim().slice(0, 40))) continue   // 18.3: "Closest example: FridgeFix (...)" is a case line with its lead-in
     if (_isRequestedItem(label, postingText, posting)) continue
     if (/:$/.test(l)) {
       const next = lines.slice(i + 1).find(x => x.trim()) || ''
@@ -886,6 +891,146 @@ export function stackedCaseIntro(letter) {
   return out
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// 18. Tone: no lectures, talk to the client (Task 18, owner request 2026-12-14, job 28627)
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// The posting said one line ("I need someone to help me with Google marketing for my electrical company in USA.").
+// The model had nothing to observe, so it invented a general industry truth and wrote it as sentence 1 ("Electrical
+// work gets searched two ways ... one Google Ads budget can't treat both the same"). Owner: "It's like we are
+// teaching them something." That is a lecture, not an observation about THIS client.
+
+
+const _GREETING_RE = /^\s*(?:summary\s*)?(?:(?:hey|hi|hello|hola|dear|good\s+(?:morning|afternoon|evening)|greetings)(?:\s+(?:there|all|team|guys|everyone))?\s*[,!.:-]*\s*)+/i
+/** The posting text with a leading "Summary" / greeting removed and whitespace collapsed. */
+export function postingBody(text) {
+  return String(text || '').replace(/\s+/g, ' ').replace(_GREETING_RE, '').trim()
+}
+const _SCOPE_NUMBER_RE = /\d/
+const _SCOPE_SITE_RE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|ca|uk|us|ua|de|fr|shop|store|app|ai)\b/i
+const _SCOPE_ACCOUNT_RE = /\b(?:existing|currently|already|running|current\s+(?:account|campaigns?|setup)|our\s+(?:account|campaigns?|ads)|my\s+(?:account|campaigns?|ads)|previous|last\s+(?:agency|freelancer)|spend(?:ing)?|budget|roas|cpa|cpc|ctr|conversion\s+(?:rate|tracking)|merchant\s+center|ga4|analytics)\b/i
+const _SCOPE_PROBLEM_RE = /\b(?:wast\w+|not\s+(?:working|converting|getting|performing|seeing)|no\s+(?:sales|conversions?|leads?|calls?|results?|roi|return)|drop(?:ped|ping)?|declin\w+|too\s+(?:high|expensive)|losing|poor(?:ly)?|low\s+(?:roas|conversion|quality|sales|leads)|struggl\w+|suspend\w+|disapprov\w+|broken|stopped|underperform\w*|high\s+(?:cpa|cpc|cost)|expensive\s+clicks?|issues?|problems?|errors?|not\s+(?:appearing|showing|indexed|ranking|loading)|keeps?\s+\w+ing|recurring|spike[sd]?|penalt\w+|hacked|clone[sd]?)\b/i
+/** true when the posting carries a concrete scope signal: a number, a site, an account state / budget, a stated problem. */
+export function postingHasScopeSignal(text) {
+  const b = postingBody(text)
+  return _SCOPE_NUMBER_RE.test(b) || _SCOPE_SITE_RE.test(b) || _SCOPE_ACCOUNT_RE.test(b) || _SCOPE_PROBLEM_RE.test(b)
+}
+export const VAGUE_POSTING_CHARS = 500
+// a posting that says the work is a launch / new build: there is no account to audit (owner, 2026-12-14: setup offer only)
+const _LAUNCH_RE = /\b(?:launch(?:ing)?|set(?:ting)?\s+up|build(?:ing)?\s+(?:out\s+)?(?:a\s+|our\s+|my\s+|the\s+)?(?:new\s+)?(?:campaigns?|account|store|shop|site|website)|new\s+(?:campaigns?|account|store|brand|build|website|site)|from\s+scratch|starting\s+(?:out|from\s+zero|from\s+scratch)|start(?:ing)?\s+up)\b/i
+/** true when the posting asks to launch / set up / build something new. */
+export function postingSaysLaunch(text) {
+  const t = String(text || '')
+  if (/\b(?:not|n['’]t)\s+(?:a\s+)?(?:new\s+account|starting\s+(?:from\s+scratch|over))/i.test(t)) return false
+  return _LAUNCH_RE.test(t)
+}
+/** 18.2: a thin posting: under ~500 characters after the greeting AND no concrete scope signal (owner, 2026-12-14). */
+export function postingIsVague(text) {
+  const b = postingBody(text)
+  if (!b) return false
+  return b.length < VAGUE_POSTING_CHARS && !postingHasScopeSignal(b)
+}
+/** The per-job prompt note for a vague posting ('' otherwise): open by engaging directly, no generated observation. */
+export function vaguePostingNote(text, { short = false } = {}) {
+  if (!postingIsVague(text)) return ''
+  const words = short ? '60-110 words' : 'at most 130 words (count them; cut the sample-attachment sentence and any detail before going over)'
+  const launch = postingSaysLaunch(text)
+  const q2 = launch
+    ? 'ask the 1-2 questions that decide where Artem would start (budget; which markets / products; what a good sale or lead is). Do NOT ask whether an account or ads already exist: the posting says this is a launch.'
+    : 'ask the 1-2 questions that decide where Artem would start (are ads already running; which cities / area they serve; budget; what a good lead is for them).'
+  const offer = launch
+    ? 'ONE offer paragraph, SETUP ONLY: what Artem builds and when it goes live (only deliverables and timings on record). NO audit offer, no audit sample, nothing about "if an account exists": the posting is a launch, there is nothing to audit.'
+    : 'ONE offer paragraph that covers both cases in one breath: if an account exists, the offer for an existing account; if they start from zero, the offer for a new setup (only deliverables, prices and timings on record). Never two separate paragraphs, one per case.'
+  return `THIN POSTING (mandatory, overrides every opening instruction above): the client wrote very little, so there is nothing about THEIR account to observe. Do NOT invent an observation and do NOT state a general fact about their industry or about how Google Ads works for it. Shape, in this order, ${words}:
+1. SENTENCE 1: say plainly that Artem can help with what they asked, in their own words. VARY the wording from letter to letter: never a stock opening. Different ways in: "Google Ads for your electrical company is work I take on." / "I can run your Google Ads, and an electrical company is a clean fit." / "Yes, I can help with Google marketing for your electrical company." / "Count me in for the Google side of your electrical company." These four show the range only, do not reuse them word for word, and never open every thin-posting letter with "Happy to help".
+2. SENTENCE 2: ${q2} Questions only, no explanation. Phrase it your own way too: not always "Two things decide where I'd start".
+3. ${offer}
+4. ONE proof line: the single closest case with one real figure, and where to see it.
+5. "Artem" alone on the last line.
+No credential opener, no industry explanation, no "how it works". The model letter below shows tone and shape only; it is NOT text to copy, the wording (including sentence 1 and the way the questions are put) must be this client's own and different from it:
+${launch ? `"Yes, I can help with Google Ads for your clothing brand. What budget are you planning per month, and which markets do you want to sell into?
+I'll set up Search, Shopping and Performance Max with purchase tracking from day one, live within 5 working days.
+Closest example: Skin Reboot, an ecommerce store where feed-based PMax reached a 17.51 ROAS (attached as PDF).
+Artem"` : `"Google Ads for your electrical company is work I take on. Before I'd quote anything: are ads already running, and which US cities do your crews cover?
+If an account exists, I'll audit it by hand within 1 working day and show you where money is being wasted, $300 fixed, credited back if we continue. If you're starting from zero, I'll set up Search, Local Services Ads and call tracking, live within 5 working days.
+Closest example: FridgeFix, a local repair company in Orange County. Cost per conversion fell 92% once calls and forms were tracked properly (in my profile highlights).
+Artem"`}`
+}
+
+// ── record-only: lectureOpener ──
+const _FIRST_PERSON_START_RE = /^(?:i|i['’](?:m|d|ll|ve)|we|we['’](?:re|d|ll)|my|happy|glad|thanks?|thank\s+you|your|you|you['’](?:re|ve|ll))\b/i
+const _GENERIC_OPENER_RES = [
+  /^(?:in|for|with|across|among|when\s+it\s+comes\s+to|on)\s+(?:the\s+|an?\s+)?(?!your\b|you\b|this\b|that\b|my\b|our\b)[^,.:]{2,60},/i,
+  /^(?:the\s+)?(?:usual|typical|common|biggest|main|classic|real|first)\s+(?:\w+\s+){0,3}(?:leak|leaks|mistake|problem|issue|reason|trap|cost|waste|challenge)\b/i,
+  /^(?:most|many|some|every|all|almost\s+all|a\s+lot\s+of)\s+(?!of\s+(?:your|the\s+clicks\s+you))\w+/i,
+  /\b(?:gets?|get|is|are|was|were)\s+(?:usually\s+|typically\s+)?(?:searched|bought|found|researched)\b|\b(?:usually|typically|generally|tends?\s+to|more\s+often\s+than\s+not|can['’]?t\s+treat)\b/i,
+]
+function _firstSentence(letter) {
+  const lines = String(letter || '').replace(/\r\n?/g, '\n').replace(/^\s+/, '').split('\n')
+  const first = (lines[0] || '').trim()
+  // a lone code-word line (no end punctuation, up to 6 words) is not the opening sentence
+  const body = lines.length > 1 && first && !/[.!?]$/.test(first) && first.split(/\s+/).length <= 6 ? lines.slice(1).join('\n') : lines.join('\n')
+  return (_sentences(body)[0] || '').replace(/^["“*(\[]+/, '')
+}
+const _wordsOf = (s) => (String(s || '').toLowerCase().match(/[a-z0-9][a-z0-9'’-]*/g) || [])
+/** true when the sentence uses a SPECIFIC thing from the posting: a number, a domain, a hyphenated term or a 3-word run. */
+const _GENERIC_CAPS = new Set(['Google','Ads','Shopify','Meta','Facebook','Amazon','Search','Performance','Merchant','Center','Analytics','WordPress','Local','Services','Shopping','Display','Smart','Tracking','Manager','Premier','Partner','Brand'])
+function _tiedToPosting(sentence, postingText) {
+  const post = String(postingText || '')
+  const nums = (sentence.match(/\d[\d,.]*/g) || []).map(n => n.replace(/[,.]$/, '')).filter(n => n !== '0')
+  if (nums.some(n => post.includes(n))) return true
+  if (/\b[a-z0-9-]+\.(?:com|net|org|io|co|ca|uk|shop|store)\b/i.test(sentence)) return true
+  const pw = _wordsOf(post)
+  const sw = _wordsOf(sentence)
+  const pj = ' ' + pw.join(' ') + ' '
+  for (const w of sw) if (w.includes('-') && w.length >= 8 && pj.includes(' ' + w + ' ')) return true
+  // a proper name (a capitalised word that is not the sentence's first word) the posting also uses
+  const caps = (sentence.match(/\b[A-Z][a-z]{3,}\b/g) || []).slice(1).filter(w => !_GENERIC_CAPS.has(w))
+  if (caps.some(w => new RegExp(`\\b${w}`).test(post))) return true
+  for (let i = 0; i + 2 < sw.length; i++) if (pj.includes(' ' + sw.slice(i, i + 3).join(' ') + ' ')) return true
+  return false
+}
+/** 18.1 (record-only): sentence 1 is a general statement about an industry / platform / how buyers behave, tied to nothing in the posting. */
+export function lectureOpener(letter, postingText = '') {
+  const s = _firstSentence(letter)
+  if (!s || _FIRST_PERSON_START_RE.test(s) || /\b(?:you|your|you['’]re)\b/i.test(s)) return false
+  if (!_GENERIC_OPENER_RES.some(re => re.test(s))) return false
+  return !_tiedToPosting(s, postingText)
+}
+
+// ── record-only: caseIntroCountMismatch ──
+const _PLURAL_INTRO_RE = /\b(?:a\s+few|a\s+couple|several|some|two|three|both|results|examples|wins|cases|case\s+studies)\b/i
+/** 18.3 (record-only): a plural intro ("A few results from similar work:") in front of exactly ONE cited case. */
+export function caseIntroCountMismatch(letter) {
+  const t = String(letter || '')
+  const cited = casesMentioned(t)
+  if (cited.length !== 1) return false
+  const sents = _sentences(t)
+  for (let i = 1; i < sents.length; i++) {
+    if (_CASE_NAME_RE.test(sents[i]) && isCaseIntroSentence(sents[i - 1]) && _PLURAL_INTRO_RE.test(sents[i - 1])) return true
+  }
+  return false
+}
+/** 18.3: the lead-in line before a case block, by count (none → '' for one case: the case sentence stands alone). */
+export const CASE_LEADINS_PLURAL = ['Here are some relevant results:', 'A few relevant results:', 'Some comparable results:', 'A few results from similar work:', 'Proof this approach works:', 'A couple of relevant wins:', 'Recent relevant work:']
+export const CASE_LEADINS_SINGULAR = ['Closest example:', 'A relevant result:', 'Proof this approach works:', 'Recent relevant work:']
+export function caseLeadInFor(count, pick = Math.random()) {
+  const list = count === 1 ? CASE_LEADINS_SINGULAR : CASE_LEADINS_PLURAL
+  return list[Math.floor(pick * list.length) % list.length]
+}
+
+// ── record-only: splitConditionalOffers ──
+const _COND_EXISTING_RE = /^\s*(?:and\s+)?if\s+(?:an?\s+|your\s+|there(?:['’]s|\s+is)\s+an?\s+|you\s+(?:already\s+)?(?:have|run|are\s+running)\b)[^.\n]*?(?:account|campaigns?|ads?|running|set\s*up|exists?)\b/i
+const _COND_NEW_RE = /^\s*(?:and\s+)?if\s+(?:you(?:['’]re|\s+are)?\s+(?:starting|new|beginning|launching|building|have\s+(?:no|nothing|not))|there(?:['’]s|\s+is)\s+(?:no|nothing)|nothing|not)\b[^.\n]*?(?:zero|scratch|new|nothing|from\s+the\s+ground|yet|no\s+(?:account|campaigns?))?/i
+/** 18.3 (record-only): "If an account is running..." and "If you're starting from zero..." as two separate paragraphs. */
+export function splitConditionalOffers(letter) {
+  const paras = String(letter || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean)
+  for (let i = 0; i + 1 < paras.length; i++) {
+    if (_COND_EXISTING_RE.test(paras[i]) && _COND_NEW_RE.test(paras[i + 1]) && !_COND_EXISTING_RE.test(paras[i + 1])) return true
+    if (_COND_NEW_RE.test(paras[i]) && !_COND_EXISTING_RE.test(paras[i]) && _COND_EXISTING_RE.test(paras[i + 1])) return true
+  }
+  return false
+}
+
 // The checks for Part 1 (and Tasks 15-16), in one place, for the generator, the chat path and Short reply
 // (record-only codes). `standard` adds the standard-letter length and header checks (the generator path only).
 export function lettersV2Checks(letter, { postingText = '', standard = false, screeningAnswers = false } = {}) {
@@ -900,6 +1045,9 @@ export function lettersV2Checks(letter, { postingText = '', standard = false, sc
   if (offerStatedTwice(letter).length) codes.push('offerStatedTwice')
   if (findSubFloorRateQuotes(letter, rateFloorFor(postingText)).length) codes.push('subFloorRateQuoted')
   if (stackedCaseIntro(letter).length) codes.push('stackedCaseIntro')
+  if (lectureOpener(letter, postingText)) codes.push('lectureOpener')
+  if (caseIntroCountMismatch(letter)) codes.push('caseIntroCountMismatch')
+  if (splitConditionalOffers(letter)) codes.push('splitConditionalOffers')
   if (standard && standardLetterTooLong(letter, { screeningAnswers })) codes.push('standardLetterTooLong')
   if (standard && standardLetterHeaders(letter, postingText).length) codes.push('standardLetterHasHeader')
   return codes

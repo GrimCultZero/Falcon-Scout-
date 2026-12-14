@@ -21,7 +21,7 @@
 //
 // Every check here is RECORD-ONLY. The only text-changing steps on a Short reply are the ones every letter already
 // has (markdown / dash cleanup, the never-state-what-Artem-lacks strip, the placeholder gate) plus A.3.
-import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote } from './lettersV2.js'
+import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote, vaguePostingNote, postingIsVague } from './lettersV2.js'
 
 export const SHORT_MIN_WORDS = 60
 export const SHORT_MAX_WORDS = 110
@@ -110,7 +110,7 @@ export const TEMPLATE_OPENER_RE = /^(?:my\s+(?:management\s+)?fee\s+is|i(?:['’
 function _observationSentence(obs) {
   return obs
     ? `ARTEM'S OWN OBSERVATION, typed by him: "${obs}". Keep it in substance: same claim, same specifics; light grammar polish only. It is the core of the letter; never drop it.`
-    : 'ONE specific observation about THIS posting that you write yourself: what a symptom or setup like theirs usually means, or what you would check first and why. Named and concrete (their product, market, campaign type or the problem they describe), never a restatement of the title. Candidates, never findings: you have not seen the account.'
+    : 'ONE specific observation about THIS posting that you write yourself, built on something the client wrote (their budget, their account state, a number, their stated problem, their site) and what you would check first because of it. Named and concrete, never a restatement of the title, and NEVER a general statement about their industry or about how searches, buyers or budgets usually behave (that reads as teaching them something). Candidates, never findings: you have not seen the account.'
 }
 const NO_HISTORY_NOTE = 'This posting does NOT say there is an existing account or running campaigns: write nothing about keeping their account history, existing campaigns or learning data.'
 const RULE_TEXT = {
@@ -134,6 +134,8 @@ export function buildShortReplyPrompt({ title = '', postingText = '', rule, obse
   const subFloor = subFloorRateNote(hourlyMax, `${title}\n${postingText}`)
   const dq = directQuestions(postingText)
   const obs = cleanObservation(observation)
+  // 18.2: a thin posting with no observation typed by Artem opens by engaging directly (his own typed observation always stays sentence 1)
+  const vague = !obs ? vaguePostingNote(postingText, { short: true }) : ''
   const system = `You write a SHORT REPLY to an Upwork job posting for Artem Yatsuk, a Google Ads / PPC / SEO and ecommerce web development specialist (12 years). It is a reply, not a cover letter: the client should be able to read all of it in the preview.
 
 SHAPE (absolute):
@@ -150,7 +152,7 @@ WRITING: Spelling, grammar and punctuation are correct. Never add a mistake on p
 FACTS (non-negotiable): 12 years is Artem's only experience figure (you may leave it out). Never state what Artem lacks. Never invent a number, client, timeline, fee or result: figures come only from ARTEM'S BUSINESS FACTS and the case facts. GEO/AEO: describe the approach only, never a result. Capacity only when the posting asks. NEVER write anything about AI, bots, being human, a "real person" or ChatGPT.
 
 ${(RULE_TEXT[rule] || RULE_TEXT[3])(dq, obs, { priceFirst: rule === 1 && postingWantsPriceFirst(postingText), existingAccount: postingHasExistingAccount(`${title}\n${postingText}`) })}
-The opening sentence is never a stock sentence that would open every reply of this type. If the posting requires a phrase or code word first (INSTRUCTIONS IN THE POSTING), it comes first, then sentence 1.${usdCurrencyNote(postingText) ? `
+${vague ? `\n${vague}\n` : ''}The opening sentence is never a stock sentence that would open every reply of this type. If the posting requires a phrase or code word first (INSTRUCTIONS IN THE POSTING), it comes first, then sentence 1.${usdCurrencyNote(postingText) ? `
 
 ${usdCurrencyNote(postingText)}` : ''}${subFloor ? `
 
