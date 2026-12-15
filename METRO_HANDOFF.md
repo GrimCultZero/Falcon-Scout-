@@ -1565,3 +1565,175 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
 - What Oleh does by hand: restart Metro (falconscout.bat). Then Shortlist > Check for the direct line > "Agency? Check by hand" (7
   on the copy): pick Agency / Not an agency in each lead panel. A question: should "Marketing & Advertising" as the LinkedIn
   industry count as an agency the same way (it would sort Diablo Media x3 and Baytech Digital)?
+
+---
+
+### 2026-12-15 19:38 Kyiv - P8, no repeated case in a chain, no self-narrating lines, one thread per message (Parts A-G) - DONE (code, tests, a browser check on a COPY; the new writer has NOT been run with the real model; the live app was not restarted)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the effort setting is not visible to me.
+- Branch / commits: metro/phase-8, merged to main (20d4bee) and pushed.
+  - 80a3a42 wip(metro P8): case identities, claims checks, writer rewired, older suites updated
+  - c139e40 fix(feed): Fiji and Palestine known as country codes (a failing non-Metro test, the live data has both)
+  - 666a5dd feat(metro P8): one case once, one thread per message, no claim without a case
+- Rules kept: the live DB was never opened for writing; every report and the browser check ran on a COPY; no model call, no email,
+  nothing through LinkedIn; no chain was written on the live app.
+- **IMPORTANT, all 56 written chains are now flagged.** On the copy, every one of them fails at least one new check. They were
+  written by the old writer, so this is expected, but after the restart "Ready to review" will read 0 until you click Rewrite flagged.
+- Done:
+  1. Part A, one case once: a case has an identity (same client site or name, or near-identical client words with a service in
+     common). The two refrigerator pages (11 and 30, both fridgefix.us) are one case. The writer takes another fitting case or none;
+     a repeat in the chain, or in a later wave of the same lead, is "Do not send as is".
+  2. Part B, the phrase checks (self-narration, fillers, hedged lines, a case announced twice), any letter case, with the words shown.
+  3. Part C, the one-time re-check at start (checks version 3, changes no text) and the "Rewrite flagged (N)" button on the Chains station.
+  4. Part D, a sector track record needs a stored case of that sector AND that service; no Google Ads idea in an SEO sentence, or the reverse.
+  5. Part E, one client industry and one service per message; a service gap is only likely: it drives the angle, never asserted.
+  6. Part F, an English description for all 90 cases (the wording in every message); "your X clients" needs a client fact; one niche per
+     wave; the Cases list in Settings > IT Force cases (edit the wording, exclude with a reason, include again, read the pages again).
+  7. Part G, findings 1-15 of the scan, as checks and in the writer. "We already work behind a few agencies" stays, at most once per wave.
+- **How the niche is chosen now (Part E 5):** from client facts only: client logos, case studies, reviews. The wave takes the niche that most
+  of its usable facts are about. Words counted on an industry menu never choose it. No client fact = no niche, and then no case link.
+- **What Rewrite flagged will do on today's data (measured on the copy):** 55 of the 56 are taken (the other waits for a channel). 1 is
+  the white-label vendor: its old draft is removed and it gets no chain. 2 have fewer than 2 usable facts now: their old drafts are removed
+  and nothing is written. So 52 model calls. 22 of the chains that can be written would carry no case, because none fits (by the rule "none, never a swap").
+- **Part C report (copy of the live data, 56 chains, 196 messages, 0 approved, 0 edited by hand)**, as chains / hits:
+  - The same case twice: 12 chains. Excluded case linked: 6.
+  - Copy: self-narration 25/25, fixed niche tip line 28/29, 2+ delivery details in one message 31/31, Metro's own counting 16/16, their own
+    service list read back 46/65, cheesy intro line 13/13, gimmick 10/10, company twice in the intro 10/10, vague filler 2/2, hedged relevance 1/1,
+    case announced twice 1/1, intro without "Hi" 1/1.
+  - Claims and fit (Parts D, E): two services in one message 40/64, case does not fit 38/56, two industries in one message 37/47, off the
+    wave's niche 22/37, more than one niche in a wave 38/41, no stored case behind a claim 13/22, "too" with nothing before it 11/15, Google Ads
+    idea in an SEO sentence 6/6, a service pushed on an agency that sells it 7/7, "Google Ads and SEO" on a one-service angle 10/12, gap asserted
+    4/4, "Google Ads or SEO" 3/3, a missing thing as the opener 5/5, personal fact 2/2.
+  - Wording: case not named in its English description 55/97 (no old chain had those words), "your X clients" with no client fact 19/31,
+    subject "from US" 2/2, brand case in the subject 1/2, Ukraine named 1/1, a transliterated address on LinkedIn 1/1.
+  - White-label vendors (G 6): 1 company, 1 lead, fit 55 before, and it had a chain. Its fit becomes 0 the next time the fit is scored.
+- **The old flags by reason, NOT fixed** (stored before P8; I count 19 chains, 17 of them on a message and 2 on the whole chain only; the task said 18):
+  - a pointer to the case line: 11 ("here's one"); an inflated claim: 4 ("we've run, a lot of"); a fact used twice: 2 ("step 6 reuses the fact of step 3");
+    repeated wording: 1 ("home services businesses" in steps 2 and 4); a delivery detail outside the approach email: 1 ("scope it"); a banned phrase: 1 ("in ukraine");
+    Title Case subject: 1; question softeners 3 times: 1 ("Just curious,").
+- Pages that are the SAME case (14 groups, please check): 4=24, 5=43, 8=10=69, 9=22, 11=30, 13=44, 18=31, 20=46=66, 28=73, 33=34=41, 36=90, 37=55=60,
+  38=40, 70=85=87. "Near-identical" = the same client words after leaving out places, services and filler words, with a service in common.
+- Titles that read as translations (25): 17, 23, 29, 41, 43, 46, 48, 50, 54, 55, 59, 61, 62, 63, 64, 68, 69, 72, 73, 75, 77, 78, 80, 81, 87.
+- Addresses not in English, never linked on LinkedIn: 7, 13, 21, 24, 25, 26, 28, 32, 39, 41, 42, 44, 45, 47-61, 88.
+- Backed sectors now: Google Ads and SEO: automotive, b2b, beauty, e-commerce, entertainment, fashion, finance, food & beverage, furniture, manufacturing,
+  restaurants, wellness. Google Ads only: construction, gifts, home services, real estate. SEO only: dental, education, legal, med spa, medical,
+  professional services, travel. SaaS: none.
+- **The 90 English descriptions** (each follows "We ran SEO for ..."; edit any of them in Settings > IT Force cases):
+  1. a medical equipment supplier
+  2. a car towing service
+  3. an online store for gaming PCs
+  4. a luxury watch buyer in Monaco
+  5. a sports nutrition brand in Germany
+  6. an online store for construction equipment
+  7. a glass bottle printing company in the Czech Republic
+  8. a branded clothing and shoe store
+  9. a niche perfume store
+  10. a branded clothing and shoe store
+  11. a refrigerator repair service in Orange County, California
+  12. an online ticket seller for concerts and events
+  13. a luxury home fragrance brand
+  14. a car insurance seller
+  15. an online store of hand-painted wall art
+  16. a paintball club
+  17. an online store for aesthetic medicine products
+  18. an online cosmetics store
+  19. a barber supplies store in Slovakia
+  20. a flower shop in San Antonio, Texas
+  21. an aluminium profile supplier
+  22. a niche perfume store
+  23. a luxury watch buyer
+  24. a pre-owned luxury watch buyer in Germany
+  25. a furniture brand on Shopify
+  26. a food truck builder in California
+  27. an online store for professional cosmetics
+  28. an employment agency in Israel
+  29. a law firm for IT companies
+  30. a refrigerator repair service in Orange County, California
+  31. an online cosmetics store
+  32. an e-cigarette store
+  33. a military and tactical gear store
+  34. a military and tactical gear store
+  35. a branded clothing and footwear store
+  36. a residential property developer
+  37. a musical instrument store
+  38. an online store for well pumps and water supply equipment
+  39. a clothing brand's online store
+  40. an online store for well pumps and water supply equipment
+  41. a military gear store
+  42. an online store for refurbished computers
+  43. a sports nutrition store
+  44. a luxury home fragrance brand
+  45. a baby and children's goods store
+  46. a flower shop in Ottawa, Canada
+  47. an online electronics store
+  48. a laser hair removal clinic
+  49. a hydraulic equipment supplier
+  50. an online coffee and coffee machine store
+  51. an IKEA furniture reseller
+  52. a moving and trucking company in Israel
+  53. an IKEA furniture reseller
+  54. a security company
+  55. an online musical instrument store
+  56. an Irish pub in Switzerland
+  57. a car import company
+  58. an NFT racing game
+  59. a dental clinic
+  60. a musical instrument store
+  61. an online alcohol store
+  62. a laser medicine and surgery clinic
+  63. an online store for natural aroma products
+  64. an online game boosting service
+  65. a women's sportswear store
+  66. a flower shop in Ottawa, Canada
+  67. a Minecraft mods app
+  68. a store for makeup mirrors and beauty salon furniture
+  69. an Italian shoe and clothing store
+  70. an online health products store
+  71. a retreaded tire maker
+  72. a maker of air and water purification systems in Germany
+  73. an employment agency in Poland
+  74. a coffee shop chain in Australia
+  75. a Korean cosmetics store
+  76. a balloon shop
+  77. an English language school
+  78. a wristwatch store
+  79. a visa application center
+  80. an escape room in Barcelona
+  81. a marketplace for hiring local tradespeople (EXCLUDED)
+  82. an online women's clothing store
+  83. a fashion accessories store
+  84. an online contact lens and glasses store
+  85. an online health products store
+  86. an online curtains and home textiles store
+  87. an online health products store
+  88. an online alcohol store
+  89. a handmade bags store
+  90. a residential complex developer
+- Not done / not verified:
+  - The new writer has not been run with the real model, so I cannot say how many of the 52 come back clean on the first try. Tests use stand-in answers.
+  - "Read the case pages again" was tested with stand-in pages, not clicked against itforce.ua with this code.
+  - The descriptions were written from the case pages by me; nobody at IT Force has checked them.
+- Acceptance checks ("Done means"):
+  - The two refrigerator cases are one identity, the writer picks another or none: PASSED (test). A repeated case fails, each banned phrase fails,
+    a clean chain passes, the cross-wave ledger: PASSED (test).
+  - Scratch check on a COPY, the Chains screen: PASSED. That lead's card reads "Whole chain: the same case is linked twice (steps 2, 3)" and, under Email 3,
+    'narrates our own motive ("made me want to")'. "Rewrite flagged (55)" shown. Clicked offline: the 2 thin leads and the vendor lost their drafts, the 52
+    failed calls kept their old text and stayed flagged. Cases list: edit, exclude with a reason, include again: PASSED.
+- Tests: node tests/run_all.mjs --python: 94 JS suites, 73 Python suites, 0 failing. The 28 Metro Python suites run again on the final code: 0 failing.
+- Files changed: api/metro/ (new caseid, caselist, case_seed, claims; changed audit, cases, chains, db, evidence, routes_p3, scoring, writing, mail/render);
+  frontend/src/metro/ (new CasesList.jsx, lib/p8.js; changed LeadPanel, LeadsTab, SettingsTab, lib/p6.js); api/country_codes.py, JobList.jsx and JobDetail.jsx
+  (two country codes only); tests/metro/ (new test_metro_p8.py, p8-ui.test.js; ten older suites moved to client facts); DESIGN.md 25, METRO_PLAN.md 37, WORKLOG.md.
+- Found and fixed in passing: the venue rule in cases.py never matched (a broken regex); the start-up re-check took over 2 minutes, now 2-3 seconds.
+- Decisions made on my own (need Oleh's OK):
+  a. A case that a wave cannot match is left out, even when that means no case in the whole chain.
+  b. Rewrite flagged removes the old draft of a lead with fewer than 2 usable facts (as Write chains already did).
+  c. A US or Canadian case goes before a European one, and a Ukraine-only case last, named without its place.
+  d. An exclusion needs a reason; excluding a case re-checks its unapproved chains at once.
+  e. A vendor = white-label work for agencies in its title or headline, "trusted by N agencies", or most of its service list; one such service is not enough.
+- Questions for Oleh: are the 14 groups right, above all the ones with different client sites? Should a lead whose wave has no fitting case still be written?
+- What Oleh must do by hand, in this order:
+  1. Restart Metro (falconscout.bat). The first start adds the new case columns, fills the descriptions, excludes the masters-search case and
+     re-checks the 56 chains. The Chains station should then read 55 flagged.
+  2. Settings > IT Force cases > "Check the wording" (24): fix any description that reads wrong. Do this BEFORE the next step, because the rewrite uses these words.
+  3. Leads > the campaign > Chains: rewrite 3-4 flagged leads one by one first (Rewrite in the lead panel) and read them, since the new writer has not met the real model yet.
+  4. Then click "Rewrite flagged (N)" and review what comes back.
+- Suggested next task: read the first rewritten chains and tune the writer on what still gets flagged.
