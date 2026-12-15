@@ -9,6 +9,7 @@ import { Btn, Err, Field, Pill, card, input } from './ui.jsx'
 import { EnrichSettings, FitRules } from './EnrichSettings.jsx'
 import { HunterStatus, LinkedHelperConnection } from './EmailSources.jsx'
 import { MailboxSettings } from './EmailWizard.jsx'
+import CasesList from './CasesList.jsx'
 
 export default function SettingsTab() {
   return (
@@ -19,6 +20,7 @@ export default function SettingsTab() {
       <HunterStatus />
       <EnrichSettings />
       <FitRules />
+      <CasesList />
       <Candidates />
       <PersonaRules />
     </div>

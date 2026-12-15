@@ -2598,6 +2598,33 @@ to L2's case (the approach); the card says which case was left out and why.
   4.2 rating / PageSpeed 50 / 365 days, the "asks for the audit" phrases incl. "go ahead", one draft per lead, up to 5 hooks and a
   hiring opening with no quick win, the Business Profile matched to the company or a by-hand line). See METRO_HANDOFF.md, P7.
 
+### How P8 built it (2026-12-15): one case once, one thread per message, no claim without a case
+- **A case has an identity** (`api/metro/caseid.py`). Two stored pages are the SAME case when they have the same client site or
+  client name, or near-identical client words (stemmed; places, services and filler words left out) with a service in common.
+  fridgefix.us is stored twice (ids 11 and 30) and is one case. 90 pages hold 14 such groups. A chain links an identity once, and a later
+  wave never links it again (`used_identities`, the ledger over every cycle). No other fitting case = NO case, never a swap.
+- **What a case proves = a sector AND a service** (`backed`, from the stored sectors and services). A sector track record in the
+  copy needs that pair; without one the writer gets a safe capability line. `fits` is the one rule for the writer, the checks and
+  "Change case". A case is worded by its stored English `description`, never by its page title; the link goes on those words.
+- **How the niche is chosen now:** from client facts only (logos, case studies, reviews, `clients_niche` hooks not read off a
+  menu). Word counts of an industry menu never choose it (one agency: 60 "saas" words, law-firm logos). One niche and one service per wave:
+  the niche most of the wave's usable facts are about; a fact about another client industry stays out of the wave. No client fact = no
+  niche, and then no case.
+- **A service gap is only LIKELY** (`claims.likely_gap`): 3+ services listed, a services page read, ours not named. It is stored as a
+  `service_gap` hook, drives the angle, and is never recited or asserted. Their own SEO / PPC case study beats it. They sell both =
+  the angle is extra capacity, nothing is pushed.
+- **The checks are pure code** (`api/metro/claims.py`: `check_message`, `check_chain`), merged into `chains.recheck`; every reason
+  names the words. `chains.CHECKS_VERSION` = 3: the first start re-checks every stored chain once and changes no text. The case's own
+  description counts as ONE industry ("a law firm for IT companies" is legal, not legal + tech).
+- **White-label vendors** (an agency whose MAIN offer is white-label work for agencies) are competitors: fit 0 with the reason, no
+  chain, shown as "not a fit". One white-label service in a long list is not enough.
+- **The Cases list** (Settings > IT Force cases, `api/metro/caselist.py`): the description is editable, Exclude needs a reason, and
+  both survive "Read the case pages again". An edit or exclusion re-checks the unapproved chains that link the case. The seed
+  (`case_seed.py`) fills EMPTY fields only and applies Oleh's one exclusion once.
+- **"Rewrite flagged (N)"** (Chains station) takes flagged chains that are not approved, sending or hand-edited. A failed call keeps
+  the old text; fewer than 2 usable facts, or a vendor, removes the old draft.
+- Start-up stays fast because `identities()` is cached by row content (56 chains: over 2 minutes before the cache, 2-3 s after).
+
 ## 26. Catch-up scan: score the backlog with the analyser, best first (owner design 2026-12-08, Task 12)
 
 **Problem.** After a night or a few hours away the feed holds dozens of unread jobs. The owner trusts the analyser's score

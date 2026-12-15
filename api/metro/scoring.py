@@ -228,6 +228,13 @@ def score_lead(s: Session, lead: MetroLead, campaign_type: str, *, rules: dict |
     l1 = evaluate(rs, ctx, 1, skip)
     l2 = evaluate(rs, ctx, 2, skip)
     notes = json.loads(lead.score_notes_json or "{}")
+    # P8 Part G 6: an agency whose MAIN offer is white-label work for other agencies is a competitor: fit 0, with the reason
+    from .claims import white_label_vendor
+    vendor = white_label_vendor(ctx["website"]) if campaign_type == "agency" else None
+    if vendor:
+        l1 = {**l1, "score": 0.0, "not_fit": f"Not a fit: white-label vendor ({vendor})",
+              "matched": [{"id": "white_label_vendor", "label": f"Not a fit: white-label vendor ({vendor})", "points": -50,
+                           "path": "website", "value": None}] + l1["matched"]}
     notes["fit"] = {**l1, "at": (now or utcnow()).strftime("%Y-%m-%dT%H:%M:%SZ")}
     notes["deep"] = {**l2, "at": notes["fit"]["at"]}
     lead.fit_score = l1["score"] if l1["coverage"] > 0 else None

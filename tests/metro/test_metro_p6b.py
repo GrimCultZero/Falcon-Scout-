@@ -147,9 +147,10 @@ for label in ('L2 (job "li_hook"', "hook (email", "approach (email"):
 hook_ln = job_line(p1, "hook (email")
 check(any(x in hook_ln for x in w.DIRECT_NEXT_STEP["reviews"] + w.DIRECT_NEXT_STEP["site_booking"] + w.DIRECT_NEXT_STEP["runs_ads"]),
       "the hook's next-step hint fits the kind of fact it carries")
-check("PROOF" in job_line(p1, 'L2 (job "li_hook"') and "Google Ads for a dental clinic" in p1 and "shoe store" not in p1,
+check(job_line(p1, 'L2 (job "li_hook"').count("CASE for this message") == 1 and "Google Ads for a dental clinic" in p1 and "shoe store" not in p1,
       "the matching case (same niche) is the proof; a case from another niche is not used")
-check("OUR WORK IN THAT NICHE: yes" in p1, "with a dental case we may say we've run Google Ads for dental businesses")
+check("\"we've run Google Ads for dental practices\" is backed" in p1,
+      "P8 Part D 1: with a stored dental Google Ads case we may say we've run Google Ads for dental practices")
 
 # ═════════════ A. the mini-audit only later ═════════════
 e3 = job_line(p1, "value (email")
@@ -225,8 +226,8 @@ check(w.style_rules_text("Artem") == w.style_rules_text("Artem", "agency") and "
 
 # ═════════════ T. the agency prompt is unchanged ═════════════
 pa, ctxa = prompt_of(ada)
-check("OUR VIEW (what WE see in our own work with accounts like those" in pa and "behind-the-scenes" in pa and "[AUDIT]" not in pa and "WHY IT COSTS THEM" not in pa and "THE OFFER (in the approach email only" in pa
-      and "never explain\ntheir clients' customers" in pa, "the agency prompt keeps its own rules (no direct words, no AUDIT mark)")
+check("OUR VIEW (what WE see in our own work with accounts like those" not in pa and w.NO_TIP_AGENCY in pa and "behind-the-scenes" in pa and "[AUDIT]" not in pa and "WHY IT COSTS THEM" not in pa and "THE OFFER (in the approach email only" in pa
+      , "the agency prompt keeps its own rules (no direct words, no AUDIT mark); P8 Part G 1: no niche tip, no OUR VIEW")
 check(not any(x.get("audit") for x in ctxa["plan"]["steps"]), "agency plans carry no audit mark")
 
 print(f"\n{'ALL PASS' if not bad else f'{bad} FAILED'}")

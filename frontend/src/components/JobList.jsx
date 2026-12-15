@@ -66,7 +66,7 @@ function getCountryCode(country) {
     NOR:'no',OMN:'om',PAK:'pk',PAN:'pa',PRY:'py',PER:'pe',PHL:'ph',POL:'pl',PRT:'pt',QAT:'qa',
     ROU:'ro',RUS:'ru',SAU:'sa',SRB:'rs',SGP:'sg',SVK:'sk',SVN:'si',ZAF:'za',KOR:'kr',ESP:'es',
     LKA:'lk',SWE:'se',CHE:'ch',TWN:'tw',TZA:'tz',THA:'th',TUN:'tn',TUR:'tr',UGA:'ug',UKR:'ua',
-    ARE:'ae',GBR:'gb',USA:'us',URY:'uy',UZB:'uz',VEN:'ve',VNM:'vn',ZWE:'zw',
+    ARE:'ae',GBR:'gb',USA:'us',URY:'uy',UZB:'uz',VEN:'ve',VNM:'vn',ZWE:'zw',FJI:'fj',PSE:'ps',
   }
   return alpha3[String(country).trim().toUpperCase()] || null
 }

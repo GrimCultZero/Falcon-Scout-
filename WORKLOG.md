@@ -11920,3 +11920,14 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   the live bundle carries the BUILD POSTING block and the 150-220 length line. The 8 owner decisions in REPORT 2026-12-14 late
   (28097 many-asks cap, the $40/hr build anchor, 24950 with no case, 131 with three builds, the 25 lecture hits, the 28898 premise,
   the 38% figure) stay open.
+
+## 2026-12-15: Metro P8, no repeated case, one thread per message, no claim without a case (metro/phase-8)
+- Built: case identity + cross-wave ledger (`caseid.py`), the P8 checks (`claims.py`), descriptions and sectors for all 90 cases
+  (`case_seed.py`), the writer rewired around one niche + one service per wave, Settings > IT Force cases (edit / exclude), "Rewrite
+  flagged (N)", white-label vendors as not a fit. DESIGN 25 "How P8 built it".
+- On a copy of the live data ALL 56 written chains fail the new checks (17 touch-flagged before). Expected: they were written by the old writer.
+- Found and fixed: the venue regex in cases.py held backspace bytes instead of `\b` and never matched; the start-up re-check took
+  over 2 minutes (identities computed again per chain), now 2-3 s; "a law firm for IT companies" was read as two industries; "as well as"
+  was read as a dangling "too"; Fiji and Palestine were missing from the feed's country codes (c139e40).
+- Not proven: the new writer has not been run with the real model (tests use stand-ins, the browser check was offline).
+- Gotcha: a long heredoc does not fit the Windows shell; write the file with the Write tool.

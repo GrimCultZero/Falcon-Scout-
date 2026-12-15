@@ -66,7 +66,7 @@ client = TestClient(app)
 S = lambda: Session(mdb.get_engine())           # noqa: E731
 NOW = datetime.utcnow()
 TODAY = kyiv_today()
-FACTS = [("Most of their clients are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.niches"),
+FACTS = [("Most of their client logos are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.client_logos"),
          ("They publish a case study for a regional roofing company.", "case_study", "website.case_studies"),
          ("They carry the HubSpot Solutions Partner badge.", "partner_badge", "website.partners")]
 

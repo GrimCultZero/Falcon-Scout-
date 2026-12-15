@@ -30,6 +30,7 @@ import MetroLine from './MetroLine.jsx'
 import WavesBox from './WavesBox.jsx'
 import LineCheckBox from './LineCheckBox.jsx'
 import { LINE_TONE, lineNote, stateParts } from '../lib/p6.js'
+import { rewriteButton } from '../lib/p8.js'
 import { CHAIN_FILTER, readStep, runningSegments, stepCounts, stepNeeded, stepToOpen, writeStep } from '../lib/p4c.js'
 
 const store = typeof window !== 'undefined' ? window.localStorage : null
@@ -229,7 +230,18 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
     window.dispatchEvent(new Event('metro-progress'))
     return r.started ? undefined : { kind: 'warn', text: `Chains were not started: ${r.reason || 'the backend refused'}` }
   }
-  const importCases = async () => { await api('/cases/import', { method: 'POST' }); load(); return undefined }
+  // P8: the flagged chains written again (never an approved, sending or hand-edited one; the backend picks them)
+  const rewriteFlagged = async () => {
+    const r = await api(`/campaigns/${campaignId}/chains/rewrite-flagged`, { method: 'POST' })
+    window.dispatchEvent(new Event('metro-progress'))
+    return r.started ? undefined : { kind: 'warn', text: `Nothing was rewritten: ${r.reason || 'the backend refused'}` }
+  }
+  const rewriteBtn = rewriteButton(chainSum)
+  const importCases = async () => {
+    const r = await api('/cases/import', { method: 'POST' })
+    window.dispatchEvent(new Event('metro-progress')); load()
+    return r.started ? undefined : { kind: 'warn', text: r.reason || 'Nothing was started' }
+  }
   const readLogos = async () => {
     const r = await api(`/campaigns/${campaignId}/logos`, { method: 'POST' })
     window.dispatchEvent(new Event('metro-progress'))
@@ -346,8 +358,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
               <Btn small onClick={writeChains} disabled={!ticked.size && chainsBtn.disabled} data-testid="write-chains"
                 title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. Every wave is 3 messages (working days 0 / 4 / 9) and needs 2 new facts. A lead connected on LinkedIn gets LinkedIn first (the LinkedIn wave of 3), and the email wave of 3 only if there is no reply, on different facts. After that the lead rests. Never rewrites an approved wave or emails you edited. Nothing is sent.">
                 {chainsBtn.label}</Btn>
+              {rewriteBtn && <Btn small kind="secondary" onClick={rewriteFlagged} data-testid="rewrite-flagged" title={rewriteBtn.title}>{rewriteBtn.label}</Btn>}
               <MoreMenu testid="write-more">
-                <Btn small kind="ghost" onClick={importCases} data-testid="import-cases" title="Read itforce.ua/en/cases and store every English case with its industry tags. The chain attaches one, chosen by code.">
+                <Btn small kind="ghost" onClick={importCases} data-testid="import-cases" title="Read itforce.ua/en/cases and every case's own page (about 3 minutes). Excluded cases and edited descriptions stay as they are: Settings > IT Force cases.">
                   {cases ? `Read the case pages again (${cases} stored)` : 'Import IT Force case pages'}</Btn>
               </MoreMenu>
             </div>

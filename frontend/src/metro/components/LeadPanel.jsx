@@ -357,7 +357,7 @@ export function CasePicker({ leadId, chain, onChanged }) {
     const r = await api(`/leads/${leadId}/chain/case`, { method: 'POST', json: { case_id: id } })
     onChanged?.(r.chain)
     setOpen(false)
-    return r.case ? `Case under the approach email: ${r.case.title}` : 'No case attached (nothing matches; pick one from the list)'
+    return r.case ? `Case attached: ${r.case.description || r.case.title}. The text still names the old one: Rewrite words it` : 'No case attached (nothing matches; pick one from the list)'
   }
   return (
     <div style={{ fontSize: 12, margin: '4px 0 8px' }} data-testid="case-picker">
@@ -386,8 +386,9 @@ export function CasePicker({ leadId, chain, onChanged }) {
 function CaseRow({ c, on, onPick }) {
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid rgba(0,86,105,0.08)' }} data-testid="case-option">
-      <div style={{ flex: 1, minWidth: 0 }}>{c.title}<div style={muted}>{c.why}{c.country ? ` · ${c.country}` : ''}</div></div>
-      {on ? <Pill color={METRO.teal}>attached</Pill> : <Btn small kind="ghost" onClick={onPick}>Use</Btn>}
+      <div style={{ flex: 1, minWidth: 0 }}>{c.title}<div style={muted}>{c.description ? `“${c.description}” · ` : ''}{c.why}{c.country ? ` · ${c.country}` : ''}</div></div>
+      {on ? <Pill color={METRO.teal}>attached</Pill> : c.used ? <span style={muted} title="The same case (or another page of the same client) is never linked twice">{c.used}</span>
+        : <Btn small kind="ghost" onClick={onPick}>Use</Btn>}
     </div>
   )
 }

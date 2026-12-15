@@ -80,7 +80,7 @@ export function liDone(chain) {
 // chainStatesLine; `chip` = the Review chains chip it opens (null = no chip shows these leads: due / resting are on the Waves box).
 const STATE_PARTS = [['written', 'ready to review', 'review'], ['issues', 'flagged', 'flagged'], ['approved', 'approved', 'approved'],
   ['held', 'held (same company)', 'held'], ['ready', 'ready to write', 'not_written'], ['waiting', 'waiting for a channel', 'waiting'],
-  ['none', 'not written yet', 'not_written'], ['due', 'due for a new wave', null], ['resting', 'resting after their wave', null]]
+  ['none', 'not written yet', 'not_written'], ['not_fit', 'not a fit (white-label vendor)', 'not_written'], ['due', 'due for a new wave', null], ['resting', 'resting after their wave', null]]
 export function stateParts(states = {}) {
   return STATE_PARTS.filter(([k]) => (states[k] || 0) > 0).map(([k, words, chip]) => ({ key: k, text: `${states[k]} ${words}`, chip }))
 }

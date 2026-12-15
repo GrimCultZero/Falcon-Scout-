@@ -79,13 +79,16 @@ def with_case(text: str, case: dict | None, job: str | None = None) -> str:
         return text
     title = str(case.get("title") or "").strip()
     nat = natural_title(title)
-    for phrase in (title, nat):
+    # P8 Part F 1: the message names the case in its stored English description (the link goes on those words); the title and
+    # its natural form are found too (drafts written before P8)
+    for phrase in (str(case.get("description") or "").strip(), title, nat):
         if phrase:
             m = re.search(re.escape(phrase), text, re.I)
             if m:                              # the model named the case itself: that phrase is the link
                 return text[:m.start()] + A_OPEN + text[m.start():m.end()] + A_CLOSE + text[m.end():]
     paras = text.split("\n\n")
-    sentence = (LEADIN.get(job or "", LEADIN_DEFAULT)) + A_OPEN + nat + A_CLOSE + "."
+    # a draft that does not name its case gets the old lead-in sentence (P5); the P8 chain check flags it ("case_wording")
+    sentence = (LEADIN.get(job or "", LEADIN_DEFAULT)) + A_OPEN + (str(case.get("description") or "").strip() or nat) + A_CLOSE + "."
     at = len(paras)
     if paras and _is_signoff(paras[-1]):
         at -= 1                                # before the sign-off

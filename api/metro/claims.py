@@ -1,0 +1,512 @@
+"""P8 (Oleh, 8-15 Dec): what a message may CLAIM, which case it may carry, and the wording it must never use. CODE checks it; the
+prompt only asks. Every flag here makes the chain "Do not send as is", with the hit shown on the card. PURE: no database, no
+network (chains.recheck gathers the inputs).
+
+Per message:
+  * Part B: self-narration ("made me want to", their clients "made" us ...), vague fillers, hedged relevance lines, Metro's own
+    counting ("the niche you name most"), L3 gimmicks, the cheesy intro lines, the fixed niche tip lines of the agency line, more
+    than one delivery detail;
+  * Part B 4: a case named or announced in two sentences; a case not named in its stored English description;
+  * Part D: a sector track record ("we've run SEO for law firms") with no stored case for that sector AND service; a Google Ads
+    idea (budget, spend, bids, paid clicks, search terms) in an SEO sentence or an SEO idea (rankings, organic, backlinks) in a
+    Google Ads one;
+  * Part E: more than one client industry in a message, "too" / "also" about an industry not mentioned before, two services in
+    one message, a service gap ASSERTED ("you don't offer SEO"), a service pushed on an agency that sells both, a linked case that
+    does not fit the message's industry and service;
+  * Part F: "your <industry> clients" with no client fact of theirs in that industry (logos, case studies, reviews; a menu page
+    is not one), an excluded case;
+  * Part G: an echo fact or an absence as the opening line, a personal life fact, "Google Ads and SEO" when the angle is one
+    service, a hedged "Google Ads or SEO" claim, the subject's case and brand, Ukraine named in the copy, a transliterated case
+    address on LinkedIn.
+Per chain: one case IDENTITY linked twice (this wave, the other wave, or an earlier wave of the lead: caseid.py), more than one
+client niche in a wave, the time zone line / "behind a few agencies" / the pilot audit more than once in a wave.
+"""
+from __future__ import annotations
+
+import re
+
+from . import caseid
+from . import writing as w
+
+# ───────────────────────── words ─────────────────────────
+PPC_NAME = re.compile(r"\bgoogle ads\b|\bppc\b|\bpaid search\b|\badwords\b|\bads side\b|\bsearch ads\b|\bshopping ads\b|\bperformance max\b|"
+                      r"\bpmax\b|\bad accounts?\b", re.I)
+SEO_NAME = re.compile(r"\bseo\b|\bsearch engine optimi[sz]ation\b|\borganic search\b", re.I)
+PPC_IDEA = re.compile(r"\bbudgets?\b|\bad spend\b|\bspend(?:ing)?\b|\bbids?\b|\bbidding\b|\bpaid clicks?\b|\bclicks? (?:are|is|get|cost)\b|"
+                      r"\bexpensive clicks?\b|\bcost per click\b|\bcpc\b|\bwasted (?:spend|budget|money)\b|\bsearch terms?\b|"
+                      r"\bnegative keywords?\b|\bproduct feed\b|\bshopping\b|\bquality score\b|\broas\b|\bcost per lead\b", re.I)
+SEO_IDEA = re.compile(r"\brankings?\b|\brank(?:s|ed)? (?:on|in|for|higher|first)\b|\borganic\b|\bbacklinks?\b|\blink building\b|"
+                      r"\bsearch console\b|\bon-page\b|\bindexing\b", re.I)
+# the role phrase naming both services: allowed only when the angle is capacity on both (Part G 8)
+ROLE_BOTH = re.compile(r"\b(?:google ads|ppc) and seo\b|\bseo and (?:google ads|ppc)\b|\bsearch and seo\b", re.I)
+HEDGED_BOTH = re.compile(r"\b(?:we|we've|we have|we've run|our team)\b[^.?!\n]{0,40}\b(?:google ads|ppc|seo) or (?:google ads|ppc|seo)\b", re.I)
+# a claim about OUR work: a track record ("we've run SEO for ...", "we do Google Ads for ...") or what we see in it
+CLAIM = re.compile(r"\b(?:we(?:'ve| have)?(?: been| also| already| mostly| usually| often)?|our team(?:'s| has)?|i've)\s+"
+                   r"(?:run|ran|running|done|did|doing|worked|work|handled|handle|managed|manage|built|grown|grew|helped|help|delivered|"
+                   r"deliver|do|see|find|spend|focus|look after|looked after)\b|\bour (?:effort|work|time)\b|\bin (?:[\w/&'-]+ ){1,3}accounts\b",
+                   re.I)
+# industry words in a message (cases.NICHE_TEXT with whole-word starts, plus the words a message uses for them)
+_EXTRA_NICHE = {"saas / tech": r"\btech\b|\bit companies\b", "legal": r"\blaw\b|\blaw firms?\b|\blawyers?\b",
+                "home services": r"\bhome[- ]service|\brepair\b|\bmovers?\b|\bhousehold\b", "e-commerce": r"\bstores?\b",
+                "real estate": r"\bdevelopers? of\b|\bresidential\b", "medical": r"\bpractices?\b(?= in medic)|\bpatients?\b"}
+
+
+def _niche_rx() -> dict[str, re.Pattern]:
+    from .cases import NICHE_TEXT
+    out = {}
+    for k, v in NICHE_TEXT.items():
+        if k == "entertainment":
+            v = r"entertainment|gaming|\bevents\b"       # never the "event" inside "prevent"
+        out[k] = re.compile(r"\b(?:" + v + ")" + ("|" + _EXTRA_NICHE[k] if k in _EXTRA_NICHE else ""), re.I)
+    return out
+
+
+NICHE_RX = _niche_rx()
+# words that name an industry only inside another phrase ("online store" is the wording of a case of ours, not their industry)
+_NOT_INDUSTRY = re.compile(r"\b(?:google|search|ads?|seo|agency|agencies|marketing|accounts?)\b", re.I)
+
+
+def niches_named(text: str) -> list[str]:
+    """The client industries a text names (cases.NICHE_TAGS keys), in order of first mention. Pure."""
+    hits = []
+    for k, rx in NICHE_RX.items():
+        m = rx.search(text or "")
+        if m:
+            hits.append((m.start(), k))
+    return [k for _, k in sorted(hits)]
+
+
+def niches_with_case(text: str, case: dict | None) -> list[str]:
+    """The industries a text names; the case's own description counts as its first sector (a "law firm for IT companies" is one
+    client, not two industries). Pure."""
+    words = caseid.wording(case) if case else ""
+    if not words or words.lower() not in (text or "").lower():
+        return niches_named(text)
+    secs = caseid.case_sectors(case)
+    return niches_named(re.sub(re.escape(words), " ", text, flags=re.I)) + ([secs[0]] if secs else [])
+
+
+def families(niches: list[str]) -> list[str]:
+    out = []
+    for n in niches:
+        f = caseid.family(n)
+        if f and f not in out:
+            out.append(f)
+    return out
+
+
+def services_named(text: str) -> set[str]:
+    """{ppc, seo} a text is about: by name or by an idea of that service; the role phrase naming both is left out."""
+    t = ROLE_BOTH.sub(" ", text or "")
+    out = set()
+    if PPC_NAME.search(t) or PPC_IDEA.search(t):
+        out.add("ppc")
+    if SEO_NAME.search(t) or SEO_IDEA.search(t):
+        out.add("seo")
+    return out
+
+
+SVC_LABEL = {"ppc": "Google Ads", "seo": "SEO"}
+
+# ───────────────────────── Part E 6 / G 3 / G 4 / G 5: facts that are never an opener ─────────────────────────
+GAP_ASSERT = re.compile(r"\b(?:you|they|your (?:team|agency|site|services?)|[A-Z][\w&'-]+)\s+(?:don't|do not|doesn't|does not|isn't|is not|aren't|"
+                        r"are not|never)\s+(?:offer|offering|do|doing|sell|selling|provide|run|running|cover|list|have|handle)\b[^.?!\n]{0,30}"
+                        r"\b(?:seo|google ads|ppc|paid search|search)\b|\b(?:since|as|because) you (?:don't|do not)\b|"
+                        r"\bbut not (?:seo|search|paid search|google ads|ppc)\b|\bno (?:seo|paid search|google ads|ppc)\b(?! (?:team|work|accounts?))|"
+                        r"\b(?:seo|google ads|ppc|paid search|search) (?:is|are) (?:missing|absent|not (?:there|on (?:the|your) list))\b|"
+                        r"\bmissing (?:seo|search|google ads|ppc|paid search)\b|\bwithout (?:seo|search|google ads|ppc|paid search)\b", re.I)
+PUSH = re.compile(r"\b(?:add|start offering|bring in|launch|you(?:'d| would)? need|you should (?:add|offer))\s+(?:seo|google ads|ppc|paid search)\b|"
+                  r"\bso you can offer (?:search|seo|google ads|ppc|paid search)\b", re.I)
+ECHO_OPENER = re.compile(r"\byour (?:services?|service list|service page|site|website|menu|industr(?:y|ies) page)\b[^.?!\n]{0,40}"
+                         r"\b(?:cover|covers|include|includes|list|lists|leans?|already)\b|\byour service list\b|\bgets a single line\b|"
+                         r"\b(?:your|the) (?:services|industries) (?:page|menu)\b", re.I)
+ABSENCE = re.compile(r"\bno (?:google )?ads? (?:turned up|running|showed?|found|at all)|\bzero\b|\b(?:isn't|is not|aren't|are not|not) running (?:any|google)\b|"
+                     r"\blists? no\b|\bno (?:google )?partner badge\b|\b(?:doesn't|does not|don't|do not) (?:run|list|show) (?:any|a |google)|"
+                     r"\bnone (?:turned up|showed|running)\b|\bwithout (?:a|any) (?:google|partner|ads?)\b", re.I)
+PERSONAL = re.compile(r"\bcitizen(?:ship)?\b|\bimmigra|\bborn (?:in|and raised)\b|\bgrew up\b|\braised in\b|\bmoved (?:to|from) (?:the )?[A-Z]|"
+                      r"\b(?:his|her|their|your) (?:wife|husband|kids|children|family|son|daughter|mom|dad|mother|father|health)\b|"
+                      r"\byears old\b|\bdiagnos|\bcancer\b|\bpregnan|\bnative of\b|\bvirtual assistant\b|\bwhere (?:you|they) (?:grew up|are from)\b|"
+                      r"\b(?:religio|faith\b|church\b)", re.I)
+# the paths of a hook that is a CLIENT fact of theirs (Part F 2, G 7): their logos, case studies, reviews or testimonials
+CLIENT_PATHS = ("website.client_logos", "website.case_studies", "website.testimonials", "website.reviews", "reviews")
+# the paths of an ECHO fact (Part G 3): their own service list, niche menu or tagline read back to them
+ECHO_PATHS = ("website.services", "website.industries", "website.niches", "website.title", "website.meta_description", "website.h1",
+              "website.marketing_terms", "linkedhelper.company.description")
+YOUR_CLIENTS = re.compile(r"\byour\b(?:\s+[\w/&'-]+){0,4}?\s+clients\b(?:\s+(?:in|from)\s+[\w/&'-]+(?:\s+[\w/&'-]+){0,2})?|"
+                          r"\byou (?:work with|serve)\s+(?:a lot of\s+|many\s+|several\s+|mostly\s+)?[\w/&'-]+(?:\s+[\w/&'-]+){0,2}", re.I)
+UKRAINE = re.compile(r"\bukrain\w*|\bkyiv\b|\bkiev\b|\bkharkiv\b|\blviv\b|\bodes+a\b|\bdnipro\b", re.I)
+TOO_ALSO = re.compile(r"\btoo\b|\balso\b|\bas well\b(?!\s+as\b)", re.I)
+# Part B 4: a sentence that announces or describes a case (the second one is the hit)
+CASE_ANNOUNCE = re.compile(r"\bhere(?:'s| is) (?:another|a similar|one more|one|a)\b[^.?!\n]{0,30}\b(?:case|project|one of ours|example)\b|"
+                           r"\banother one of ours\b|\b(?:one more|another|a similar) (?:project|case|piece of (?:our )?work)\b|"
+                           r"\bproject of ours\b|\bcase of ours\b|\bone of our (?:projects|cases)\b|^\s*it was\b|\bthat (?:project|case)\b|"
+                           r"\bthis (?:project|case)\b", re.I)
+SUBJECT_FROM_US = re.compile(r"\bfrom us\b", re.I)
+
+
+def is_client_fact(h: dict) -> bool:
+    paths = h.get("paths") or []
+    return any(p.startswith(CLIENT_PATHS) or "review" in p or "testimonial" in p for p in paths) or h.get("kind") == "case_study"
+
+
+def is_echo_fact(h: dict) -> bool:
+    """A fact that is only their own service list / niche menu / tagline (Part G 3)."""
+    kind = h.get("kind") or ""
+    paths = [p for p in h.get("paths") or [] if p]
+    if kind in ("services", "service_gap"):
+        return True
+    return kind == "clients_niche" and bool(paths) and all(p in ECHO_PATHS or p == "website.geo_phrases" for p in paths)
+
+
+def is_absence_fact(text: str) -> bool:
+    return bool(ABSENCE.search(text or ""))
+
+
+def is_personal_fact(text: str) -> bool:
+    return bool(PERSONAL.search(text or ""))
+
+
+def client_niches(hooks: dict[int, dict], scan: dict | None = None) -> list[str]:
+    """Part E 5 / G 7: the client niches their CLIENT facts show (logos, case studies, reviews), most shown first. A menu page,
+    a niche word count or their own description is never one."""
+    texts = [h.get("fact") or "" for h in hooks.values() if is_client_fact(h)]
+    for k in ("client_logos", "case_studies"):
+        texts += [str(x) for x in (scan or {}).get(k) or []]
+    counts: dict[str, int] = {}
+    for t in texts:
+        for n in niches_named(t):
+            counts[n] = counts.get(n, 0) + 1
+    return [n for n, _ in sorted(counts.items(), key=lambda kv: -kv[1])]
+
+
+# ───────────────────────── Part G 6: a vendor TO agencies is a competitor, not a prospect ─────────────────────────
+WL_OFFER = re.compile(r"white[- ]label\b|\bwholesale (?:seo|ppc|marketing|link)|\bprivate[- ]label (?:seo|ppc)|\breseller (?:program|seo|ppc)|"
+                      r"\bfor (?:other )?agencies\b", re.I)
+# "Trusted by 500+ agencies": marketing agencies only (never "300+ government agencies"); it may sit anywhere in the scan's texts
+WL_COUNT = re.compile(r"\b(?:trusted by|serving|partner(?:ed)? (?:to|with)|work(?:ing)? with) (?:over )?\d[\d,]*\+? "
+                      r"(?:(?:digital|marketing|partner|seo|advertising|creative|ppc|web) ){0,2}agencies\b", re.I)
+
+
+def white_label_vendor(scan: dict | None, description: str | None = None) -> str | None:
+    """The evidence when the agency's MAIN offer is white-label / wholesale work for other agencies (Selfcraft: "White Label
+    Link Building", "trusted by 500+ agencies"), else None: its title or headline says so, most of its listed services are
+    white-label, or it counts the AGENCIES it works for anywhere on the pages read or in its description. One "white label" among
+    an agency's services is no such sign: many prospects offer it on the side. Pure."""
+    scan = scan or {}
+    head = " | ".join(str(scan.get(k) or "") for k in ("title", "meta_description", "h1"))
+    m = WL_OFFER.search(head)
+    if m and re.search(r"white[- ]label|wholesale|private[- ]label|reseller|agencies", m.group(0), re.I):
+        return f'its site headline says "{m.group(0).strip()}"'
+    svcs = [str(x) for x in scan.get("services") or []]
+    wl = [x for x in svcs if re.search(r"white[- ]label|wholesale|private[- ]label|reseller", x, re.I)]
+    if svcs and len(wl) * 2 >= len(svcs) and wl:
+        return f"{len(wl)} of its {len(svcs)} listed services are white-label ({wl[0]})"
+    texts = [x for v in scan.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)]
+    for where, hay in (("site", texts), ("description", [str(description or "")])):
+        m = next((y for y in (WL_COUNT.search(x) for x in hay) if y), None)
+        if m:
+            return f'its {where} says "{m.group(0)}"'
+    return None
+
+
+# ───────────────────────── one message ─────────────────────────
+
+def _f(rule: str, text: str) -> dict:
+    return {"rule": rule, "text": text}
+
+
+def _sents(text: str) -> list[str]:
+    out = []
+    for para in re.split(r"\n\s*\n", text or ""):
+        out += [x for x in w.split_sentences(para.replace("\n", " ")) if x.strip()]
+    return out
+
+
+def _content(t: dict, sender: str) -> str:
+    """The message without greeting and sign-off."""
+    body = str(t.get("body") or "")
+    if t.get("channel") == "email":
+        return "\n\n".join(w.split_email(body, sender))
+    return "\n\n".join(w._li_paras(body))
+
+
+def phrase_hits(text: str) -> list[dict]:
+    """The P8 phrase lists (writing.py), case-insensitively; every hit named."""
+    low = str(text or "").replace("’", "'").lower()
+    flags = []
+    for x in w.SELF_NARRATION:
+        if re.search(rf"(?<![a-z]){re.escape(x)}(?![a-z])", low):
+            flags.append(_f("self_narration", f'narrates our own motive ("{x}"): introduce the work plainly, one fact and the link'))
+            break
+    m = w.SELF_MADE.search(text or "")
+    if m and not flags:
+        flags.append(_f("self_narration", f'their clients or work "made" us do something ("{m.group(0)}")'))
+    for x in w.VAGUE_FILLERS:
+        if re.search(rf"(?<![a-z]){re.escape(x)}(?![a-z])", low):
+            flags.append(_f("filler", f'a vague filler ("{x}"): one concrete fact instead'))
+            break
+    for x in w.HEDGED_RELEVANCE:
+        if x in low:
+            flags.append(_f("hedged", f'a hedged relevance line ("{x}")'))
+            break
+    m = w.METRO_COUNTING.search(text or "")
+    if m:
+        flags.append(_f("counting", f'Metro\'s own counting in the copy ("{m.group(0)}"): say whom they work with plainly'))
+    for x in w.L3_GIMMICKS:
+        if x in low:
+            flags.append(_f("gimmick", f'a gimmick or filler ("{x}"): one plain line of offer and an easy reply'))
+            break
+    for x in w.INTRO_CHEESY:
+        if x in low:
+            flags.append(_f("cheesy", f'a cheesy or date-bound line ("{x}")'))
+            break
+    return flags
+
+
+def check_message(t: dict, ctx: dict) -> list[dict]:
+    """Flags for one message. t = {step, job, channel, subject, body (the model's text, no case line), hook_ids, case (dict or
+    None), wave, segment}. ctx (chains.claims_context) = {backed, client_niches, hooks, niche, service, sells_both, gap,
+    company, proper, sender}."""
+    sender = ctx.get("sender") or "Artem"
+    job = t.get("job")
+    seg = t.get("segment") or ctx.get("segment") or "agency"
+    body = str(t.get("body") or "")
+    subject = str(t.get("subject") or "")
+    text = _content(t, sender)
+    flags = phrase_hits(subject + "\n" + text)
+    if job == "intro":
+        if not re.match(r"^\s*Hi\b", body):
+            flags.append(_f("greeting", 'the LinkedIn intro opens with "Hi <first name>,"'))
+        comp = str(ctx.get("company") or "").strip()
+        if comp and len(re.findall(re.escape(comp), body, re.I)) > 1:
+            flags.append(_f("intro_company", "the intro names the company twice"))
+        return flags
+    if job == "pointer":
+        return flags
+    sents = _sents(text)
+    hooks = ctx.get("hooks") or {}
+    fact_hooks = [hooks[i] for i in t.get("hook_ids") or [] if i in hooks]
+    case = t.get("case")
+    # ── Part G 1: the fixed niche tip lines (agency line) and the delivery details
+    if seg == "agency":
+        m = w.TEMPLATE_LINES.search(text)
+        if m:
+            flags.append(_f("template", f'a fixed niche tip line every chain had ("{m.group(0)}"): agencies know their niche'))
+    kinds = [k for k, rx in w.DELIVERY_DETAILS.items() if rx.search(text)]
+    if len(kinds) > 1:
+        flags.append(_f("delivery_many", f"{len(kinds)} delivery details in one message ({', '.join(k.replace('_', ' ') for k in kinds)}): one at most"))
+    # ── Part G 3 / G 4 / G 5: the opening fact
+    first = sents[0] if sents else ""
+    for h in fact_hooks:
+        if is_echo_fact(h) and job in ("hook", "li_hook", "approach", "li_close"):
+            flags.append(_f("echo", "the message's fact is their own service list or niche menu read back to them: a fact must be "
+                                    "specific (a named client, a published result, a launch, a hire, a post)"))
+            break
+    if not any(x["rule"] == "echo" for x in flags) and ECHO_OPENER.search(first):
+        flags.append(_f("echo", f'opens on their own service list or menu ("{ECHO_OPENER.search(first).group(0)}")'))
+    if ABSENCE.search(first) or any(is_absence_fact(h.get("fact") or "") for h in fact_hooks):
+        flags.append(_f("absence", "opens on something they do NOT have or do: a missing thing may drive the angle, never be stated"))
+    m = PERSONAL.search(text)
+    if m or any(is_personal_fact(h.get("fact") or "") for h in fact_hooks):
+        flags.append(_f("personal", f'a personal life fact ("{m.group(0) if m else "in the fact it carries"}"): work facts only'))
+    # ── Part E 6: a gap asserted, a service pushed on an agency that sells both
+    for snt in sents:
+        m = GAP_ASSERT.search(snt)
+        if m:
+            flags.append(_f("gap_assert", f'asserts a service they do not sell ("{m.group(0)}"): offer and ask, never assert'))
+            break
+    if seg == "agency" and ctx.get("sells_both"):
+        m = PUSH.search(text)
+        if m:
+            flags.append(_f("push", f'pushes a service they already sell ("{m.group(0)}"): the angle is extra capacity'))
+    # ── services: one per message (E 6), "Google Ads and SEO" only for capacity on both (G 8), no hedged "or" claim (G 11)
+    named = services_named(text)
+    if seg == "agency" and len(named) > 1:
+        flags.append(_f("two_services", "two services in one message (Google Ads and SEO ideas): the fact, the offer and the case "
+                                        "are all Google Ads or all SEO"))
+    if seg == "agency" and ROLE_BOTH.search(text) and ctx.get("service") in ("ppc", "seo"):
+        flags.append(_f("role_both", f'says "{ROLE_BOTH.search(text).group(0)}" but the angle is {SVC_LABEL[ctx["service"]]} only'))
+    m = HEDGED_BOTH.search(text)
+    if m:
+        flags.append(_f("hedged_claim", f'a hedged claim ("{m.group(0)}"): name the one service a stored case backs'))
+    # ── Part D 1 / D 2 / E 2: claims, services and industries sentence by sentence
+    backed = ctx.get("backed") or set()
+    current_svc, seen_niches = None, []
+    for snt in sents:
+        sn = ROLE_BOTH.sub(" ", snt)
+        names = ({"ppc"} if PPC_NAME.search(sn) else set()) | ({"seo"} if SEO_NAME.search(sn) else set())
+        if len(names) == 1:
+            current_svc = next(iter(names))
+        elif len(names) > 1:
+            current_svc = None
+        ideas = ({"ppc"} if PPC_IDEA.search(sn) else set()) | ({"seo"} if SEO_IDEA.search(sn) else set())
+        # D 2: a Google Ads idea in an SEO sentence (named here, or the service the message is on), and the other way round
+        if current_svc == "seo" and "ppc" in ideas and "ppc" not in names:
+            flags.append(_f("service_mix", f'a Google Ads idea in an SEO sentence ("{PPC_IDEA.search(sn).group(0)}")'))
+        elif current_svc == "ppc" and "seo" in ideas and "seo" not in names:
+            flags.append(_f("service_mix", f'an SEO idea in a Google Ads sentence ("{SEO_IDEA.search(sn).group(0)}")'))
+        here_all = niches_with_case(snt, case)
+        # E 2: "too" / "also" about an industry nobody mentioned before
+        if TOO_ALSO.search(snt):
+            new = [n for n in here_all if caseid.family(n) not in {caseid.family(x) for x in seen_niches}]
+            if new:
+                flags.append(_f("dangling_too", f'"{TOO_ALSO.search(snt).group(0)}" about {caseid.NICHE_WORDS.get(new[0], new[0])} '
+                                                f'with no earlier mention of it'))
+        # D 1: a track record for a sector needs a stored case of that sector AND that service
+        if CLAIM.search(snt):
+            by_fam: dict = {}
+            for n in here_all:                     # "dental clinics" is one sector (dental), not dental and medical
+                by_fam.setdefault(caseid.family(n), n)
+            secs = list(by_fam.values()) or ([seen_niches[-1]] if seen_niches and re.search(r"\b(?:accounts?|firms?|clients?|businesses|practices|those)\b", snt, re.I) else [])
+            svcs = names or ideas or ({current_svc} if current_svc else set())
+            for sec in secs:
+                if sec not in caseid.FAMILY and sec not in caseid.NICHE_WORDS:
+                    continue
+                if svcs:
+                    for svc in sorted(svcs):
+                        if not caseid.is_backed(backed, sec, svc):
+                            flags.append(_f("unbacked", f'"{snt.strip()[:90]}": no stored case for {sec} + {SVC_LABEL[svc]}'))
+                elif not (caseid.is_backed(backed, sec, "ppc") or caseid.is_backed(backed, sec, "seo")):
+                    flags.append(_f("unbacked", f'"{snt.strip()[:90]}": no stored case for {sec}'))
+        for n in here_all:
+            if n not in seen_niches:
+                seen_niches.append(n)
+    fams = families(seen_niches)
+    if len(fams) > 1:
+        flags.append(_f("two_industries", f"opens on {fams[0]}, then talks about {fams[1]}: one client industry per message"))
+    elif fams and ctx.get("niche") and caseid.family(ctx["niche"]) not in fams and seg == "agency":
+        flags.append(_f("off_niche", f"talks about {fams[0]}, but the wave is about their {ctx['niche']} clients"))
+    # ── Part F 2: "your <industry> clients" needs a client fact of theirs in that industry
+    cn = {caseid.family(x) for x in ctx.get("client_niches") or []}
+    for m in YOUR_CLIENTS.finditer(text):
+        phrase = m.group(0)
+        for n in niches_named(phrase):
+            if caseid.family(n) not in cn:
+                flags.append(_f("their_clients", f'"{phrase.strip()}": no client fact of theirs in {n} (logos, case studies, reviews); '
+                                                 "a menu page is not one"))
+                break
+    # ── Part G 13: no place in Ukraine in the copy
+    m = UKRAINE.search(subject + "\n" + text)
+    if m:
+        flags.append(_f("ukraine", f'names a place in Ukraine ("{m.group(0)}"): a case is named without its place'))
+    # ── the case it carries
+    if case:
+        if case.get("excluded"):
+            flags.append(_f("excluded_case", f'links an excluded case ("{case.get("title")}"' + (f': {case["excluded_reason"]}' if case.get("excluded_reason") else "") + ")"))
+        words = caseid.wording(case)
+        if case.get("description") and words.lower() not in text.lower():
+            flags.append(_f("case_wording", f'the case is not named in its English description ("{words}"): one sentence with '
+                                            "those words (the link goes on them)"))
+        n_ann = 0
+        for snt in sents:
+            if (words and words.lower() in snt.lower()) or CASE_ANNOUNCE.search(snt):
+                n_ann += 1
+        if n_ann > 1:
+            flags.append(_f("case_twice_msg", "the case is named or announced in two sentences: ONE sentence names the work with the "
+                                              "link on its words, plus one stored fact"))
+        fact_niches = [n for h in fact_hooks for n in niches_named(h.get("fact") or "")]
+        msg_niche = (fact_niches[0] if fact_niches else None) or ctx.get("niche") or (seen_niches[0] if seen_niches else None)
+        svc = (next(iter(named)) if len(named) == 1 else None) or ctx.get("service")
+        ok, why = caseid.fits(case, msg_niche, svc if svc in ("ppc", "seo") else None)
+        if not ok and why != "excluded":
+            flags.append(_f("case_fit", f'the case "{words}" does not fit this message: {why}'))
+        if t.get("channel") == "linkedin" and not case.get("english_url", True):
+            flags.append(_f("case_url", "LinkedIn shows the raw link and this case's address is a transliteration: an English "
+                                        "address, or no link on LinkedIn"))
+    # ── Part G 12: subjects
+    if subject and t.get("channel") == "email":
+        if SUBJECT_FROM_US.search(subject):
+            flags.append(_f("subject", f'the subject says "{SUBJECT_FROM_US.search(subject).group(0)}" (reads as "from the US")'))
+        props = {x.lower() for p in w.PROPER for x in p.split(" ")} | {x.lower() for x in ctx.get("proper") or set()}
+        comp = str(ctx.get("company") or "")
+        props |= {x.lower() for x in re.findall(r"[\w&'-]+", comp)}
+        for i, word in enumerate(subject.split()):
+            core = re.sub(r"^[^\w]+|[^\w]+$", "", word)
+            core = re.sub(r"'s$", "", core)
+            if i and core[:1].isupper() and not core.isupper() and core.lower() not in props and not re.search(r"\d", core):
+                flags.append(_f("subject_case", f'the subject is not in sentence case ("{core}")'))
+                break
+        for cw in re.findall(r"[A-Za-z][\w&-]{2,}", comp):
+            m = re.search(rf"(?<![\w]){re.escape(cw)}(?![\w])", subject, re.I)
+            if m and m.group(0) != cw and not (m.start() == 0 and m.group(0)[0].isupper() and m.group(0)[1:] == cw[1:]):
+                flags.append(_f("subject_brand", f'the brand is written "{m.group(0)}" in the subject; they write it "{cw}"'))
+                break
+    out, seen_t = [], set()
+    for x in flags:                       # one line per hit
+        if x["text"] not in seen_t:
+            seen_t.add(x["text"])
+            out.append(x)
+    return out
+
+
+# ───────────────────────── the chain ─────────────────────────
+
+def check_chain(touches: list[dict], ctx: dict) -> dict:
+    """{"by_step": {step: [flags]}, "chain": [flags]}. touches as for check_message, plus "case_id"; ctx adds `ident`
+    ({case id: identity}) and `earlier` ({identity: [(cycle, step)]}, the cases the lead's EARLIER waves linked)."""
+    by_step = {t["step"]: check_message(t, ctx) for t in touches}
+    chain: list[dict] = []
+    ident = ctx.get("ident") or {}
+    seen: dict[str, list] = {}
+    for t in touches:
+        cid = t.get("case_id")
+        if not cid:
+            continue
+        k = ident.get(cid, f"c{cid}")
+        seen.setdefault(k, []).append(t)
+    for k, ts in seen.items():
+        words = caseid.wording(ts[0].get("case")) or f"case {ts[0].get('case_id')}"
+        if len(ts) > 1:
+            same = len({x.get("case_id") for x in ts}) == 1
+            chain.append(_f("case_repeat", f'the same case is linked twice (steps {", ".join(str(x["step"]) for x in ts)}): "{words}"'
+                                           + ("" if same else " and another page of the same client or work")))
+        if k in (ctx.get("earlier") or {}):
+            cyc = sorted({c for c, _s in ctx["earlier"][k]})
+            chain.append(_f("case_repeat", f'"{words}" was already linked in wave {", ".join(str(c) for c in cyc)} of this lead'))
+    # Part F 4: one client niche per wave; Part G 1: the time zone line, "behind a few agencies" and the pilot audit once per wave
+    waves: dict[str, list[dict]] = {}
+    for t in touches:
+        waves.setdefault(t.get("wave") or t.get("channel") or "", []).append(t)
+    sender = ctx.get("sender") or "Artem"
+    for wv, ts in waves.items():
+        fams: list[str] = []
+        for t in ts:
+            if t.get("job") in ("intro", "pointer"):
+                continue
+            for f in families(niches_with_case(_content(t, sender), t.get("case"))):
+                if f not in fams:
+                    fams.append(f)
+        if len(fams) > 1:
+            chain.append(_f("wave_niches", f"the {wv} wave goes {' -> '.join(fams)}: one client niche per wave"))
+        for name, rx in (("the time zone line", w.DELIVERY_DETAILS["time_zone"]), ('"behind a few agencies"', w.DELIVERY_DETAILS["behind_agencies"]),
+                         ("the pilot audit", w.PILOT_AUDIT)):
+            steps = [t["step"] for t in ts if t.get("job") not in ("intro", "pointer") and rx.search(_content(t, sender))]
+            if len(steps) > 1:
+                chain.append(_f("once_per_wave", f"{name} is in {len(steps)} messages of the {wv} wave (steps {', '.join(str(s) for s in steps)}): once per wave"))
+    return {"by_step": by_step, "chain": chain}
+
+
+# ───────────────────────── Part E 6: a service gap is only LIKELY ─────────────────────────
+
+def likely_gap(scan: dict | None) -> dict | None:
+    """{"service": "ppc" | "seo", "evidence"} when one of our two services is LIKELY missing from what they sell: their services
+    list (3+ names) names it nowhere AND a services page of theirs was read. Never confirmed (the word may sit elsewhere on the
+    site: ECD lists 21 services from 5 pages, none is SEO, yet "seo" appears in its text), so it drives the angle and is never
+    asserted. None otherwise (they sell both, or the scan cannot tell)."""
+    if not isinstance(scan, dict) or not scan.get("ok"):
+        return None
+    names = [str(x) for x in scan.get("services") or []]
+    read = [p for p in scan.get("pages_read") or [] if str(p).startswith("service")]
+    if len(names) < 3 or not read:
+        return None
+    from .evidence import service_families
+    fam = service_families(names)
+    have_ppc, have_seo = "paid search / Google Ads" in fam, "SEO" in fam
+    if have_ppc and have_seo:
+        return None
+    svc = "ppc" if not have_ppc else "seo"
+    label = "paid search / Google Ads" if svc == "ppc" else "SEO"
+    terms = set(scan.get("marketing_terms") or [])
+    elsewhere = (svc == "ppc" and terms & {"ppc", "google_ads"}) or (svc == "seo" and "seo" in terms)
+    return {"service": svc, "evidence": (f"Likely, not confirmed: the {len(names)} services listed on the services pages read name no "
+                                         f"{label}" + (f" (the word appears elsewhere on the site)" if elsewhere else "") + ".")}

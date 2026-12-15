@@ -144,8 +144,9 @@ check(not any(evm.is_agency_skipped(p) for p in ag) and "website.signals.google_
 check("website.signals.google_ads" in ni and "pagespeed.score" in ni, "niche evidence keeps them")
 check("website.services" in ag and "website.partners" in ag and "website.case_studies" in ag and "website.founded_year" in ag,
       "agency evidence has what they sell, badges, case studies, founding year")
-check(ag["website.niches"]["value"] == "dental (named most often), legal" and "14" not in ag["website.niches"]["value"],
-      "niche WORD COUNTS are not evidence (they read as client counts); the names, most mentioned first, are")
+check(ag["website.niches"]["value"].startswith("dental (a word on their site, not a client fact), legal") and "14" not in ag["website.niches"]["value"]
+      and "most" not in ag["website.niches"]["value"],
+      "niche WORD COUNTS are not evidence (they read as client counts); the names are, with no 'most' label (P8 Part G 2)")
 check(ag["website.partners"]["value"] == "HubSpot Platinum Partner", "a tierless HubSpot badge goes when the tier is named")
 check(not any(p.startswith("website.careers") for p in ag), "a careers page that names no PPC / SEO role says nothing")
 gap = ag.get("derived.service_gap", {}).get("value", "")
@@ -188,9 +189,9 @@ def hooks_model(prompt, **kw):
     p2 = re.findall(r"(P2\.\d+) \| person\.summary", prompt)
     return json.dumps({
         "company_hooks": [
-            {"fact": "They sell Local SEO, Technical SEO and Web Design to their clients.", "evidence": [e["website.services"]], "kind": "services"},
+            {"fact": "They published a case study for Smile Dental: 3x leads.", "evidence": [e["website.case_studies"]], "kind": "case_study"},
             {"fact": "They carry the HubSpot Platinum Partner badge.", "evidence": [e["website.partners"]], "kind": "partner_badge"},
-            {"fact": "Their clients are mostly dental practices.", "evidence": [e["website.niches"]], "kind": "clients_niche"},
+            {"fact": "Their client logos are mostly dental practices.", "evidence": [e["website.client_logos"]], "kind": "clients_niche"},
             {"fact": "They have been in business since 2012.", "evidence": [e["website.founded_year"]], "kind": "agency_age"},
             {"fact": "A Meta pixel is not visible in the page source.", "evidence": [e["website.services"]], "kind": "site_tracking"},
         ],
@@ -385,29 +386,27 @@ def chain_model(bad=False):
         for j in jobs:
             if j == "li_hook":
                 out.append({"job": "li_hook", "subject": None, "body": (
-                    f"Hi {first},\n\nYour services cover SEO, web design and social for dental clinics, but not paid search. Patients "
-                    f"search \"dentist near me\" when they're ready to book, so the clinic in the ads gets the call. We can be your "
-                    f"behind-the-scenes Google Ads and SEO team, under your name.\n\nWhen a clinic asks you about Google Ads, how do you handle it?")})
+                    f"Hi {first},\n\nYour clinics are the core of your client list. We ran Google Ads for a dental clinic, and we "
+                    f"can be your behind-the-scenes Google Ads team, under your name.\n\nWhen a clinic asks you about Google Ads, how do you handle it?")})
             if j == "li_close":
                 out.append({"job": "li_close", "subject": None, "body": (
-                    f"Hi {first},\n\nI'll leave it here. If paid search ever comes up for one of your clinics, a one-line reply here is enough.")})
+                    f"Hi {first},\n\nIf paid search ever comes up for one of your clinics, we can take it on under your name. Worth a word?")})
             if j == "hook":
-                body = (f"Hi {first},\n\n{leadins[0]} your client list, mostly dental practices.\n\nIn my experience, agencies that sell SEO to "
-                        f"clinics get asked about Google Ads sooner or later. We can be your behind-the-scenes Google Ads and SEO team, under "
-                        f"your name.\n\nDo your clinics ever ask you for paid search?\n\nArtem")
+                body = (f"Hi {first},\n\n{leadins[0]} your client list, mostly dental practices.\n\nWe've run Google Ads for dental "
+                        f"practices. We can be your behind-the-scenes Google Ads team, under your name.\n\nDo your clinics ever ask you "
+                        f"for paid search?\n\nArtem")
                 if bad:
                     body = body.replace("under your name.", "under your name. It costs $30 an hour — see itforce.ua!")
                 out.append({"job": "hook", "subject": "Google Ads for your dental clients", "body": body})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\n{leadins[1]} your services: local and technical SEO, web design, social.\n\n"
-                    f"The work goes out under your name and we never contact your client. We're in a European time zone, so the work is "
-                    f"done overnight. Send us one client you're struggling to deliver for and we'll scope it, or start with a free pilot "
-                    f"audit.\n\nWould one clinic be a good place to start?\n\nArtem")})
+                    f"Hi {first},\n\n{leadins[1]} your HubSpot Platinum badge, so your clinics already run on a solid CRM.\n\n"
+                    f"The work goes out under your name. Send us one client you're struggling to deliver for and we'll scope it, or "
+                    f"start with a free pilot audit.\n\nWould one clinic be a good place to start?\n\nArtem")})
             elif j == "value":
                 out.append({"job": "value", "subject": "Google Ads for dental clinics", "body": (       # P4d: no tip on the agency line
-                    f"Hi {first},\n\nYour dental clinics already get SEO and web work from you.\n\nIf one of them ever wants paid search "
-                    f"next to that, I'm here.\n\nArtem")})
+                    f"Hi {first},\n\nYour dental clinics keep growing with you.\n\nIf one of them ever wants paid search, "
+                    f"I'm here.\n\nArtem")})
             elif j == "close":
                 out.append({"job": "close", "subject": None, "body": (
                     f"Hi {first},\n\nComing back to your HubSpot Platinum badge: if a client ever needs paid search next to it, I'm around. "
@@ -425,9 +424,9 @@ with S() as s:
 check(r["written"] and r["track"] == "linkedin_first" and r["touches"] == 6, f"ann (connected, a sendable email, 5 hooks): intro, L2, L3 + 3 emails ({r})")
 check(view["status"]["state"] in ("written", "issues"), f"the chain cell says written or issues ({view['status']})")
 case_t = [t for t in view["touches"] if t["case"]]
-check(len(case_t) == 2 and all("https://itforce.ua/en/cases/" in t["body"] and "itforce.ua" not in t["text"] for t in case_t),
-      "the case link is attached BY CODE (under the text); the model's text carries none")
-check([t["job"] for t in case_t] == ["li_hook", "approach"], "P4b: the case goes under L2 (a direct fit) and the approach email")
+check(len(case_t) == 1 and all("https://itforce.ua/en/cases/" in t["body"] and "itforce.ua" not in t["text"] for t in case_t),
+      "the case link is attached BY CODE; the model's text carries none")
+check([t["job"] for t in case_t] == ["li_hook"], "P8 Part A: the one dental case goes under L2 only, never again in the email wave")
 with S() as s:
     drafts = {t.id: t for t in s.query(mdb.MetroTouch).filter_by(lead_id=lead_a.id, status="draft").all()}
     used = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.in_(list(drafts))).count()
@@ -487,8 +486,8 @@ with S() as s:
 check(info["leads"] == 1 and rows[0]["metro_lead_id"] == str(ann), f"Linked Helper CSV: the approved lead with LinkedIn messages ({info})")
 check(all(k in rows[0] for k in ("profile_url", "first_name", "metro_message_1", "metro_message_2", "metro_message_3", "metro_day_1", "metro_date_1")),
       "one custom variable per LinkedIn message (metro_message_1..3), its working day and its date")
-check("network" in rows[0]["metro_message_1"] and "thanks for connecting" not in rows[0]["metro_message_1"].lower()
-      and "near me" in rows[0]["metro_message_2"] and "one-line reply" in rows[0]["metro_message_3"],
+check(rows[0]["metro_message_1"].startswith("Hi Ann,") and "IT Force" in rows[0]["metro_message_1"] and "thanks for connecting" not in rows[0]["metro_message_1"].lower()
+      and "We ran Google Ads for a dental clinic" in rows[0]["metro_message_2"] and "Worth a word?" in rows[0]["metro_message_3"],
       "P4b: L1 (the built intro), L2, L3 in order")
 check([rows[0]["metro_day_1"], rows[0]["metro_day_2"], rows[0]["metro_day_3"]] == ["0", "4", "9"] and rows[0]["metro_date_1"] < rows[0]["metro_date_2"] < rows[0]["metro_date_3"],
       "the working days 0 / 4 / 9 and their dates")

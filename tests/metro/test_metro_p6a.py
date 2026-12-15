@@ -121,8 +121,9 @@ check(snd.due_date(steps, e3, [e1, e2, e3], [], "2026-12-11") == "2026-12-18", "
 SCAN = {"ok": True, "version": 2, "domain": "x.example", "services": ["SEO", "Web Design", "Social Media", "Branding"],
         "industries": ["Home Services"], "niches": {"home services": 9}, "title": "Acme", "h1": "We grow local brands",
         "partners": ["HubSpot Solutions Partner"], "founded_year": 2009}
-FACTS = [("Their service pages cover SEO, web design and social, and none is about paid search.", "service_gap", "derived.service_gap"),
-         ("Most of their clients are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.niches"),
+# P8 Part G 3: client facts only (logos, case studies); the service gap and the industry menu only shape the angle
+FACTS = [("They publish a case study for a plumbing company.", "case_study", "website.case_studies"),
+         ("Most of their client logos are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.client_logos"),
          ("They publish a case study for a regional roofing company.", "case_study", "website.case_studies"),
          ("They carry the HubSpot Solutions Partner badge.", "partner_badge", "website.partners"),
          ("They have run their agency since 2009.", "agency_age", "website.founded_year")]
@@ -313,7 +314,7 @@ def reread_model(new_facts):
         e = dict((mm.group(2), mm.group(1)) for mm in re.finditer(r"(E\d+) \| ([\w.\[\]-]+) = ", prompt))
         ev = list(e.values()) or ["E1"]
         told = "ALREADY TOLD THEM" in prompt
-        hooks_ = [{"fact": f, "evidence": [ev[k % len(ev)]], "kind": "services"} for k, f in enumerate(new_facts)]
+        hooks_ = [{"fact": f, "evidence": [ev[k % len(ev)]], "kind": "case_study"} for k, f in enumerate(new_facts)]
         return json.dumps({"company_hooks": hooks_, "people": {}, "angle": None, "case_tag": None, "_told": told})
     return m
 
@@ -321,7 +322,7 @@ def reread_model(new_facts):
 told_seen = []
 with S() as s:
     old_fact = s.get(mdb.MetroHook, sorted(used_before)[0]).fact
-first_try = reread_model([old_fact, "They now also sell Shopify development to retailers."])
+first_try = reread_model([old_fact, "They published a new case study for an HVAC company."])
 r = hk.start_hooks_run(CID, [fay], ask=lambda p, **k: (told_seen.append("ALREADY TOLD THEM" in p and old_fact in p), first_try(p))[1],
                        background=False, fetch=fake_fetch, sleep=lambda *_: None, reread=True)
 check(fetched and fetched[0].startswith("https://foxtrot.example"), "Prepare next wave reads the site again first (forced, not only after a scanner upgrade)")
@@ -337,8 +338,8 @@ with S() as s:
     r = ch.write_chain(s, s.get(mdb.MetroLead, fay), s.get(mdb.MetroCampaign, CID), ask=must_not_ask)
 check(not r["written"] and r.get("resting"), "nothing new: Write chains writes nothing")
 
-hk.start_hooks_run(CID, [fay], ask=reread_model(["They now also sell Shopify development to retailers.",
-                                                  "They added a team page listing five paid social specialists."]),
+hk.start_hooks_run(CID, [fay], ask=reread_model(["They published a new case study for an HVAC company.",
+                                                  "They published a new case study for a plumbing contractor in Ohio."]),
                    background=False, fetch=fake_fetch, sleep=lambda *_: None, reread=True)
 with S() as s:
     l = s.get(mdb.MetroLead, fay)

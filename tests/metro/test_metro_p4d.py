@@ -202,8 +202,9 @@ with S() as s:
         return l.id
 
     def hooks(comp, cid, n=4):
-        for fact, kind, path in [("Their service pages cover SEO, web design and social, and none is about paid search.", "service_gap", "derived.service_gap"),
-                                 ("Most of their clients are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.niches"),
+        # P8 Part G 3: client facts only (their logos and case studies); the service gap and the menu only shape the angle
+        for fact, kind, path in [("They publish a case study for a plumbing company.", "case_study", "website.case_studies"),
+                                 ("Most of their client logos are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.client_logos"),
                                  ("They publish a case study for a regional roofing company.", "case_study", "website.case_studies"),
                                  ("They carry the HubSpot Solutions Partner badge.", "partner_badge", "website.partners"),
                                  ("They have run their agency since 2009.", "agency_age", "website.founded_year")][:n]:
@@ -235,23 +236,22 @@ def stand_in(calls=None, angle="ok"):
         out = []
         for j in [a_ or b_ for a_, b_ in jobs]:
             if j == "li_hook":
-                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nYour service pages cover SEO, web design and social, with nothing on paid "
-                            "search. Paid search sits well next to SEO for local trades, in our experience. If "
-                            "a client wants it, we can take it on under your name. How do you handle it when one asks?"})
+                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nYour plumbing work is the kind of trade account we know well. Google Ads brings in "
+                            "the urgent calls for local trades, in our experience. If a client wants it, we can take it on under your name. How do you handle it when one asks?"})
             elif j == "li_close":
-                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nI'll leave it here. If search ever comes up for a roofing client, I'm around."})
+                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nYour roofing case study is the kind of account we take on. If "
+                            "search comes up for a roofing client, we can be your behind-the-scenes team. Worth a word?"})
             elif j == "hook":
                 out.append({"job": j, "subject": "Google Ads for your home service clients", "body": (
-                    f"Hi {first},\n\nSaw that most of your clients are home services: roofers, plumbers and HVAC companies. We've run Google Ads "
+                    f"Hi {first},\n\nSaw that most of your client logos are home services: roofers, plumbers and HVAC companies. We've run Google Ads "
                     "for repair businesses. Those accounts are quiet, then busy all at once. If search ever gets more than your team can carry, "
                     "we could take it on under your name. Which of those clients asks about ads most often?\n\nArtem")})
             elif j == "approach":
                 out.append({"job": j, "subject": None, "body": (
-                    f"Hi {first},\n\nYour roofing case study shows the kind of client we'd work for.\n\nEverything goes out under your name, and we "
-                    "never talk to your client. Send us one account you're stretched on and we'll scope it.\n\nWhich account takes the most hours?\n\nArtem")})
+                    f"Hi {first},\n\nYour roofing case study shows the kind of client we'd work for.\n\nEverything goes out under your name. Send us one account you're stretched on and we'll scope it.\n\nWhich account takes the most hours?\n\nArtem")})
             elif j == "value":
                 if "SECOND case of ours" in prompt:
-                    body = (f"Hi {first},\n\nOne more from our side, since you work with home services: we ran Google Ads for a repair service."
+                    body = (f"Hi {first},\n\nWe ran Google Ads for a refrigerator repair service, a home-service account much like yours."
                             f"\n\nIf a client ever needs more than your team has hours for, I'm here.\n\nArtem")
                 elif "practical Google Ads or SEO tip" in prompt:
                     body = (f"Hi {first},\n\nOne tip for a clinic: split brand and treatment searches into their own campaigns, so the budget goes "
@@ -286,7 +286,8 @@ check(all(t["body"].count("\n\n") >= 3 for t in v["touches"]), "every email brea
 hook_paras = w.split_email(by["hook"]["text"])
 check(len(hook_paras) >= 3 and hook_paras[-1].endswith("?") and all(len(p.split()) <= w.PARA_MAX for p in hook_paras),
       f"the hook email was split by code into {len(hook_paras)} short paragraphs, the question alone")
-check("delivery_hint" not in pr and ("say these two in your own words" in pr) and "Brad" in pr, "the approach gets a per-lead delivery hint; the prompt carries the examples")
+check("delivery_hint" not in pr and ("this one, in your own words, and no other" in pr) and "Brad" in pr,
+      "P8 Part G 1: the approach gets ONE rotated delivery detail per lead; the prompt carries the examples")
 
 # connected (LinkedIn first + email wave): three matching cases = L2, the approach and Email 3 each a different one
 with S() as s:
@@ -309,7 +310,7 @@ with S() as s:
 check(ctx["value_kind"] == "fact" and "value" in ctx["fact_for"] and ctx["fact_for"]["value"].kind == "partner_badge",
       f"one case only: Email 3 takes the next unused fact ({ctx['value_kind']})")
 with S() as s:
-    for h in s.query(mdb.MetroHook).filter(mdb.MetroHook.company_id == A3, mdb.MetroHook.kind == "partner_badge").all():
+    for h in s.query(mdb.MetroHook).filter(mdb.MetroHook.company_id == A3, (mdb.MetroHook.kind == "partner_badge") | mdb.MetroHook.fact.like("%plumbing company%")).all():
         s.delete(h)
     s.commit()
     ctx = ch.wave_context(s, s.get(mdb.MetroLead, cat), s.get(mdb.MetroCampaign, CAMP))
@@ -334,8 +335,9 @@ check("lesson" in rules(mail("One tip: add negatives like jobs and salary to eve
 check("number" in {f["rule"] for f in cc.check_touch({"step": 3, "job": "value", "channel": "email", "subject": "x y", "body": mail("That account grew 40 percent."),
                                                       "hook_ids": []}, lead_first="Zak", hooks={}, used_elsewhere=set(), segment="agency", allowed_numbers=set())},
       "a number in the agency Email 3 is checked (an invented result), no longer 'numbers free'")
-check("Email 3: one plain line on what kind of work" in w.agency_value_job("case2", "X") or "One plain line on what kind of work it was" in w.agency_value_job("case2", "X"),
-      "the Email 3 job: one plain line on what kind of work it was, from the title only")
+check("ONE sentence names it with the exact words given in the message's CASE line and states its one stored fact" in w.agency_value_job("case2", "X")
+      and "Here's another one of ours" in w.agency_value_job("case2", "X"),
+      "P8 Part B: the Email 3 job names the case once, in its stored words, with its one stored fact; never 'Here's another one of ours'")
 
 # ═════════════ E. the angle note is a note ═════════════
 with S() as s:
@@ -364,7 +366,7 @@ with S() as s:
     s.commit()
     out = ch.recheck_all(s)
     after = {x.id: (x.body, x.approved_at) for x in s.query(mdb.MetroTouch).all()}
-check(ch.CHECKS_VERSION == 2 and out["leads"] >= 2 and all(after[k] == before[k] for k in before if k not in changed),
+check(ch.CHECKS_VERSION >= 2 and out["leads"] >= 2 and all(after[k] == before[k] for k in before if k not in changed),
       f"recheck_all (CHECKS_VERSION 2): no text and no approval changed ({out})")
 
 print("\nall passed" if bad == 0 else f"\n{bad} FAILED")

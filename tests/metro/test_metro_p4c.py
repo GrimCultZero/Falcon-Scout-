@@ -184,8 +184,8 @@ with S() as s:
                               website_scan_at=DAY)
         s.add(co)
         s.flush()
-        for fact, kind, path in [("Their services cover social, creators, paid social and retail media, but none is about search.", "service_gap", "derived.service_gap"),
-                                 ("Their clients are mostly food and beverage brands.", "clients_niche", "website.niches"),
+        for fact, kind, path in [("They publish a case study for a snack brand.", "case_study", "website.case_studies"),     # P8: client facts only
+                                 ("Their client logos are mostly food and beverage brands.", "clients_niche", "website.client_logos"),
                                  ("They publish a case study for Paleonola.", "case_study", "website.case_studies")]:
             s.add(mdb.MetroHook(company_id=co.id, fact=fact, kind=kind, source_field=path, seen_at=DAY, scope="company", campaign_id=camp.id,
                                 evidence_json=json.dumps([{"id": "E1", "path": path, "value": "x", "at": "2026-11-28"}])))
@@ -205,9 +205,13 @@ def stand_in(prompt, **kw):
     out = []
     for j in [a_ or b_ for a_, b_ in jobs]:
         if j == "li_hook":
-            out.append({"job": "li_hook", "subject": None, "body": f"Hi {first},\n\n" + FB.replace("FIREBELLY's", "Your")})
+            out.append({"job": "li_hook", "subject": None, "body": (
+                f"Hi {first},\n\nYour client logos are mostly food and beverage brands.\n\nWe can take on Google Ads work for food and drink "
+                f"brands, as your behind-the-scenes Google Ads and SEO team, under your name.\n\nWhen a client asks you about Google Ads, how do you handle it?")})
         elif j == "li_close":
-            out.append({"job": "li_close", "subject": None, "body": f"Hi {first},\n\nI'll leave it here. If search ever comes up for a food client, a one-line reply reaches me."})
+            out.append({"job": "li_close", "subject": None, "body": (
+                f"Hi {first},\n\nYour Paleonola work is the kind of brand account we take on. If search comes up for a food client, we can "
+                f"be your behind-the-scenes team. Worth a word?")})
     return json.dumps({"angle_check": {"verdict": "ok", "note": "none"}, "touches": out})
 
 
