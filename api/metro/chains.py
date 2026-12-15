@@ -741,6 +741,10 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
                 seen.add(f["text"])
         x["ok"] = not x["flags"]
     res["flags"] = res["flags"] + [f for f in cl["chain"] if f["text"] not in {g["text"] for g in res["flags"]}]
+    if seg == "agency":                            # P8 Part G 6: a chain written before the rule (Rewrite flagged removes it)
+        why = vendor_reason(s, lead)
+        if why:
+            res["flags"] = res["flags"] + [{"rule": "vendor", "text": f"Not a fit: white-label vendor ({why}): no chain for a competitor"}]
     res["ok"] = not res["flags"] and all(x["ok"] for x in res["touches"])
     by_step = {x["step"]: x for x in res["touches"]}
     for t in touches:
@@ -1199,20 +1203,35 @@ def ensure_intro(s: Session, lead: MetroLead) -> bool:
 
 
 def set_case(s: Session, lead: MetroLead, case_id: int | None) -> dict:
-    """"Change case": the chosen case goes under the message(s) that carry one now (a draft only: the approach email, and P4b's
-    LinkedIn L2) and is kept for later rewrites. case_id None = back to the automatic match."""
-    if case_id is not None and s.get(MetroCaseLink, case_id) is None:
+    """"Change case": the chosen case goes under ONE message (a draft only: P4b's LinkedIn L2, else the approach email) and is kept
+    for later rewrites. case_id None = back to the automatic match. P8: never an excluded case, never an identity this chain or an
+    earlier wave of the lead already links (two pages of one client are the same case), and on LinkedIn only an English address."""
+    row = s.get(MetroCaseLink, case_id) if case_id is not None else None
+    if case_id is not None and row is None:
         raise ValueError("no such case")
-    lead.case_choice_id = case_id
+    if row is not None and row.excluded_at is not None:
+        raise ValueError("this case is excluded" + (f" ({row.excluded_reason})" if row.excluded_reason else "") + ": include it again in Settings > Cases first")
     notes = json.loads(lead.chain_json or "{}") if lead.chain_json else {}
     jobs = _jobs_of(notes)
-    carriers = [t for t in s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle,
-                                                     MetroTouch.status == "draft").order_by(MetroTouch.step).all()
-                if (jobs.get(t.step) or {}).get("job") in ("approach", "li_hook")]
+    cur = _current(s, lead)
+    carriers = [t for t in cur if t.status == "draft" and (jobs.get(t.step) or {}).get("job") in ("approach", "li_hook")]
     case, per_job = None, {}
-    if case_id is not None:
-        case = cases.case_dict(s.get(MetroCaseLink, case_id))
-    elif notes:
+    if row is not None:
+        case = cases.case_dict(row)
+        if carriers:
+            carriers = [t for t in carriers if t.channel != "linkedin" or case["english_url"]][:1]
+            if not carriers:
+                raise ValueError("LinkedIn shows the raw link and this case's address is a transliteration: pick a case with an English address")
+        ident = caseid.identity_map(s)
+        mine = ident.get(row.id)
+        earlier = caseid.used_identities(s, lead.id, lead.current_cycle, ident, earlier_only=True)
+        if mine in earlier:
+            raise ValueError(f"this case (or another page of the same client) was already linked in wave {earlier[mine][0][0]} of this lead")
+        other = next((t for t in cur if t.case_link_id and t not in carriers and ident.get(t.case_link_id) == mine), None)
+        if other is not None:
+            raise ValueError(f"step {other.step} of this chain already links this case (or another page of the same client): the same case is never linked twice")
+    lead.case_choice_id = case_id
+    if case_id is None and notes:
         camp = s.get(MetroCampaign, lead.campaign_id)
         if camp is not None:
             ctx = wave_context(s, lead, camp)
@@ -1235,7 +1254,8 @@ def set_case(s: Session, lead: MetroLead, case_id: int | None) -> dict:
 
 
 def case_options(s: Session, lead: MetroLead) -> dict:
-    """The "Change case" picker: the cases matching the agency's client niche and the service first, then all the others."""
+    """The "Change case" picker: the cases that FIT (caseid.fits: the client niche AND the service, P8 Part E 4) first, then all the
+    others; never an excluded case. `used` = the step or wave of this lead that already links the same case."""
     camp = s.get(MetroCampaign, lead.campaign_id) if lead.campaign_id else None
     seg = hk.segment_of(camp) if camp else "agency"
     company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
@@ -1244,9 +1264,18 @@ def case_options(s: Session, lead: MetroLead) -> dict:
     ranked = cases.match_cases(s, angle["niches"], set(angle["services"]))
     notes = json.loads(lead.chain_json or "{}") if lead.chain_json else {}
     cur = (notes.get("case") or {}).get("id")
-    return {"niches": angle["niches"], "service": angle["service"], "current_id": cur, "by_hand": bool(lead.case_choice_id),
-            "matching": [r for r in ranked if r["niche_match"] and r["service_match"]],
-            "others": [r for r in ranked if not (r["niche_match"] and r["service_match"])]}
+    niche = notes["wave_niche"] if "wave_niche" in notes else angle["niche"]
+    ident = caseid.identity_map(s)
+    used = caseid.used_identities(s, lead.id, lead.current_cycle, ident)
+    matching, others = [], []
+    for r in ranked:
+        ok, why = caseid.fits(r, niche, angle["service_key"])
+        hit = used.get(ident.get(r["id"]))
+        r["used"] = (f"linked in step {hit[0][1]}" if hit[0][0] == lead.current_cycle else f"linked in wave {hit[0][0]}") if hit else None
+        r["why"] = (f"their clients: {niche}, " if ok and niche else "") + " and ".join(cases.SERVICE_LABEL.get(x, x) for x in r["service_match"]) if ok else why
+        (matching if ok else others).append(r)
+    return {"niches": [niche] if niche else [], "service": angle["service"], "current_id": cur, "by_hand": bool(lead.case_choice_id),
+            "matching": matching, "others": others}
 
 
 # ───────────────────────── review: edit, approve, send anyway ─────────────────────────
@@ -1493,6 +1522,17 @@ def targets(s: Session, campaign: MetroCampaign, lead_ids: list[int]) -> dict:
             primaries.append(ordered[0].id)
     s.commit()
     return {"primaries": list(dict.fromkeys(primaries)), "held": held}
+
+
+def rewritable(s: Session, lead: MetroLead, touches: list[MetroTouch] | None = None) -> bool:
+    """P8 Part C 2: may "Rewrite flagged" write this chain again? Only a flagged one ("Do not send as is") in which nothing is
+    approved, sending, sent or edited by hand."""
+    ts = touches if touches is not None else _current(s, lead)
+    if not ts or lead.chain_approved_at is not None:
+        return False
+    if any(t.status != "draft" or t.approved_at or t.send_anyway_at or t.edited_at for t in ts):
+        return False
+    return chain_status(s, lead, ts)["state"] == "issues"
 
 
 def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, background: bool = True, batch: bool = True) -> dict:

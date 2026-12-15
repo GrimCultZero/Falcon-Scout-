@@ -375,3 +375,8 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
 
 36. (Oleh, 15 Dec) Backed claim: IT Force already works white-label behind a few agencies ("we already work behind a few
     agencies" is true). Use it at most once per wave, rotated with other delivery lines.
+
+37. [done P8, 15 Dec] The same client's case is linked once per lead, in all waves; a sector claim needs a stored case of that sector
+    AND service; one client niche and one service per wave, taken from client facts, never menu word counts; a likely service gap
+    drives the angle but is never asserted; white-label vendors to agencies are not a fit. Item 36 is enforced: at most once per
+    wave, rotated. Details: DESIGN.md 25, "How P8 built it".

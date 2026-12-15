@@ -7,15 +7,14 @@ import json
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from . import accounts, cases, chains, exports, progress
+from . import accounts, caselist, chains, exports
 from . import evidence as evm
 from . import hooks as hk
 from . import scoring as sc
-from .db import MetroCampaign, MetroCaseLink, MetroCompany, MetroLead, MetroTouch, get_engine, get_setting
+from .db import MetroCampaign, MetroCompany, MetroLead, MetroTouch, get_engine, get_setting
 from .emailfinder import email_kind, email_sendable
 from .filenames import content_disposition, download_name
 
@@ -40,25 +39,36 @@ def _lead(s: Session, lid: int) -> MetroLead:
 
 @p3.get("/cases")
 def cases_list():
+    """P8: the Cases list (Settings): every stored case with its English description, its sectors, its exclusion, the pages that
+    count as the same case, and how many chains link it."""
     with Session(get_engine()) as s:
-        rows = s.query(MetroCaseLink).order_by(MetroCaseLink.id).all()
-        tags = sorted({t for r in rows for t in (r.industry_tags or "").split(", ") if t})
-        return {"total": len(rows), "industry_tags": tags, "cases": [cases.case_dict(r) for r in rows]}
+        return caselist.view(s)
+
+
+class CasePatch(BaseModel):
+    description: str | None = None
+    excluded: bool | None = None
+    reason: str | None = None
+
+
+@p3.patch("/cases/{case_id}")
+def case_patch(case_id: int, body: CasePatch):
+    """P8 Part F: edit a case's English description, exclude it (date and reason stored) or include it again. The unapproved chains
+    that link it are checked again at once; no text changes."""
+    with Session(get_engine()) as s:
+        try:
+            return caselist.patch(s, case_id, description=body.description, excluded=body.excluded, reason=body.reason)
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except ValueError as e:
+            raise HTTPException(409, str(e))
 
 
 @p3.post("/cases/import")
-async def cases_import():
-    """Read itforce.ua/en/cases (the listing pages only) and store every English case with its tags. Adds and updates, never deletes."""
-    def work():
-        with Session(get_engine()) as s, progress.track("cases", "Importing IT Force case pages") as t:
-            r = cases.import_cases(s)
-            if not r.get("ok"):
-                t["result"] = f"Case pages not imported: {r.get('error')}"
-                return r
-            from . import lines as _l
-            t["result"] = _l.line(f"Case pages: {r['total']} stored", _l.part(r["added"], "new", "new"), _l.part(r["updated"], "updated", "updated"))
-            return r
-    return await run_in_threadpool(work)
+def cases_import():
+    """"Read the case pages again", in the background: the listing pages (new cases, tags), then each case's own page (client,
+    results). Adds and updates, never deletes; an exclusion and an edited description always stay."""
+    return caselist.start_read_run()
 
 
 # ───────────────────────── the lead table's Phase 3 cells and the panel ─────────────────────────
@@ -174,11 +184,30 @@ def campaign_chains(cid: int, body: WriteIn | None = None):
     return chains.start_chains_run(cid, ids)
 
 
+def flagged_ids(s: Session, cid: int) -> list[int]:
+    """P8 Part C 2: the flagged chains "Rewrite flagged" writes again (the Flagged chip, minus any approved, sending or edited)."""
+    leads, _cells = chain_cells(s, cid)
+    return [l.id for l in leads if chains.rewritable(s, l)]
+
+
+@p3.post("/campaigns/{cid}/chains/rewrite-flagged")
+def campaign_rewrite_flagged(cid: int):
+    """P8 Part C 2: write the flagged chains again (one model call each, in the background). Never an approved, sending or
+    hand-edited one; a lead with too few usable facts, or a white-label vendor, loses its old draft and gets none."""
+    with Session(get_engine()) as s:
+        _campaign(s, cid)
+        ids = flagged_ids(s, cid)
+    if not ids:
+        return {"started": False, "reason": "no flagged chain to rewrite (an approved, sending or hand-edited chain is never rewritten)"}
+    return chains.start_chains_run(cid, ids)
+
+
 # P4c (Part A): the Review chains chips. The chain states (chains.chain_status) of the campaign's shortlisted leads, grouped the way
 # Oleh reads them. ONE helper (chain_cells) feeds both the Write card's states line and the chips, so the counts always agree.
 CHIPS = ("review", "flagged", "approved", "held", "waiting", "not_written")
 CHIP_OF = {"written": "review", "issues": "flagged", "approved": "approved", "held": "held", "waiting": "waiting",
-           "ready": "not_written", "none": "not_written"}          # "sending" / "stopped": in no chip (nothing sends yet)
+           "ready": "not_written", "none": "not_written",
+           "not_fit": "not_written"}          # P8: a white-label vendor (its row says why); "sending" / "stopped": in no chip
 
 
 def chain_cells(s: Session, cid: int) -> tuple[list[MetroLead], dict[int, dict]]:
@@ -232,7 +261,7 @@ def campaign_chains_summary(cid: int):
         logos_missing = len(_logos.missing(s, cid))
         # P4a, fix 14: the chains the Write click would write = one primary per company (accounts.choose, read only), and of those
         # the ones with a channel now; the others wait for an email or an acceptance.
-        with_channel, waiting, ready = 0, 0, 0
+        with_channel, waiting, ready, not_fit = 0, 0, 0, 0
         seen_co: set = set()
         for l in leads:
             key = l.company_id or f"l{l.id}"
@@ -245,13 +274,18 @@ def campaign_chains_summary(cid: int):
             if primary.stopped_reason:
                 continue
             if chains.has_channel(primary):
+                st = chains.chain_status(s, primary)["state"]
+                if st == "not_fit":               # P8: a white-label vendor gets no chain, so the button does not count it
+                    not_fit += 1
+                    continue
                 with_channel += 1
-                if chains.chain_status(s, primary)["state"] == "ready":
+                if st == "ready":
                     ready += 1
             else:
                 waiting += 1
         return {"shortlisted": len(leads), "companies": companies, "states": states, "chips": chip_counts(cells), "approved": approved, "drafts": drafts,
-                "with_channel": with_channel, "waiting": waiting, "ready": ready,
+                "with_channel": with_channel, "waiting": waiting, "ready": ready, "not_fit": not_fit,
+                "flagged_rewrite": len([l for l in leads if cells[l.id]["chain"]["state"] == "issues" and chains.rewritable(s, l)]),
                 "hooks_written": sum(1 for c in cells.values() if c["hooks"] > 0),
                 "hook_companies": len({l.company_id or f"l{l.id}" for l in leads if cells[l.id]["hooks"] > 0}), "logos_missing": logos_missing}
 

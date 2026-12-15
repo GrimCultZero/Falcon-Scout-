@@ -415,7 +415,7 @@ def cases(s: Session, lead: MetroLead) -> list[dict]:
     hay = " ".join(str(x) for x in [company.industry if company else "", *(gbp.get("categories") or [])]).lower()
     words = set(re.findall(r"[a-z]{4,}", hay))
     rows = []
-    for c in s.query(MetroCaseLink).order_by(MetroCaseLink.id).all():
+    for c in s.query(MetroCaseLink).filter(MetroCaseLink.excluded_at.is_(None)).order_by(MetroCaseLink.id).all():      # P8: never an excluded case
         tags = set(re.findall(r"[a-z]{4,}", f"{c.industry_tags or ''} {c.title or ''}".lower()))
         rows.append({"id": c.id, "title": c.title, "url": c.url, "industry_tags": c.industry_tags, "service_tags": c.service_tags,
                      "match": len(words & tags)})

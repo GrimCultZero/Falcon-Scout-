@@ -22,6 +22,7 @@ a weak case is worse than none.
 """
 from __future__ import annotations
 
+import functools
 import re
 
 from sqlalchemy.orm import Session
@@ -54,7 +55,17 @@ def _stem(w: str) -> str:
     return w[:8]
 
 
-def client_words(title: str | None) -> set[str]:
+@functools.lru_cache(maxsize=1)
+def _place_words() -> frozenset[str]:
+    """The stemmed place names that say where, not who. Built once (the checks compare every pair of 90 pages)."""
+    from .writing import PLACES
+    return frozenset({_stem(p) for p in PLACES if " " not in p} | {
+        "san", "antonio", "orange", "county", "czech", "republic", "usa", "ukrain", "europ", "kyiv", "kharkiv", "germany", "canada",
+        "barcelo", "monaco", "slovaki", "israel", "austral", "switzer", "poland", "online", "pre", "own"})
+
+
+@functools.lru_cache(maxsize=2048)
+def client_words(title: str | None) -> frozenset[str]:
     """The stemmed words of a case title that describe the CLIENT (not the work). Pure.
     'Google Ads for a Household Refrigerator Repair Service' -> {'househol', 'refriger', 'repair'}."""
     words = re.findall(r"[a-z][a-z'’-]+", str(title or "").lower())
@@ -63,10 +74,7 @@ def client_words(title: str | None) -> set[str]:
         for part in w.split("-"):
             if part and part not in _WORK_WORDS and len(part) > 2:
                 out.add(_stem(part))
-    from .writing import PLACES
-    places = {_stem(p) for p in PLACES if " " not in p} | {"san", "antonio", "orange", "county", "czech", "republic"}
-    return out - places - {"usa", "ukrain", "europ", "kyiv", "kharkiv", "germany", "canada", "barcelo", "monaco", "slovaki", "israel",
-                           "austral", "switzer", "poland", "online", "pre", "own"}
+    return frozenset(out) - _place_words()
 
 
 def _client_keys(c: dict) -> set[str]:
@@ -98,7 +106,21 @@ def same_kind_near_client(a: dict, b: dict) -> bool:
 
 
 def identities(rows: list[dict]) -> dict[int, str]:
-    """{case id: identity key} (the smallest id of its group, "c<id>"). Pure; joins transitively."""
+    """{case id: identity key} (the smallest id of its group, "c<id>"). Pure; joins transitively. The answer is kept for the same
+    rows (the start checks every stored chain: 90 x 90 pairs per chain took minutes)."""
+    key = tuple((r["id"], r.get("title"), r.get("description"), r.get("client_domain"), r.get("client_name"),
+                 tuple(r.get("service_tags") or ()), tuple(r.get("industry_tags") or ())) for r in rows)
+    if key not in _IDENT_CACHE:
+        if len(_IDENT_CACHE) >= 8:
+            _IDENT_CACHE.clear()
+        _IDENT_CACHE[key] = _identities(rows)
+    return dict(_IDENT_CACHE[key])
+
+
+_IDENT_CACHE: dict[tuple, dict[int, str]] = {}
+
+
+def _identities(rows: list[dict]) -> dict[int, str]:
     parent = {r["id"]: r["id"] for r in rows}
 
     def find(x):

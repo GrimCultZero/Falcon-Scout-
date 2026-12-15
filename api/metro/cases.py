@@ -171,21 +171,47 @@ def parse_case_page(html: str) -> dict:
             "task": task[:400] if task else None, "results": results[:6]}
 
 
+_TITLE_CLIENT = re.compile(r"\bfor (an?|the) (.+)$", re.I)
+
+
+def description_from_title(title: str | None) -> str | None:
+    """P8 Part F 1: the first English wording of a NEW case, from its title ("Google Ads for a flower shop in Canada" -> "a flower
+    shop in Canada"); None when the title does not say it plainly or reads as a translation (Oleh then writes it in the list)."""
+    t = re.sub(r"\s+", " ", str(title or "")).strip()
+    m = _TITLE_CLIENT.search(t)
+    if not m or translated_title(t) or re.search(r"[^\x00-\x7f]|[\":;|]|\bproject\b", m.group(2)) or len(m.group(2).split()) > 9:
+        return None
+    from .writing import PLACES
+    what = re.sub(r"\s+in (?:the )?(?:ukraine|kyiv|kharkiv|lviv|odesa|odessa|dnipro)\b.*$", "", m.group(2), flags=re.I)      # Part G 13: no such place
+    places = {w for p in PLACES for w in p.split(" ")}
+    words = [w if (w.isupper() and len(w) > 1) or re.sub(r"[^a-z]", "", w.lower()) in places else w[0].lower() + w[1:] for w in what.split(" ")]
+    what = re.sub(r"\bwebsite$", "site", " ".join(words))
+    return f"{'an' if re.match(r'[aeio]', what) else 'a'} {what}" if what else None
+
+
 def read_case_pages(s: Session, fetch: Callable[[str], tuple[int, str, str]] | None = None, *, sleep: Callable[[float], None] = time.sleep,
-                    pace: float = 1.0, only_unread: bool = False) -> dict:
-    """Read every stored case's own page for its client and results (Oleh's "Read the case pages again"). Never touches the
-    description Oleh edited, the exclusion or the sectors; never deletes. -> {"read", "failed", "total"}"""
+                    pace: float = 1.0, only_unread: bool = False, on_page: Callable[[int, int, str], None] | None = None,
+                    stopped: Callable[[], bool] | None = None) -> dict:
+    """Read every stored case's own page for its client and results (Oleh's "Read the case pages again"). Never touches a
+    description that is there, the exclusion or the sectors; never deletes. One short transaction per page, none open across a
+    fetch. -> {"read", "failed", "total", "stopped"}"""
     from .webscan import http_fetcher
     fetch = fetch or http_fetcher(timeout=20.0)
-    rows = s.query(MetroCaseLink).order_by(MetroCaseLink.id).all()
+    rows = [(r.id, r.url, r.title) for r in s.query(MetroCaseLink).order_by(MetroCaseLink.id).all() if not (only_unread and r.page_read_at)]
+    s.rollback()                                   # reads only so far: no transaction stays open across the fetches
     read = failed = 0
-    for i, row in enumerate(rows):
-        if only_unread and row.page_read_at is not None:
-            continue
+    halted = False
+    for i, (cid, url, title) in enumerate(rows):
+        if stopped and stopped():
+            halted = True
+            break
+        if on_page:
+            on_page(i, len(rows), title or url)
         if i and pace:
             sleep(pace)
-        st, _final, html = fetch(row.url)
-        if not (st and 200 <= st < 300 and html):
+        st, _final, html = fetch(url)
+        row = s.get(MetroCaseLink, cid)
+        if row is None or not (st and 200 <= st < 300 and html):
             failed += 1
             continue
         d = parse_case_page(html)
@@ -194,10 +220,14 @@ def read_case_pages(s: Session, fetch: Callable[[str], tuple[int, str, str]] | N
         row.client_line = d["client_line"] or row.client_line
         if d["results"]:
             row.results_json = json.dumps(d["results"], ensure_ascii=False)
+        if not row.description:
+            d1 = description_from_title(row.title)
+            if d1:
+                row.description, row.description_source = d1, "from the title"
         row.page_read_at = utcnow()
+        s.commit()
         read += 1
-    s.commit()
-    return {"read": read, "failed": failed, "total": len(rows)}
+    return {"read": read, "failed": failed, "total": len(rows), "stopped": halted}
 
 
 # ── P8 Part G 14: a case page whose ADDRESS is a Ukrainian / Russian transliteration ("kompleksne-seo-prosuvannya-...") reads badly

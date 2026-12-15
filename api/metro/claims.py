@@ -76,6 +76,16 @@ def niches_named(text: str) -> list[str]:
     return [k for _, k in sorted(hits)]
 
 
+def niches_with_case(text: str, case: dict | None) -> list[str]:
+    """The industries a text names; the case's own description counts as its first sector (a "law firm for IT companies" is one
+    client, not two industries). Pure."""
+    words = caseid.wording(case) if case else ""
+    if not words or words.lower() not in (text or "").lower():
+        return niches_named(text)
+    secs = caseid.case_sectors(case)
+    return niches_named(re.sub(re.escape(words), " ", text, flags=re.I)) + ([secs[0]] if secs else [])
+
+
 def families(niches: list[str]) -> list[str]:
     out = []
     for n in niches:
@@ -125,7 +135,7 @@ ECHO_PATHS = ("website.services", "website.industries", "website.niches", "websi
 YOUR_CLIENTS = re.compile(r"\byour\b(?:\s+[\w/&'-]+){0,4}?\s+clients\b(?:\s+(?:in|from)\s+[\w/&'-]+(?:\s+[\w/&'-]+){0,2})?|"
                           r"\byou (?:work with|serve)\s+(?:a lot of\s+|many\s+|several\s+|mostly\s+)?[\w/&'-]+(?:\s+[\w/&'-]+){0,2}", re.I)
 UKRAINE = re.compile(r"\bukrain\w*|\bkyiv\b|\bkiev\b|\bkharkiv\b|\blviv\b|\bodes+a\b|\bdnipro\b", re.I)
-TOO_ALSO = re.compile(r"\btoo\b|\balso\b|\bas well\b", re.I)
+TOO_ALSO = re.compile(r"\btoo\b|\balso\b|\bas well\b(?!\s+as\b)", re.I)
 # Part B 4: a sentence that announces or describes a case (the second one is the hit)
 CASE_ANNOUNCE = re.compile(r"\bhere(?:'s| is) (?:another|a similar|one more|one|a)\b[^.?!\n]{0,30}\b(?:case|project|one of ours|example)\b|"
                            r"\banother one of ours\b|\b(?:one more|another|a similar) (?:project|case|piece of (?:our )?work)\b|"
@@ -171,13 +181,17 @@ def client_niches(hooks: dict[int, dict], scan: dict | None = None) -> list[str]
 
 # ───────────────────────── Part G 6: a vendor TO agencies is a competitor, not a prospect ─────────────────────────
 WL_OFFER = re.compile(r"white[- ]label\b|\bwholesale (?:seo|ppc|marketing|link)|\bprivate[- ]label (?:seo|ppc)|\breseller (?:program|seo|ppc)|"
-                      r"\bfor (?:other )?agencies\b|\b(?:trusted by|serving|partner to|working with) \d[\d,]*\+? agencies\b", re.I)
+                      r"\bfor (?:other )?agencies\b", re.I)
+# "Trusted by 500+ agencies": marketing agencies only (never "300+ government agencies"); it may sit anywhere in the scan's texts
+WL_COUNT = re.compile(r"\b(?:trusted by|serving|partner(?:ed)? (?:to|with)|work(?:ing)? with) (?:over )?\d[\d,]*\+? "
+                      r"(?:(?:digital|marketing|partner|seo|advertising|creative|ppc|web) ){0,2}agencies\b", re.I)
 
 
 def white_label_vendor(scan: dict | None, description: str | None = None) -> str | None:
     """The evidence when the agency's MAIN offer is white-label / wholesale work for other agencies (Selfcraft: "White Label
-    Link Building", "trusted by 500+ agencies"), else None: its title, headline or description says so, or most of its listed
-    services are white-label. Pure."""
+    Link Building", "trusted by 500+ agencies"), else None: its title or headline says so, most of its listed services are
+    white-label, or it counts the AGENCIES it works for anywhere on the pages read or in its description. One "white label" among
+    an agency's services is no such sign: many prospects offer it on the side. Pure."""
     scan = scan or {}
     head = " | ".join(str(scan.get(k) or "") for k in ("title", "meta_description", "h1"))
     m = WL_OFFER.search(head)
@@ -187,9 +201,11 @@ def white_label_vendor(scan: dict | None, description: str | None = None) -> str
     wl = [x for x in svcs if re.search(r"white[- ]label|wholesale|private[- ]label|reseller", x, re.I)]
     if svcs and len(wl) * 2 >= len(svcs) and wl:
         return f"{len(wl)} of its {len(svcs)} listed services are white-label ({wl[0]})"
-    m = re.search(r"\b(?:trusted by|serving|partner to) \d[\d,]*\+? agencies\b", str(description or ""), re.I)
-    if m:
-        return f'its description says "{m.group(0)}"'
+    texts = [x for v in scan.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)]
+    for where, hay in (("site", texts), ("description", [str(description or "")])):
+        m = next((y for y in (WL_COUNT.search(x) for x in hay) if y), None)
+        if m:
+            return f'its {where} says "{m.group(0)}"'
     return None
 
 
@@ -316,16 +332,6 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
     # ── Part D 1 / D 2 / E 2: claims, services and industries sentence by sentence
     backed = ctx.get("backed") or set()
     current_svc, seen_niches = None, []
-    case_words = caseid.wording(case).lower() if case else ""
-
-    def niches_of(snt: str) -> list[str]:
-        """The industries a sentence names; the case's own description counts as its first sector (a "law firm for IT
-        companies" is one client, not two industries)."""
-        if case_words and case_words in snt.lower():
-            rest = re.sub(re.escape(case_words), " ", snt, flags=re.I)
-            secs = caseid.case_sectors(case)
-            return niches_named(rest) + ([secs[0]] if secs else [])
-        return niches_named(snt)
     for snt in sents:
         sn = ROLE_BOTH.sub(" ", snt)
         names = ({"ppc"} if PPC_NAME.search(sn) else set()) | ({"seo"} if SEO_NAME.search(sn) else set())
@@ -339,7 +345,7 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
             flags.append(_f("service_mix", f'a Google Ads idea in an SEO sentence ("{PPC_IDEA.search(sn).group(0)}")'))
         elif current_svc == "ppc" and "seo" in ideas and "seo" not in names:
             flags.append(_f("service_mix", f'an SEO idea in a Google Ads sentence ("{SEO_IDEA.search(sn).group(0)}")'))
-        here_all = niches_of(snt)
+        here_all = niches_with_case(snt, case)
         # E 2: "too" / "also" about an industry nobody mentioned before
         if TOO_ALSO.search(snt):
             new = [n for n in here_all if caseid.family(n) not in {caseid.family(x) for x in seen_niches}]
@@ -467,7 +473,7 @@ def check_chain(touches: list[dict], ctx: dict) -> dict:
         for t in ts:
             if t.get("job") in ("intro", "pointer"):
                 continue
-            for f in families(niches_named(_content(t, sender))):
+            for f in families(niches_with_case(_content(t, sender), t.get("case"))):
                 if f not in fams:
                     fams.append(f)
         if len(fams) > 1:
