@@ -372,3 +372,6 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
 
 35. (Oleh, 5 Dec) Agency rule: a company with "Agency" or "Marketing" in its NAME counts as an agency automatically.
     "Media" / "Digital" alone stay "Agency? Check by hand". Claude Code's own P7 decisions (A a-e, B a-f, C a-e) are accepted.
+
+36. (Oleh, 15 Dec) Backed claim: IT Force already works white-label behind a few agencies ("we already work behind a few
+    agencies" is true). Use it at most once per wave, rotated with other delivery lines.

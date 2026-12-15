@@ -1,0 +1,342 @@
+"""P8 (Oleh, 8 Dec): a case is never repeated, and a case fits the message it is in. CODE decides, never the prompt.
+
+CASE IDENTITY (Part A 1). Two stored case pages are the SAME case when
+  (a) they are the same client: the same client site on the case page ("fridgefix.us" on both "Google Ads for a Household
+      Refrigerator Repair Service" and "Google Ads Optimization for a Refrigeration Equipment Repair website"), or the same client
+      name once punctuation is gone ("mst-nutrition" = "mstnutrition"); platform pages (instagram.com, play.google.com) are no
+      client and decide nothing; or
+  (b) the same KIND OF WORK (one service in common: Google Ads, SEO, social, email, web, ASO) for a NEAR-IDENTICAL client: the
+      client words of the two titles (the title minus the service and filler words, stemmed so "refrigerator" = "refrigeration",
+      "cosmetics" = "cosmetic") overlap by half or more. To the reader "Google Ads for a cosmetics store" and "Comprehensive
+      marketing for a cosmetics store" are the same case twice.
+Identity is a pure function of the stored rows (`identities`); groups are joined transitively.
+
+SECTORS (Part D 1). Each case proves a few client sectors (cases.NICHE_TAGS keys): set by hand in case_seed.py for the 90 pages of
+15 Dec (a law firm for IT companies is "legal", not "saas / tech"), else read from the case's main industry tags. A track-record
+claim ("we've run SEO for law firms") is BACKED only by a stored, not excluded case of that sector AND that service.
+
+THE CASE A MESSAGE CARRIES (Part A 2, E 4, G 13-15): `pick_case` = the closest stored case for the message's client niche (the same
+industry FAMILY) AND service, never an excluded one, never an identity the chain or an earlier wave of the lead already linked, a
+non-Ukrainian client first; on LinkedIn only a page with an English address (the raw link shows there). None when nothing fits:
+a weak case is worse than none.
+"""
+from __future__ import annotations
+
+import re
+
+from sqlalchemy.orm import Session
+
+from . import cases
+from .db import MetroCaseLink, MetroTouch
+
+PLATFORM_DOMAINS = {"instagram.com", "facebook.com", "play.google.com", "apps.apple.com", "t.me", "tiktok.com", "youtube.com",
+                    "linkedin.com", "google.com", "twitter.com", "x.com"}
+PLATFORM_NAMES = {"instagram", "facebook", "play", "google", "tiktok", "youtube", "linkedin", "telegram", "nda"}
+
+# words that say what the work was, not whom it was for
+_WORK_WORDS = set((
+    "google ads adwords ppc seo smm sem aso email emails mailing mailings marketing advertising advert advertisement ads ad targeted "
+    "target targeting contextual paid media social facebook instagram meta tiktok search engine engines optimization optimisation "
+    "optimizing promotion promoting promote setting setup set up settings scaling scale scaled comprehensive complex integrated "
+    "performance max pmax shopping campaign campaigns management service services support development develop website websites site "
+    "online store stores shop shops project projects company companies business businesses brand brands platform horoshop shopify "
+    "from scratch launch phase during after for of a an the and to in on with by at increase increased sales sale restore "
+    "restoring results result growth new local").split())
+_ONE_SERVICE = {"ppc", "seo", "social", "email", "web", "aso"}
+
+
+def _stem(w: str) -> str:
+    w = w.lower().strip("'’")
+    for suf in ("ations", "ation", "ators", "ator", "ings", "ing", "ists", "ist", "ers", "er", "ies", "es", "s", "ed", "ion", "al"):
+        if len(w) > len(suf) + 3 and w.endswith(suf):
+            w = w[: -len(suf)]
+            break
+    return w[:8]
+
+
+def client_words(title: str | None) -> set[str]:
+    """The stemmed words of a case title that describe the CLIENT (not the work). Pure.
+    'Google Ads for a Household Refrigerator Repair Service' -> {'househol', 'refriger', 'repair'}."""
+    words = re.findall(r"[a-z][a-z'’-]+", str(title or "").lower())
+    out = set()
+    for w in words:
+        for part in w.split("-"):
+            if part and part not in _WORK_WORDS and len(part) > 2:
+                out.add(_stem(part))
+    from .writing import PLACES
+    places = {_stem(p) for p in PLACES if " " not in p} | {"san", "antonio", "orange", "county", "czech", "republic"}
+    return out - places - {"usa", "ukrain", "europ", "kyiv", "kharkiv", "germany", "canada", "barcelo", "monaco", "slovaki", "israel",
+                           "austral", "switzer", "poland", "online", "pre", "own"}
+
+
+def _client_keys(c: dict) -> set[str]:
+    keys = set()
+    dom = cases.domain_of(c.get("client_domain")) if c.get("client_domain") else None
+    if dom and dom not in PLATFORM_DOMAINS and not any(dom.endswith("." + p) for p in PLATFORM_DOMAINS):
+        keys.add("d:" + dom)
+        keys.add("n:" + re.sub(r"[^a-z0-9]", "", dom.split(".")[0]))
+    name = re.sub(r"[^a-z0-9]", "", str(c.get("client_name") or "").lower())
+    if len(name) >= 4 and name not in PLATFORM_NAMES:
+        keys.add("n:" + name)
+    return keys
+
+
+def _near(wa: set[str], wb: set[str]) -> bool:
+    shared = wa & wb
+    # two client words in common ("refrigerator ... repair"), or the whole client in one word on both sides ("cosmetics store");
+    # one word of several is not enough ("food truck" is not "trucking company")
+    return bool(wa) and bool(wb) and len(shared) / len(wa | wb) >= 0.5 and (len(shared) >= 2 or (len(wa) == 1 and len(wb) == 1))
+
+
+def same_kind_near_client(a: dict, b: dict) -> bool:
+    """Rule (b): one service in common, and the client words of the titles, or of the English descriptions the reader sees,
+    overlap by half or more. Pure."""
+    if not (cases.case_services(a) & cases.case_services(b) & _ONE_SERVICE):
+        return False
+    return (_near(client_words(a.get("title")), client_words(b.get("title")))
+            or _near(client_words(a.get("description")), client_words(b.get("description"))))
+
+
+def identities(rows: list[dict]) -> dict[int, str]:
+    """{case id: identity key} (the smallest id of its group, "c<id>"). Pure; joins transitively."""
+    parent = {r["id"]: r["id"] for r in rows}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def join(x, y):
+        a, b = find(x), find(y)
+        if a != b:
+            parent[max(a, b)] = min(a, b)
+    by_key: dict[str, int] = {}
+    for r in rows:
+        for k in _client_keys(r):
+            if k in by_key:
+                join(by_key[k], r["id"])
+            else:
+                by_key[k] = r["id"]
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            if find(a["id"]) != find(b["id"]) and same_kind_near_client(a, b):
+                join(a["id"], b["id"])
+    return {r["id"]: f"c{find(r['id'])}" for r in rows}
+
+
+def groups(rows: list[dict]) -> list[dict]:
+    """Every identity with more than one page: [{"key", "ids", "titles", "why"}] (for the handoff and Settings > Cases)."""
+    ident = identities(rows)
+    by: dict[str, list[dict]] = {}
+    for r in rows:
+        by.setdefault(ident[r["id"]], []).append(r)
+    out = []
+    for key, rs in sorted(by.items(), key=lambda kv: int(kv[0][1:])):
+        if len(rs) < 2:
+            continue
+        same = []
+        for i, a in enumerate(rs):
+            for b in rs[i + 1:]:
+                k = _client_keys(a) & _client_keys(b)
+                if k:
+                    d = sorted(x[2:] for x in k if x.startswith("d:")) or sorted(x[2:] for x in k)
+                    if d[0] not in same:
+                        same.append(d[0])
+        near = len(rs) > 1 and (not same or any(same_kind_near_client(a, b) for i, a in enumerate(rs) for b in rs[i + 1:]))
+        why = "; ".join(([f"the same client ({', '.join(same)})"] if same else [])
+                        + (["the same kind of work for a near-identical client"] if near else []))
+        out.append({"key": key, "ids": [r["id"] for r in rs], "titles": [r.get("title") for r in rs], "why": why})
+    return out
+
+
+def all_rows(s: Session, *, with_excluded: bool = True) -> list[dict]:
+    q = s.query(MetroCaseLink).order_by(MetroCaseLink.id)
+    if not with_excluded:
+        q = q.filter(MetroCaseLink.excluded_at.is_(None))
+    return [cases.case_dict(c) for c in q.all()]
+
+
+def identity_map(s: Session) -> dict[int, str]:
+    return identities(all_rows(s))
+
+
+# ───────────────────────── sectors, families, backed claims ─────────────────────────
+
+# The industry FAMILY of a client niche: "the same industry family, different client" (Part A 2); one family per message (Part E 2).
+FAMILY = {
+    "dental": "health", "medical": "health", "med spa / aesthetics": "health", "wellness": "health", "fitness": "health",
+    "legal": "legal", "professional services": "professional services",
+    "home services": "home services", "construction": "home services", "solar / energy": "home services",
+    "real estate": "real estate",
+    "restaurants / hospitality": "food and hospitality", "food & beverage": "food and hospitality", "travel": "travel",
+    "e-commerce": "retail", "fashion": "retail", "beauty": "retail", "furniture": "retail", "gifts": "retail",
+    "saas / tech": "saas / tech", "b2b": "b2b", "manufacturing": "b2b",
+    "automotive": "automotive", "education": "education", "finance": "finance", "entertainment": "entertainment",
+    "hr / staffing": "hr / staffing", "franchise / multi-location": "franchise", "nonprofit": "nonprofit", "cannabis": "cannabis",
+    "senior living": "health", "veterinary": "veterinary",
+}
+# How a niche is named in a message (the wave's niche, said plainly)
+NICHE_WORDS = {
+    "dental": "dental practices", "medical": "medical practices", "med spa / aesthetics": "med spas", "wellness": "wellness businesses",
+    "legal": "law firms", "home services": "home services businesses", "real estate": "real estate businesses",
+    "restaurants / hospitality": "restaurants and hotels", "e-commerce": "online stores", "saas / tech": "SaaS companies",
+    "b2b": "B2B companies", "beauty": "beauty brands", "fashion": "fashion brands", "fitness": "fitness businesses",
+    "automotive": "automotive businesses", "manufacturing": "manufacturers", "education": "schools", "food & beverage": "food and drink brands",
+    "construction": "contractors", "entertainment": "entertainment businesses", "professional services": "professional services firms",
+    "travel": "travel businesses", "finance": "financial services firms", "furniture": "furniture stores", "gifts": "gift and flower shops",
+    "hr / staffing": "staffing agencies",
+}
+
+
+def family(niche: str | None) -> str | None:
+    return FAMILY.get(str(niche or ""), niche or None)
+
+
+def case_sectors(c: dict) -> list[str]:
+    """The sectors a case proves: the hand-set ones (case_seed), else every niche whose MAIN tag the case carries."""
+    if c.get("sectors"):
+        return list(c["sectors"])
+    tags = {t.lower() for t in c.get("industry_tags") or []}
+    return [n for n, ts in cases.NICHE_TAGS.items() if ts and ts[0].lower() in tags]
+
+
+def backed(rows: list[dict]) -> set[tuple[str, str]]:
+    """{(sector, service)} a stored, not excluded case backs; service is "ppc" or "seo" (Part D 1)."""
+    out = set()
+    for c in rows:
+        if c.get("excluded"):
+            continue
+        for sec in case_sectors(c):
+            for svc in cases.case_services(c) & {"ppc", "seo"}:
+                out.add((sec, svc))
+    return out
+
+
+def is_backed(pairs: set[tuple[str, str]], niche: str | None, service: str) -> bool:
+    """A claim of a track record in this niche and service: a case of that sector, or of the same family when the niche itself is
+    a family member nobody tags (dental is backed by a dental case only; "med spa" by a med spa case only)."""
+    return bool(niche) and (niche, service) in pairs
+
+
+def backed_text(pairs: set[tuple[str, str]]) -> str:
+    """'legal: SEO; home services: Google Ads; ...' for the prompt."""
+    by: dict[str, set[str]] = {}
+    for sec, svc in pairs:
+        by.setdefault(sec, set()).add(svc)
+    lab = {"ppc": "Google Ads", "seo": "SEO"}
+    return "; ".join(f"{sec}: {' and '.join(lab[x] for x in sorted(v))}" for sec, v in sorted(by.items()))
+
+
+# ───────────────────────── the one stored fact about a case (Part B 4) ─────────────────────────
+_MONEY = re.compile(r"[$€£₴₪]|\buah\b|\busd\b|\beur\b|\bgbp\b|\bcad\b", re.I)
+
+
+_RESULT_LABEL = [(re.compile(r"^(?:purchase )?conversions?$", re.I), "conversions"), (re.compile(r"^traffic|^search engine traffic|^organic", re.I), "traffic"),
+                 (re.compile(r"^(?:income|revenue|advertising income)$", re.I), "revenue"), (re.compile(r"^transactions?$|^orders$", re.I), "orders"),
+                 (re.compile(r"^new users$|^users$|^visitors$", re.I), "new visitors"), (re.compile(r"^(?:avg\.? )?roas", re.I), "ROAS"),
+                 (re.compile(r"^growth (?:since|from) the start", re.I), "growth since we started"), (re.compile(r"^sessions$", re.I), "sessions"),
+                 (re.compile(r"^views$", re.I), "store page views"), (re.compile(r"^leads$", re.I), "leads")]
+
+
+def case_result(c: dict) -> str | None:
+    """One result from the case page a message may state ("conversions +1405%"): growth in a percentage under a plain English
+    label (conversions, traffic, revenue, orders, ROAS ...); never money, a cost, a rate or a ranking count."""
+    for r in c.get("results") or []:
+        lab, val = str(r.get("label") or "").strip(), str(r.get("value") or "").strip()
+        if "%" not in val or _MONEY.search(lab + " " + val) or re.search(r"[^\x00-\x7f]", lab + val) or val.startswith("-"):
+            continue
+        name = next((n for rx, n in _RESULT_LABEL if rx.search(lab)), None)
+        if not name or (name != "ROAS" and not val.startswith("+")):
+            continue
+        v = val.replace(",", ".").replace(" ", "")
+        return f"{name} {v}"
+    return None
+
+
+SERVICE_DONE = {"ppc": "ran Google Ads", "seo": "ran SEO", "social": "ran social ads", "email": "ran email marketing", "web": "built the site",
+                "aso": "ran app store optimization"}
+
+
+def case_fact(c: dict, service: str | None = None) -> str:
+    """The stored fact a message states about the case: a result when the page has one, else what we did."""
+    res = case_result(c)
+    if res:
+        return res
+    svc = (cases.case_services(c) & ({service} if service in ("ppc", "seo") else {"ppc", "seo"})) or cases.case_services(c)
+    return f"we {SERVICE_DONE.get(sorted(svc)[0], 'did the marketing')}" if svc else "what we did, in a few plain words"
+
+
+def case_numbers(c: dict) -> set[str]:
+    """The numbers its results allow a message to carry (the chain check's number rule)."""
+    out = set()
+    for r in c.get("results") or []:
+        for n in re.findall(r"\d[\d,.]*", str(r.get("value") or "")):
+            out.add(re.sub(r"[^\d]", "", n))
+            out.add(re.sub(r"[^\d]", "", re.split(r"[.,](?=\d)", n)[0]))
+    return {x for x in out if x}
+
+
+def wording(c: dict | None) -> str:
+    """The words a message names the case with (the link goes on them): the stored English description, else the title."""
+    if not c:
+        return ""
+    return str(c.get("description") or "").strip() or str(c.get("title") or "").strip()
+
+
+# ───────────────────────── picking a case ─────────────────────────
+_SERVICE_OF = {"ppc": {"ppc"}, "seo": {"seo"}, "both": {"ppc", "seo"}}
+
+
+def fits(c: dict, niche: str | None, service: str | None) -> tuple[bool, str]:
+    """(fits, why not): may this case stand in a message about this client niche and service? Pure."""
+    if c.get("excluded"):
+        return False, "excluded"
+    if not niche:
+        return False, "no client niche of theirs to match"
+    fam = family(niche)
+    secs = case_sectors(c)
+    if niche not in secs and fam not in {family(x) for x in secs}:
+        return False, f"its client is not {NICHE_WORDS.get(niche, niche)}"
+    if niche in cases.NICHE_TAGS and cases.niche_client_type(niche) == "brand" and cases.case_client_type(c) == "local":
+        # P5 Part 0 (kept): a pub or a coffee shop is not the same kind of client as food and beverage BRANDS
+        return False, "a local business, their clients are brands"
+    want = _SERVICE_OF.get(service or "both", {"ppc", "seo"})
+    if not (cases.case_services(c) & want):
+        return False, "not the service the message is about"
+    return True, ""
+
+
+def pick_case(rows: list[dict], ident: dict[int, str], niche: str | None, service: str | None, *, taken: set[str] | None = None,
+              linkedin: bool = False) -> dict | None:
+    """The case for one message, or None. Same sector first, then the same family; a non-Ukrainian client first (North America
+    best); on LinkedIn only an English address. Never an identity in `taken`."""
+    cands = []
+    for c in rows:
+        ok, _why = fits(c, niche, service)
+        if not ok or ident.get(c["id"]) in (taken or set()):
+            continue
+        if linkedin and not c.get("english_url", cases.english_url(c.get("url"))):
+            continue
+        country = (c.get("country") or "").lower()
+        exact = niche in case_sectors(c)
+        want = _SERVICE_OF.get(service or "both", {"ppc", "seo"})
+        svc_exact = (cases.case_services(c) & {"ppc", "seo"}) == want
+        cands.append(((0 if exact else 1, 2 if country == "ukraine" else 0 if country in cases.NORTH_AMERICA else 1,
+                       0 if svc_exact else 1, -c["id"]), c))
+    cands.sort(key=lambda x: x[0])
+    return cands[0][1] if cands else None
+
+
+def used_identities(s: Session, lead_id: int, cycle: int | None, ident: dict[int, str], *, earlier_only: bool = False) -> dict[str, list]:
+    """{identity: [(cycle, step)]} of the cases the lead's touches link (Part A 3, the ledger across waves). earlier_only = only
+    the cycles before `cycle` (the waves already over)."""
+    q = s.query(MetroTouch).filter(MetroTouch.lead_id == lead_id, MetroTouch.case_link_id.isnot(None), MetroTouch.status != "cancelled")
+    if earlier_only and cycle is not None:
+        q = q.filter(MetroTouch.cycle < cycle)
+    out: dict[str, list] = {}
+    for t in q.all():
+        k = ident.get(t.case_link_id)
+        if k:
+            out.setdefault(k, []).append((t.cycle, t.step))
+    return out

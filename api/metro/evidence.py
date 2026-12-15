@@ -121,7 +121,9 @@ def website_for_evidence(snap: dict) -> dict:
     out = dict(snap)
     n = out.get("niches")
     if isinstance(n, dict):
-        out["niches"] = [f"{k} (named most often)" if i == 0 else k for i, k in enumerate(n)] if n else None
+        # P8 Part G 2: no ranking label: "(named most often)" came back in the copy as "the niche you name most"; and Part E 5:
+        # these are words on their site, not their clients (client facts come from logos and case studies)
+        out["niches"] = [f"{k} (a word on their site, not a client fact)" for k in n] if n else None
     if isinstance(out.get("partners"), list):
         from .webscan import _partners_dedup
         out["partners"] = _partners_dedup(out["partners"])

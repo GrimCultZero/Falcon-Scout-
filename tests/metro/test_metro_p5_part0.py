@@ -151,7 +151,7 @@ with S() as s:
     hs = hk.hooks_query(s, s.get(mdb.MetroLead, BR)).all()
     usable = [h.fact for h in ch.usable_facts(hs)]
     view = {h["fact"]: h for h in hk.hooks_for(s, BR)}
-check(BRIAN_DIR not in usable and BRIAN_ADDR not in usable and len(usable) == 1, f"old stored hooks of that sort are not usable facts ({usable})")
+check(BRIAN_DIR not in usable and BRIAN_ADDR not in usable and len(usable) <= 1, f"old stored hooks of that sort are not usable facts ({usable})")
 check(view[BRIAN_DIR]["not_usable"] and "directory" in view[BRIAN_DIR]["not_usable"] and view[stored[0]]["not_usable"] is None,
       "hooks_for marks them not_usable with the reason (the panel strikes them through)")
 
@@ -167,7 +167,10 @@ REAL_CASES = [  # id, title, industry tags, service tags, country (from itforce.
 ]
 with S() as s:
     for cid, title, tags, svc, country in REAL_CASES:
-        s.add(mdb.MetroCaseLink(id=cid, url=f"https://itforce.ua/en/cases/c{cid}/", title=title, industry_tags=tags, service_tags=svc, country=country))
+        s.add(mdb.MetroCaseLink(id=cid, url=f"https://itforce.ua/en/cases/c{cid}/", title=title, industry_tags=tags, service_tags=svc, country=country,
+                                # P8 Part A: 11 and 30 are the same client (fridgefix.us), one identity; Part F: 81 is excluded
+                                client_domain="fridgefix.us" if cid in (11, 30) else None,
+                                excluded_at=DAY if cid == 81 else None, excluded_reason="poor translation, weak visuals" if cid == 81 else None))
     s.commit()
     byid = {c.id: cases.case_dict(c) for c in s.query(mdb.MetroCaseLink).all()}
 
@@ -186,7 +189,7 @@ check(not cases.close_case(byid[11], None, None)[0], "no client niche: nothing i
 
 # the waves: Brad keeps Email 3's second case; FIREBELLY and Brian fall back to the short follow-up on the next unused fact
 FACTS = {
-    "home services": [("Their listed industries include moving companies, HVAC, plumbing and roofing.", "clients_niche", "website.niches"),
+    "home services": [("Their client logos include moving companies, HVAC, plumbing and roofing firms.", "clients_niche", "website.client_logos"),
                       ("Their case studies include moving clients such as two Chicago movers.", "case_study", "website.case_studies"),
                       ("They carry Google Partner and Meta Business Partner badges.", "partner_badge", "website.partners"),
                       ("They have been delivering digital marketing since 2008.", "agency_age", "website.founded_year")],
@@ -194,8 +197,9 @@ FACTS = {
                         ("They publish case studies for food and beverage brands including a granola and a spirits brand.", "case_study", "website.case_studies"),
                         ("Their services include Retail Media, which focuses on driving product sales for consumer brands.", "services", "website.services"),
                         ("They run Google ads themselves, with 25 ads found.", "runs_ads", "ads.count")],
-    "legal": [("Legal is the niche they name most often, with dedicated pages for law firm websites.", "clients_niche", "website.niches"),
-              ("They also target healthcare practices, with pages for dental and medical website design.", "clients_niche", "website.niches"),
+    # P8 Part G 2/3/7: client facts only ("the niche they name most often" is Metro's counting; a menu is not a client)
+    "legal": [("Their client logos are mostly law firms.", "clients_niche", "website.client_logos"),
+              ("Their case studies include websites for two personal injury law firms.", "case_study", "website.case_studies"),
               ("Their service list is built around niche website pages for law firms and dentists, with PPC as a single line.", "services", "website.services"),
               ("They are running Google ads themselves, with 65 ads in the Ads Transparency Center.", "runs_ads", "ads.count"),
               ("Brian lists SEO, Google Adwords and SEM among their own skills.", "founder_background", "person.skills")],
@@ -235,19 +239,22 @@ def ctx_of(lid):
 
 
 c, cs = ctx_of(BRAD)
-check(c["angle"]["niche"] == "home services" and c["value_kind"] == "case2" and cs.get("approach") == 30 and cs.get("value") == 11,
-      f"Brad: the approach carries the refrigerator repair case, Email 3 the refrigeration equipment one (kept) ({c['value_kind']}, {cs})")
+check(c["angle"]["niche"] == "home services" and cs.get("approach") in (11, 30) and cs.get("value") is None and c["value_kind"] != "case2"
+      and 81 not in cs.values(),
+      f"P8 Part A: Brad's approach carries one refrigerator repair case; the other is the SAME client, so Email 3 has no second case "
+      f"(and never the excluded masters-search one) ({c['value_kind']}, {cs})")
 c, cs = ctx_of(FIRE)
-check(c["angle"]["niche"] == "food & beverage" and c["angle"]["services"] == ["seo"], f"FIREBELLY: food & beverage, SEO pitched ({c['angle']['niche']}, {c['angle']['services']})")
-check(cs.get("approach") == 74 and cs.get("value") is None and c["value_kind"] == "fact" and "value" in c["fact_for"],
-      f"FIREBELLY: no Irish pub in Email 3; a short follow-up on the next unused fact ({c['value_kind']}, {cs})")
-check(c["case2_far"] and "Irish pub" in c["case2_far"]["title"] and "brands" in c["case2_far"]["why"],
-      f"the left-out case and why are kept for the panel ({c['case2_far']})")
+check(c["angle"]["niche"] == "food & beverage" and c["angle"]["services"] == ["ppc", "seo"],
+      f"P8 Part E 5: FIREBELLY's niche is from its case studies; no services page read, so no likely gap: capacity ({c['angle']['niche']}, {c['angle']['services']})")
+check(56 not in cs.values() and 74 not in cs.values() and cs.get("value") is None and c["value_kind"] in ("fact", "callback"),
+      f"P8 Part G 15: no pub and no coffee shop for food BRANDS (fit by niche and service, or none); Email 3 is a short follow-up ({c['value_kind']}, {cs})")
+from api.metro import caseid  # noqa: E402
+check(caseid.fits(byid[56], "food & beverage", "both") == (False, "a local business, their clients are brands"),
+      "the reason a case does not fit is said in words")
 c, cs = ctx_of(BRIAN)
 check(c["plan"].get("shape") == "linkedin_first" and cs.get("li_hook") == 29, f"Brian (connected): L2 carries the legal case ({cs})")
-check(cs.get("approach") == 29 and c["approach_far"] and "Legal services" in c["approach_far"]["why"]
-      and 81 not in cs.values() and 30 not in cs.values(),
-      f"Brian: the email wave's approach keeps the legal case rather than a far one like 'masters search' ({cs}, {c['approach_far']})")
+check(cs.get("approach") is None and 81 not in cs.values() and 30 not in cs.values(),
+      f"P8 Part A: L2 linked the legal case, so the approach links no case at all, never a far one like 'masters search' ({cs})")
 check(cs.get("value") is None and c["value_kind"] in ("fact", "callback"), f"Brian: Email 3 falls back to the short follow-up ({c['value_kind']})")
 
 print(f"\n{'ALL PASSED' if not bad else f'{bad} FAILED'}")

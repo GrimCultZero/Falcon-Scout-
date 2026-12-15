@@ -450,6 +450,17 @@ class MetroCaseLink(MetroBase):
     task = Column(Text, nullable=True)                           # the case card's one-line task
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+    # P8 (8-15 Dec): what the case PAGE says (client and results), the case identity and the writer's English wording
+    client_name = Column(String, nullable=True)                  # the name the case page shows ("fridgefix"); NDA pages too
+    client_domain = Column(String, nullable=True)                # the client's site from the case page ("fridgefix.us")
+    client_line = Column(String, nullable=True)                  # the page's one line on the client ("Refrigerator Repair ... CA")
+    results_json = Column(Text, nullable=True)                   # [{"label": "Conversions", "value": "+1405%"}] from the page
+    page_read_at = Column(DateTime, nullable=True)
+    description = Column(String, nullable=True)                  # SHORT English wording the writer must use ("a ... repair service")
+    description_source = Column(String, nullable=True)           # "generated" (P8 seed / page read) | "edited" (Oleh)
+    sectors = Column(String, nullable=True)                      # comma-separated cases.NICHE_TAGS keys this case is proof for
+    excluded_at = Column(DateTime, nullable=True)                # Oleh's "Excluded": never offered, never linked
+    excluded_reason = Column(String, nullable=True)
 
 
 class MetroImport(MetroBase):
@@ -716,8 +727,51 @@ def init_db(eng: Engine) -> None:
             row.value_json = json.dumps(SCHEMA_VERSION)
         s.commit()
     f4_company_pages(eng)
+    p8_cases_seed(eng)
     p4c_recheck_chains(eng)
     p7_line_recheck(eng)
+
+
+P8_SEED_VERSION = 1
+
+
+def p8_cases_seed(eng: Engine) -> dict | None:
+    """P8: the stored case pages get the client and results their pages showed (15 Dec), the English description the writer uses
+    and the sectors they prove (case_seed.py). A field is filled only when EMPTY (an edited description, a later page read or
+    Oleh's sectors win). The case Oleh excluded on 8 Dec is excluded ONCE (the setting remembers it, so taking the exclusion
+    back in Settings sticks). Never blocks the start."""
+    try:
+        from .case_seed import EXCLUDE, SEED       # local import: data only
+        with Session(eng) as s:
+            done = get_setting(s, "p8_cases_seed_version", 0)
+            filled = excluded = 0
+            for row in s.query(MetroCaseLink).all():
+                d = SEED.get(row.url)
+                if d:
+                    changed = False
+                    for col, val in (("client_name", d.get("client_name")), ("client_domain", d.get("client_domain")),
+                                     ("client_line", d.get("client_line")), ("description", d.get("description")),
+                                     ("sectors", ", ".join(d.get("sectors") or []) or None),
+                                     ("results_json", json.dumps(d["results"], ensure_ascii=False) if d.get("results") else None)):
+                        if val and not getattr(row, col):
+                            setattr(row, col, val)
+                            changed = True
+                    if changed and d.get("description") and not row.description_source:
+                        row.description_source = "generated"
+                    filled += int(changed)
+                if done < P8_SEED_VERSION and row.url in EXCLUDE and row.excluded_at is None:
+                    row.excluded_at = utcnow()
+                    row.excluded_reason = EXCLUDE[row.url]
+                    excluded += 1
+            if done < P8_SEED_VERSION:
+                put_setting(s, "p8_cases_seed_version", P8_SEED_VERSION)
+            s.commit()
+            if filled or excluded:
+                print(f"[metro] case pages: {filled} filled from the P8 seed, {excluded} excluded", flush=True)
+            return {"filled": filled, "excluded": excluded}
+    except Exception as e:                        # noqa: BLE001 - the app must start
+        print(f"[metro] case seed skipped: {type(e).__name__}: {e}", flush=True)
+        return None
 
 
 def p7_line_recheck(eng: Engine) -> dict | None:

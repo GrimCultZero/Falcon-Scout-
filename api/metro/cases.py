@@ -11,6 +11,7 @@ The link a message carries is chosen and attached BY CODE (`best_case`), never w
 from __future__ import annotations
 
 import html as _html
+import json
 import re
 import time
 from typing import Callable
@@ -116,8 +117,118 @@ def import_cases(s: Session, fetch=None, **kw) -> dict:
 
 def case_dict(c: MetroCaseLink) -> dict:
     split = lambda v: [x.strip() for x in (v or "").split(",") if x.strip()]  # noqa: E731
+    try:
+        results = json.loads(c.results_json) if getattr(c, "results_json", None) else []
+    except ValueError:
+        results = []
     return {"id": c.id, "url": c.url, "title": c.title, "industry_tags": split(c.industry_tags), "service_tags": split(c.service_tags),
-            "country": c.country, "task": c.task}
+            "country": c.country, "task": c.task,
+            # P8: the case page's client and results, the English wording the writer must use, the sectors it proves, exclusion
+            "client_name": getattr(c, "client_name", None), "client_domain": getattr(c, "client_domain", None),
+            "client_line": getattr(c, "client_line", None), "results": results if isinstance(results, list) else [],
+            "description": getattr(c, "description", None), "description_source": getattr(c, "description_source", None),
+            "sectors": split(getattr(c, "sectors", None)),
+            "excluded": getattr(c, "excluded_at", None) is not None,
+            "excluded_at": c.excluded_at.strftime("%Y-%m-%d") if getattr(c, "excluded_at", None) else None,
+            "excluded_reason": getattr(c, "excluded_reason", None),
+            "english_url": english_url(c.url), "translated_title": translated_title(c.title)}
+
+
+# ───────────────────────── P8 (8 Dec): what the case PAGE says ─────────────────────────
+# The listing gives title, tags, country and task. The case page itself names the client (a name and its site, even under NDA:
+# "fridgefix / https://fridgefix.us/") and the headline results ("Conversions +1405%"). The client is half of a case's IDENTITY
+# (caseid.py); a result is the one concrete fact a message may state about the case (Part B 4).
+_P_NAME = re.compile(r'class="single-post__top-panel-name">(.*?)</div>', re.I | re.S)
+_P_URL = re.compile(r'class="single-post__top-panel-url">(.*?)</div>', re.I | re.S)
+_P_LINE = re.compile(r'class="single-post__top-panel-text">(.*?)</div>', re.I | re.S)
+_P_TASK = re.compile(r'class="single-post__task-text">(.*?)</div>', re.I | re.S)
+_P_STAT = re.compile(r'class="single-post__stats-item-title">.*?<span>(.*?)</span>.*?class="single-post__stats-item-value">(.*?)</div>', re.I | re.S)
+
+
+def domain_of(url: str | None) -> str | None:
+    """'https://www.fridgefix.us/en/' -> 'fridgefix.us'. None for no URL or IT Force's own."""
+    u = str(url or "").strip().lower()
+    if not u:
+        return None
+    u = re.sub(r"^[a-z]+://", "", u).split("/")[0].split("?")[0].split(":")[0]
+    u = u.removeprefix("www.")
+    if not u or "." not in u or u.endswith("itforce.ua"):
+        return None
+    return u
+
+
+def parse_case_page(html: str) -> dict:
+    """The client and the results one case page shows. Pure."""
+    t = html or ""
+    pick = lambda rx: (_txt(rx.search(t).group(1)) if rx.search(t) else None) or None  # noqa: E731
+    name, url, line, task = pick(_P_NAME), pick(_P_URL), pick(_P_LINE), pick(_P_TASK)
+    results = []
+    for lab, val in _P_STAT.findall(t):
+        lab, val = _txt(lab)[:60], _txt(val)[:30]
+        if lab and val and {"label": lab, "value": val} not in results:
+            results.append({"label": lab, "value": val})
+    return {"client_name": name[:80] if name else None, "client_domain": domain_of(url), "client_line": line[:200] if line else None,
+            "task": task[:400] if task else None, "results": results[:6]}
+
+
+def read_case_pages(s: Session, fetch: Callable[[str], tuple[int, str, str]] | None = None, *, sleep: Callable[[float], None] = time.sleep,
+                    pace: float = 1.0, only_unread: bool = False) -> dict:
+    """Read every stored case's own page for its client and results (Oleh's "Read the case pages again"). Never touches the
+    description Oleh edited, the exclusion or the sectors; never deletes. -> {"read", "failed", "total"}"""
+    from .webscan import http_fetcher
+    fetch = fetch or http_fetcher(timeout=20.0)
+    rows = s.query(MetroCaseLink).order_by(MetroCaseLink.id).all()
+    read = failed = 0
+    for i, row in enumerate(rows):
+        if only_unread and row.page_read_at is not None:
+            continue
+        if i and pace:
+            sleep(pace)
+        st, _final, html = fetch(row.url)
+        if not (st and 200 <= st < 300 and html):
+            failed += 1
+            continue
+        d = parse_case_page(html)
+        row.client_name = d["client_name"] or row.client_name
+        row.client_domain = d["client_domain"] or row.client_domain
+        row.client_line = d["client_line"] or row.client_line
+        if d["results"]:
+            row.results_json = json.dumps(d["results"], ensure_ascii=False)
+        row.page_read_at = utcnow()
+        read += 1
+    s.commit()
+    return {"read": read, "failed": failed, "total": len(rows)}
+
+
+# ── P8 Part G 14: a case page whose ADDRESS is a Ukrainian / Russian transliteration ("kompleksne-seo-prosuvannya-...") reads badly
+# as a raw URL on LinkedIn; P8 Part F 1: a title that reads as a translation ("Online service for masters search"). Both are
+# heuristics checked against all 90 stored pages (P8 handoff lists the result).
+_TRANSLIT = re.compile(r"(?:^|-)(?:dlya|dlia|dlja|sajt\w*|sajtu|kompleks\w+|prosuv\w*|prosuvannya|prodvizh\w*|nalasht\w*|nalashtuvannia|"
+                       r"mahazyn\w*|magazin\w*|reklam\w*|poshuk\w*|poisk\w*|tarhet\w*|targetir\w*|targetov\w*|kontekst\w*|uvelichen\w*|"
+                       r"prodazh\w*|pomoshh\w*|vyrobn\w*|virobn\w*|parfum\w*|ahents\w*|okhoron\w*|vantazh\w*|syharet\w*|tovariv|"
+                       r"dytiach\w*|mebliv|reselera|godynnyk\w*|nimechchyn\w*|izraili|ssha|trejler\w*|yizhi|alkogol\w*|nulja|tehnik\w*|"
+                       r"stomatolog\w*|lazern\w*|epiliats\w*|hidravl\w*|obladnann\w*|kavy|amunitsii|vijskov\w*|peregon\w*|avtivok|"
+                       r"zbilshenn\w*|kilkosti|pratsevlasht\w*|kompiuternoi|tekhnik\w*|ievropy|platna|muzychn\w*|muzykal\w*|"
+                       r"instrument(?:iv|ov)|optimizac\w*|poslug|dekoruvannya|tary|alyumin\w*|produkcz\w*|dlja|kliient|pidvyshchennia|"
+                       r"lyuksov\w*|vzhyvan\w*|kompleksnyj|marketyng|odiahu|kvartyr\w*|zhk|okhoronnoi|instrumentov|shhyo|shho|"
+                       r"zajmaietsja|targetirovannaja|reklama|nalashtuvannia|kompleksne)(?=-|$)", re.I)
+
+
+def english_url(url: str | None) -> bool:
+    """False when the case page's address is a transliteration (P8 Part G 14: never a raw link of that kind on LinkedIn)."""
+    slug = str(url or "").rstrip("/").rsplit("/", 1)[-1]
+    return bool(slug) and not _TRANSLIT.search(slug)
+
+
+# A title that is a literal translation: words an English speaker does not use that way ("masters" for tradespeople).
+_TRANSLATED = re.compile(r"\bmasters? search\b|\bfor masters\b|\bsubject to\b|\bsolvent\b|\btarget for\b|\btargeting setting up\b|"
+                         r"\bsetting up for\b|\bpromotion of the\b|\bthe polish\b|\bmusical instruments store\b|\bcontextual advertising\b|"
+                         r"\bsearch engines promotion\b|\bseo promotion\b|\bsearch engine promotion\b|\bgoogle ads setting up\b|"
+                         r"\bshopping setting up\b|\bthe b2b company\b|\bthe korean\b|\bthe aroma product\b|\bsmm marketing\b", re.I)
+
+
+def translated_title(title: str | None) -> bool:
+    return bool(_TRANSLATED.search(str(title or "")))
 
 
 # What IT Force sells an agency: delivery of paid search and SEO. A case in those services is the stronger proof.
@@ -128,7 +239,8 @@ def best_case(s: Session, tag: str | None, *, segment: str = "agency", fallback_
     """The case page a chain attaches, chosen by code: the industry tag (the one the hook writer matched to THEIR clients)
     first, then any fallback tag; among those, a PPC / SEO case first, then a client outside Ukraine (stronger proof for a
     US / Canadian reader), then the newest. None when nothing matches (the chain then carries no link)."""
-    rows = [case_dict(c) for c in s.query(MetroCaseLink).order_by(MetroCaseLink.id.desc()).all()]
+    # P8 Part F 6: an excluded case is never offered and never linked
+    rows = [case_dict(c) for c in s.query(MetroCaseLink).filter(MetroCaseLink.excluded_at.is_(None)).order_by(MetroCaseLink.id.desc()).all()]
     if not rows:
         return None
     for t in [x for x in [tag, *(fallback_tags or [])] if x]:
@@ -219,7 +331,7 @@ def match_cases(s: Session, niches: list[str], services: set[str] | None = None)
     a "Local business" case loses points for a niche that is not local. Each item carries `niche_match`, `service_match`, `why`."""
     want = set(services or {"ppc", "seo"})
     top = [n for n in (niches or []) if n in NICHE_TAGS][:NICHES_COUNTED]
-    rows = [case_dict(c) for c in s.query(MetroCaseLink).order_by(MetroCaseLink.id.desc()).all()]
+    rows = [case_dict(c) for c in s.query(MetroCaseLink).filter(MetroCaseLink.excluded_at.is_(None)).order_by(MetroCaseLink.id.desc()).all()]
     out = []
     for r in rows:
         tags = {t.lower() for t in r["industry_tags"]}
@@ -267,7 +379,7 @@ def best_match(s: Session, niches: list[str], services: set[str] | None = None) 
 #   3. one of the services we pitch (PPC / SEO).
 # The task's wording was "same niche tag AND a shared service or client type"; with OR the Irish pub passes (it shares SEO with the
 # coffee-chain case), so 2 and 3 are both required.
-_VENUE = re.compile(r"(?:pub|bar|restaurant|cafe|coffee shop|clinic|salon|repair|towing|club|quest rooms?|hotel|agency|center|centre)", re.I)
+_VENUE = re.compile(r"\b(?:pub|bar|restaurant|cafe|coffee shop|clinic|salon|repair|towing|club|quest rooms?|hotel|agency|center|centre)\b", re.I)
 _ONLINE_TAGS = {"online services", "online stores", "shopify", "horoshop"}
 
 

@@ -178,10 +178,10 @@ check(w.humanize("If it fits, a one-line reply here is enough.") == "If it fits,
 check("{view_rule}" in ch.PROMPT and "THE WHY" not in ch.PROMPT, "P4d: the prompt carries OUR VIEW (what we see), not the niche's WHY lecture")
 
 # ═════════════ C. the intro close (METRO_PLAN 24) ═════════════
-check("Just glad to be in touch." in w.INTRO_CLOSES and not any("agenda" in x.lower() for x in w.INTRO_CLOSES), "INTRO_CLOSES: 'Just glad to be in touch.'")
+check(w.INTRO_CLOSES == [], "P8 Part G 9: no closing line on the intro (every one of them read as a template)")
 intros = [w.build_intro(first="Jen", title="Founder", company="FIREBELLY Marketing", families=["social media", "branding"], seed=i)["text"] for i in range(12)]
 check(all(w.lint_message({"job": "intro", "channel": "linkedin", "body": x}) == [] for x in intros), "every built intro passes the new rules")
-check(any("Just glad to be in touch." in x for x in intros), "the new close is in the rotation")
+check(not any(c in x.lower() for x in intros for c in w.INTRO_CHEESY) and len(set(intros)) >= 5, "P8: no cheesy or date-bound line; 5+ wordings")
 
 # ═════════════ synthetic data ═════════════
 SCAN = {"ok": True, "version": 2, "domain": "firebelly.example", "services": ["Social Media", "Paid Social", "Creators", "Retail Media", "Branding"],
@@ -210,10 +210,12 @@ with S() as s:
     kim = lead("Kim Kept", co4, invite_status="connected", email="kim@keptold.example", email_status="domain_ok", email_type="business")
 
     def hooks5(company):
-        for fact, kind, path in [("Their services cover social, creators, paid social and retail media, but none is about search.", "service_gap", "derived.service_gap"),
-                                 ("Their clients are mostly food and beverage brands.", "clients_niche", "website.niches"),
+        # P8 Part G 3: five facts a message may recite (client logos, case studies, a badge); their service list and the service gap
+        # only shape the angle
+        for fact, kind, path in [("They publish a case study for a snack brand.", "case_study", "website.case_studies"),
+                                 ("Their client logos are mostly food and beverage brands.", "clients_niche", "website.client_logos"),
                                  ("They publish a case study for Paleonola.", "case_study", "website.case_studies"),
-                                 ("Their service list includes UGC and brand films.", "services", "website.services"),
+                                 ("They publish a case study for a coffee roaster.", "case_study", "website.case_studies"),
                                  ("They carry the Meta Business Partner badge.", "partner_badge", "website.partners")]:
             s.add(mdb.MetroHook(company_id=company.id, fact=fact, kind=kind, source_field=path, seen_at=DAY, scope="company", campaign_id=camp.id,
                                 evidence_json=json.dumps([{"id": "E1", "path": path, "value": "x", "at": "2026-11-28"}])))
@@ -236,23 +238,27 @@ def stand_in(calls=None):
         out = []
         for j in [a_ or b_ for a_, b_ in jobs]:
             if j == "li_hook":
-                out.append({"job": "li_hook", "subject": None, "body": f"Hi {first},\n\n" + FB.replace("FIREBELLY's", "Your")})
+                out.append({"job": "li_hook", "subject": None, "body": (
+                    f"Hi {first},\n\nYour client logos are mostly food and beverage brands.\n\nWe've run Google Ads for food and drink brands. "
+                    f"We can be your behind-the-scenes Google Ads and SEO team, under your name.\n\nWhen a client asks you about Google Ads, how do you handle it?")})
             elif j == "li_close":
-                out.append({"job": "li_close", "subject": None, "body": f"Hi {first},\n\nI'll leave it here. If search ever comes up for a food client, a one-line reply here is enough."})
+                out.append({"job": "li_close", "subject": None, "body": (
+                    f"Hi {first},\n\nYour Paleonola work is the kind of brand account we take on. If search comes up for a food client, "
+                    f"we can be your behind-the-scenes team. Worth a word?")})
             elif j == "hook":
                 out.append({"job": "hook", "subject": "Google Ads for your food clients", "body": (
-                    f"Hi {first},\n\nYour clients are mostly food and beverage brands. Many of their buyers compare products on Google before they "
-                    f"order, and Shopping ads put the product in front of them at that point. We can be your behind-the-scenes Google Ads and SEO team, under your name.\n\n"
+                    f"Hi {first},\n\nYou carry the Meta Business Partner badge, so paid social is covered for your brands.\n\nFood and drink "
+                    f"accounts are a big part of our Google Ads work. We can be your behind-the-scenes Google Ads and SEO team, under your name.\n\n"
                     f"Who handles search for those brands today?\n\n{'Artem'}")})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\nYour work for Paleonola shows the kind of brand we'd support. As a white-label team we deliver under "
-                    f"your name and never contact your client. We're in a European time zone, so the work is done overnight. Send us one client "
-                    f"you're struggling to deliver for and we'll scope it, or start with a free pilot audit.\n\nWould one brand be a good start?\n\nArtem")})
+                    f"Hi {first},\n\nYour case study for a snack brand shows the kind of account we'd support. As a white-label team we deliver "
+                    f"under your name. Send us one client you're struggling to deliver for and we'll scope it, or start with a free pilot "
+                    f"audit.\n\nWould one brand be a good start?\n\nArtem")})
             elif j == "value":
                 out.append({"job": "value", "subject": "Food brands and search", "body": (       # P4d: no tip on the agency line
-                    f"Hi {first},\n\nYour food clients get UGC and brand films from you already.\n\nIf one of them ever wants search "
-                    f"next to that, I'm here.\n\nArtem")})
+                    f"Hi {first},\n\nYour coffee roaster case study says a lot about where your clients are heading.\n\nIf one of them ever "
+                    f"wants search next to that, I'm here.\n\nArtem")})
         return json.dumps({"angle_check": {"verdict": "ok", "note": "none"}, "touches": out})
     return m
 
@@ -289,7 +295,8 @@ pr = calls[0]
 check("TWO WAVES" in pr and "DIFFERENT facts" in pr and "ONLY if they do not reply" in pr, "the prompt explains the two waves and the ledger")
 check("OUR VIEW above belongs to L2" in pr and "never L2's sentence again" in pr,
       "the email hook must give the reason from another side (the copy's first run repeated L2's SaaS line in the hook email)")
-check(w.OUR_VIEW["food & beverage"] in pr and "where to buy" not in pr, "P4d: the prompt gives OUR VIEW for food and beverage, not the 'where to buy' lecture")
+check(w.OUR_VIEW["food & beverage"] not in pr and w.NO_TIP_AGENCY in pr and "where to buy" not in pr,
+      "P8 Part G 1: no niche tip for agencies (OUR VIEW is gone from the agency prompt), never the 'where to buy' lecture")
 check("Came across" not in pr.split("HUMAN WRITING STYLE")[0], "no 'Came across' lead-in is offered any more")
 
 # without an email: the LinkedIn wave alone; an email later adds the emails and keeps the LinkedIn messages
@@ -348,8 +355,8 @@ with S() as s:
     ch.approve(s, s.get(mdb.MetroLead, jen), send_anyway=True)
     text, info = ex.linkedhelper_csv(s, CAMP, [jen])
 rows = list(csv.DictReader(io.StringIO(text.lstrip("﻿"))))
-check(len(rows) == 1 and "network" in rows[0]["metro_message_1"] and "Your services cover" in rows[0]["metro_message_2"]
-      and "one-line reply" in rows[0]["metro_message_3"], "the Linked Helper CSV: L1, L2, L3 in order")
+check(len(rows) == 1 and rows[0]["metro_message_1"].startswith("Hi Jen,") and "IT Force" in rows[0]["metro_message_1"]
+      and "Your client logos" in rows[0]["metro_message_2"] and "Worth a word?" in rows[0]["metro_message_3"], "the Linked Helper CSV: L1, L2, L3 in order")
 check([rows[0][f"metro_day_{i}"] for i in (1, 2, 3)] == ["0", "4", "9"] and rows[0]["metro_date_1"] < rows[0]["metro_date_2"] < rows[0]["metro_date_3"]
       and all(date.fromisoformat(rows[0][f"metro_date_{i}"]).weekday() < 5 for i in (1, 2, 3)), "...with their working days and dates")
 check("drinks-ppc" in rows[0]["metro_message_2"] or "coffee-ppc" in rows[0]["metro_message_2"], "L2 carries its case link (added by code)")

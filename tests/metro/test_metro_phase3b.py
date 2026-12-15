@@ -83,10 +83,10 @@ check("PPC" in w.soften_question("PPC is handled how?", set(), 0), "an acronym f
 intros = [w.build_intro(first="Ann", title="Founder", company="Bright Pixel", families=["SEO", "web design / development"], seed=i)["text"] for i in range(6)]
 check(all("thanks for connecting" not in x.lower() and "good to meet you" not in x.lower() and "following up" not in x.lower() for x in intros),
       "the intro never says thanks for connecting / good to meet you / following up (the invitations were EMPTY)")
-check(all("network" in x.split("\n")[0] for x in intros), "the intro opens with a rotated 'glad / good to be in your network' line")
+check(all(x.startswith("Hi Ann,\n\n") for x in intros), "P8 Part G 9: the intro always opens with the code's 'Hi <first name>,' greeting")
 check(all("?" not in x and len(x.split()) <= 50 and len(x) <= 300 for x in intros), "the intro: no question, 50 words at most (DevScout), under 300 characters")
-check(all("the founder of Bright Pixel" in x for x in intros) and len(set(intros)) >= 3, "the intro names the role and rotates by seed")
-check(all("behind-the-scenes Google Ads and SEO team for agencies" in x for x in intros), "the intro says our role in Oleh's words")
+check(all(x.count("Bright Pixel") <= 1 for x in intros) and len(set(intros)) >= 5, "P8 Part G 9: 5+ hand-written wordings rotated by seed; the company at most once")
+check(all("IT Force" in x and "Google Ads and SEO" in x and "agenc" in x for x in intros), "the intro says who we are: the Google Ads and SEO team for agencies")
 check(w.lint_message({"job": "intro", "channel": "linkedin", "body": intros[0]}) == [], "a built intro passes its own checks")
 check(any(f["rule"] == "intro_question" for f in w.lint_message({"job": "intro", "channel": "linkedin", "body": "Hi Ann.\n\nWhat are you working on?"})),
       "a question in the intro is caught")
@@ -142,7 +142,7 @@ check("pointer_day" in rl, "the pointer on the same day as its email is caught")
 # ═════════════ synthetic data ═════════════
 SCAN = {"ok": True, "version": 2, "domain": "brightpixel.example", "services": ["Local SEO", "Technical SEO", "Web Design", "Social Media Management", "Branding"],
         "marketing_terms": ["seo", "web_design", "social_media"], "industries": ["Dental", "Legal"], "niches": {"dental": 14, "legal": 6},
-        "case_studies": ["Smile Dental"], "partners": ["HubSpot Platinum Partner"], "founded_year": 2012,
+        "case_studies": ["Smile Dental"], "partners": ["HubSpot Platinum Partner"], "founded_year": 2012, "pages_read": ["home", "service"],
         "title": "Bright Pixel - SEO and Web Design for Dentists", "meta_description": "We grow dental practices.", "h1": "Dental marketing"}
 
 with S() as s:
@@ -152,7 +152,7 @@ with S() as s:
     s.flush()
     co = mdb.MetroCompany(name="Bright Pixel", name_key="brightpixel", domain="brightpixel.example", website_scan_json=json.dumps(SCAN), website_scan_at=DAY)
     co2 = mdb.MetroCompany(name="Lone Agency", name_key="loneagency", domain="lone.example",
-                           website_scan_json=json.dumps(dict(SCAN, domain="lone.example", niches={"legal": 3}, industries=["Legal"])), website_scan_at=DAY)
+                           website_scan_json=json.dumps(dict(SCAN, domain="lone.example", niches={"legal": 3}, industries=["Legal"], case_studies=[])), website_scan_at=DAY)
     co3 = mdb.MetroCompany(name="Third Co", name_key="thirdco", domain="third.example", website_scan_json=json.dumps(dict(SCAN, domain="third.example")), website_scan_at=DAY)
     s.add_all([co, co2, co3])
     s.flush()
@@ -172,16 +172,18 @@ with S() as s:
         s.add(mdb.MetroHook(company_id=company.id, lead_id=lead_id, fact=fact, kind=kind, source_field=path, seen_at=DAY, scope=scope, campaign_id=agency.id,
                             evidence_json=json.dumps([{"id": "E1", "path": path, "value": "x", "at": "2026-11-27"}])))
     hook(co, "They sell Local SEO, Technical SEO, Web Design, Social Media and Branding, and nothing in paid search.", "service_gap", "website.services")
-    hook(co, "Their clients are mostly dental practices, then law firms.", "clients_niche", "website.niches")
+    hook(co, "Their client logos are mostly dental practices.", "clients_niche", "website.client_logos")
+    hook(co, "They published a case study for Smile Dental.", "case_study", "website.case_studies")
     hook(co, "They carry the HubSpot Platinum Partner badge.", "partner_badge", "website.partners")
     hook(co, "They have been in business since 2012.", "agency_age", "website.founded_year")
     hook(co, "Founder at Bright Pixel.", "role", "person.title", lead_id=ann, scope="person")
     hook(co, "They have 1200 followers on LinkedIn.", "public_voice", "person.followers", lead_id=ann, scope="person")
-    hook(co2, "Their clients are mostly law firms.", "clients_niche", "website.niches")
+    hook(co2, "Their client logos are mostly law firms.", "clients_niche", "website.client_logos")
     hook(co2, "They carry the HubSpot Platinum Partner badge.", "partner_badge", "website.partners")
     hook(co3, "They sell Local SEO and Web Design, and nothing in paid search.", "service_gap", "website.services")
-    hook(co3, "Their clients are mostly dental practices.", "clients_niche", "website.niches")
+    hook(co3, "Their client logos are mostly dental practices.", "clients_niche", "website.client_logos")
     hook(co3, "They are based in Austin, Texas.", "geography", "linkedin_company.location")
+    hook(co3, "They published a case study for Bright Smile Clinic.", "case_study", "website.case_studies")   # P8: the gap is no fact
     for url, title, ind, svc, country in [
             ("https://itforce.ua/en/cases/dental-ppc/", "Google Ads for a dental clinic", "Dentistry, Local business", "PPC contextual advertising", "Poland"),
             ("https://itforce.ua/en/cases/dental-seo/", "SEO promotion for a dental clinic website", "Dentistry, Local business, SEO search promotion", None, "Ukraine"),
@@ -217,8 +219,9 @@ with S() as s:
     la = s.get(mdb.MetroLead, ann)
     ctx = ch.wave_context(s, la, s.get(mdb.MetroCampaign, AG))
 kinds = [h.kind for h in ctx["facts"]]
-check(kinds[:2] == ["service_gap", "clients_niche"] and len(ctx["facts"]) == 3 and ctx["value_kind"] == "fact" and ctx["fact_for"]["value"].kind == "partner_badge",
-      f"F1 = the service gap, F2 = the client niche; P4d: no second dental case, so the agency Email 3 (P6: the short close) takes the 3rd fact ({kinds})")
+check(kinds[:2] == ["clients_niche", "case_study"] and len(ctx["facts"]) == 3 and ctx["value_kind"] == "fact" and ctx["fact_for"]["value"].kind == "partner_badge",
+      f"P8 Part G 3: F1 = their client logos, F2 = their case study (the service gap only shapes the angle); no second dental PPC case, so "
+      f"the agency Email 3 takes the 3rd fact ({kinds})")
 check(not any("followers" in h.fact for h in ctx["facts"]) and "role" not in kinds, "no vanity number and no bare role is ever a fact")
 check(not ctx["plan"]["four"] and len(ctx["plan"]["steps"]) == 3 and ctx["angle"]["service"] == "Google Ads" and ctx["angle"]["niche"] == "dental", f"P6: 4 usable facts = still 3 emails; the angle pitches Google Ads to a dental SEO shop ({ctx['angle']})")
 check(len(set(x.split(" ")[0] for x in ctx["leadins"])) == len(ctx["leadins"]), f"one lead-in per fact, never the same word twice ({ctx['leadins']})")
@@ -247,22 +250,21 @@ def wave_model(bad=False, calls=None):
         out = [{"job": "intro", "body": "Hi, thanks for connecting! Quick question?"}]          # the model's intro is never used
         for j in jobs:
             if j == "hook":
-                body = (f"Hi {first},\n\n{leadins[0]} your service pages: local SEO, web design and social, and no paid search among them.\n\n"
-                        f"In my experience, agencies that sell SEO get asked about Google Ads sooner or later. We can be your behind-the-scenes "
-                        f"Google Ads and SEO team, under your name.\n\nDo your clients ever ask you for paid search?\n\nArtem")
+                body = (f"Hi {first},\n\n{leadins[0]} your client logos, mostly dental practices.\n\n"
+                        f"We've run Google Ads for dental practices. We can be your behind-the-scenes "
+                        f"Google Ads team, under your name.\n\nDo your clients ever ask you for paid search?\n\nArtem")
                 if bad:
-                    body = body.replace("sooner or later.", "sooner or later. We're a team from Ukraine, and we already work behind 12 agencies in the US. "
+                    body = body.replace("for dental practices.", "for dental practices. We're a team from Ukraine, and we already work behind 12 agencies in the US. "
                                         "You have 1200 followers. Let's book a time — soon!")
                 out.append({"job": "hook", "subject": "google ads For Bright Pixel Clients" if not bad else "Google Ads", "body": body})
             elif j == "approach":
-                body = (f"Hi {first},\n\n{leadins[1] if len(leadins) > 1 else 'Noticed'} your client list, mostly dental practices. We've done "
-                        f"Google Ads for dental clinics.\n\nThe work goes out under your name and we never contact your "
-                        f"client. We're in a European time zone, so the work is done overnight. If it helps, send us one client you're struggling "
+                body = (f"Hi {first},\n\n{leadins[1] if len(leadins) > 1 else 'Noticed'} your Smile Dental case study. We ran "
+                        f"Google Ads for a dental clinic.\n\nThe work goes out under your name. If it helps, send us one client you're struggling "
                         f"to deliver for and we'll scope it, or we can start with a free pilot audit.\n\nWould one dental client be a good place to start?\n\nArtem")
                 out.append({"job": "approach", "subject": None, "body": body})
             elif j == "value":            # P4d: the agency Email 3 is a short follow-up on its own fact (no tip, no lesson)
-                body = (f"Hi {first},\n\nBright Pixel has been at this for a long while, and your dental clients clearly stay with you.\n\n"
-                        f"If one of them ever needs search next to the SEO, we can take it on.\n\nHow do you decide when a client is ready for ads?\n\nArtem")
+                body = (f"Hi {first},\n\nBright Pixel carries the HubSpot Platinum badge, so your clients' data sits in one place.\n\n"
+                        f"If one of them ever needs Google Ads, we can take it on.\n\nHow do you decide when a client is ready for ads?\n\nArtem")
                 if bad:
                     body = body.replace("we can take it on.", "we can take it on, and we never contact your client.")
                 out.append({"job": "value", "subject": "a Google Ads idea for dental clients", "body": body})
@@ -283,7 +285,7 @@ check(r["written"] and r["emails"] == 3 and len(calls) == 1, f"ann (not connecte
 jobs = [t["job"] for t in v["touches"]]
 check(jobs == ["hook", "approach", "value"], f"the wave in send order ({jobs})")
 intro = w.build_intro(first="Ann", title="Founder at Bright Pixel", company="Bright Pixel", families=["SEO"], seed=3)["text"]
-check("thanks for connecting" not in intro.lower() and "?" not in intro and "the founder of Bright Pixel" in intro, "the intro is BUILT by code (never 'thanks for connecting')")
+check("thanks for connecting" not in intro.lower() and "?" not in intro and intro.startswith("Hi Ann,"), "the intro is BUILT by code (never 'thanks for connecting')")
 pointer = w.build_pointer(first="Ann", subject="A Google Ads tip for dental clients", company="Bright Pixel")["text"]
 check("a Google Ads tip for dental clients" in pointer and "buried" in pointer, "the pointer is built by code, its topic from the value email's subject")
 hook_t = next(t for t in v["touches"] if t["job"] == "hook")
@@ -300,12 +302,12 @@ others = [t for t in v["touches"] if t["job"] != "approach"]
 check(not any(d in t["text"].lower() for t in others for d in w.DELIVERY_TERMS), "delivery details live in the approach email only")
 with S() as s:
     held = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).all()
-check(len(held) == 3 and {h.kind for h in held} == {"service_gap", "clients_niche", "partner_badge"},
+check(len(held) == 3 and {h.kind for h in held} == {"clients_niche", "case_study", "partner_badge"},
       f"the ledger holds exactly the facts the wave uses ({[h.kind for h in held]}; P6: the agency E3 holds the 3rd)")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in v["touches"] if t["checks"]], v["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in v["touches"]) and v["notes"]["ok"] and v["status"]["state"] == "written", "the good wave passes every check")
 prompt = calls[0]
-check("F1 (service_gap)" in prompt and "F2 (clients_niche)" in prompt and "F3 (partner_badge)" in prompt and "F4 (" not in prompt
+check("F1 (clients_niche)" in prompt and "F2 (case_study)" in prompt and "F3 (partner_badge)" in prompt and "F4 (" not in prompt
       and "Email 3 (a short soft follow-up on it)" in prompt and "practical Google Ads or SEO tip" not in prompt,
       "the prompt gives the model the facts the wave uses (P4d: the 4th for Email 3), and no tip job on the agency line")
 check("from ukraine" not in prompt.lower().replace('"from ukraine"', "") and "white-label" in prompt.lower(), "IT Force is never 'from Ukraine' in the prompt")

@@ -465,10 +465,11 @@ with S() as s:
     check(not r["written"] and r.get("too_few") and not calls and len(ts) == 0 and "2 usable facts" in r["reason"],
           f"connected, no fact: not written, no model call, the reason says why ({r['reason'][:80]})")
 with S() as s:
-    hk_ = [mdb.MetroHook(company_id=MID, fact="Their clients are mostly dental practices.", kind="clients_niche", source_field="website.niches",
+    # P8 Part G 3: the facts a message recites are client facts (logos, case studies), never their service list or menu
+    hk_ = [mdb.MetroHook(company_id=MID, fact="Their client logos are mostly dental practices.", kind="clients_niche", source_field="website.client_logos",
                          seen_at=DAY, scope="company", campaign_id=CID),
-           mdb.MetroHook(company_id=MID, fact="They sell Local SEO, Web Design and Branding, and nothing in paid search.", kind="service_gap",
-                         source_field="website.services", seen_at=DAY, scope="company", campaign_id=CID),
+           mdb.MetroHook(company_id=MID, fact="They publish a case study for a family dentist.", kind="case_study",
+                         source_field="website.case_studies", seen_at=DAY, scope="company", campaign_id=CID),
            mdb.MetroHook(company_id=MID, fact="They publish a case study for an orthodontist.", kind="case_study",
                          source_field="website.case_studies", seen_at=DAY, scope="company", campaign_id=CID),
            mdb.MetroHook(company_id=MID, fact="They are a Google Partner.", kind="partner_badge",
