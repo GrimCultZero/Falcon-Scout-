@@ -143,7 +143,17 @@ def lead_panel(lead_id: int):
                          "audit": _audit_info(s, l.id)},
                 "why_scored": [m["label"] for m in (notes.get("fit") or {}).get("matched", [])],
                 "angle": notes.get("angle"), "case_tag": notes.get("case_tag"), "company": facts, "colleagues": colleagues,
-                "hooks": hk.hooks_for(s, l.id), "hooks_dropped": notes.get("hooks_dropped") or [], "chain": chains.chain_view(s, l)}
+                "hooks": _no_bridge(hk.hooks_for(s, l.id), seg), "hooks_dropped": notes.get("hooks_dropped") or [], "chain": chains.chain_view(s, l)}
+
+
+def _no_bridge(hooks: list[dict], seg: str) -> list[dict]:
+    """P9 Part B 1: on the agency line the panel says why a fact no sentence ties to the offer is not used (the writer skips it)."""
+    for h in hooks:
+        if not h.get("not_usable"):
+            paths = [p.strip() for p in (h.get("source_field") or "").split(",") if p.strip()]
+            d = {"fact": h.get("fact") or "", "kind": hk.resolve_kind(h.get("kind"), paths) or (h.get("kind") or "")}
+            h["not_usable"] = chains.no_bridge_reason(d, seg)
+    return hooks
 
 
 def _line(l: MetroLead) -> dict | None:

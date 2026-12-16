@@ -11946,3 +11946,18 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   Atlant); 28883 195, WordPress builds; hourly SEO job 27360: retainer first, "$35/hr if you prefer hourly billing".
 - Found: `tooManyCaseStudies` reads two SEO cases (Skin Reboot + Derma Solution) as not both direct because `directMatchCaseIds` knows only
   industry / platform; the KB and proposal rows in the live DB still name Casa Eleganza (not edited).
+
+## 2026-12-16: Metro P9, what the first real P8 rewrites showed (branch metro/phase-9)
+- Part A: "Rewrite chain" button + R key on the Review chains card (same call as the panel's Rewrite; progress on the card; the new
+  chain replaces the old one in place). Part B: nine rules from four real chains (ATAK, NetConnect, AGENCY NEXT, Alpha Efficiency),
+  each a code check plus prompt wording; details in DESIGN.md 25 "How P9 built it", METRO_PLAN item 38, METRO_HANDOFF.md P9 entry.
+- Root causes: the store case passed because construction's family is home services (now: a store never fits a service niche);
+  ATAK's "real estate" came from one scan title (now: a client fact names it or 2+ listed clients); ATAK's angle counted its own
+  ads as selling Google Ads (now: the service list wins); the LinkedIn inline URL was `_with_case` (now the last line).
+- Found on the way: `place_case` first dropped a whole sentence that named the case AND stated the offer (fixed: the non-case clause
+  stays); a page with no description gave "We ran Google Ads for Google Ads for ..." (fixed).
+- Cost of the bridge rule on the copy: 9 of 55 written agency chains drop below 2 usable facts (no chain), 38 of 55 below 4 (one
+  wave only for a connected lead). An owner decision may be needed if that is too strict.
+- Real-model trial on a scratch copy through the CLI bridge: ATAK, NetConnect and AGENCY NEXT rewritten clean; Alpha Efficiency not
+  written (fewer than 2 bridged facts).
+

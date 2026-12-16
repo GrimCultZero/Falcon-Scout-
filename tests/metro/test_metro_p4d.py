@@ -133,7 +133,7 @@ check(not cc.check_touch({"step": 1, "job": "hook", "channel": "email", "subject
                           "hook_ids": []}, lead_first="Brad", hooks={}, used_elsewhere=set(), segment="agency", allowed_numbers=set()),
       "the Brad example passes chaincheck too (no 'we could take' sales hint any more)")
 pr_style = w.style_rules_text()
-check(w.BRAD_EXAMPLE.split("\n\n")[1] in pr_style and "Digital Neighbor" in pr_style and "NEVER copy" in pr_style,
+check(w.BRAD_EXAMPLE.split("\n\n")[1] in pr_style and "Hi Eric," in pr_style and "Hi Dana," in pr_style and "NEVER copy" in pr_style,
       "the prompt carries the Brad example and the Eric shapes as STYLE MODELS (never copied)")
 for rule_txt in ["THEY ARE THE EXPERTS", "No staged scenes", "not just X but Y", "at most ONCE in the whole chain", "crucial, vital, robust",
                  "how their website is organised", "never \"a lot of\"", "SHORT PARAGRAPHS"]:
@@ -168,7 +168,7 @@ check("paragraph" in rules(mail(" ".join(["word"] * 65) + ".")), "a paragraph st
 # ═════════════ D. the case line ═════════════
 case = {"id": 1, "title": "Google Ads for a law firm", "url": "https://itforce.ua/en/cases/law-ppc/"}
 li_body = ch._with_case("Hi Zak,\n\nText.", "linkedin", case)
-check(li_body.endswith("\n\nGoogle Ads for a law firm: https://itforce.ua/en/cases/law-ppc/"), "LinkedIn gets the one line '<case title>: <url>'")
+check(li_body.endswith("Text.\n\nhttps://itforce.ua/en/cases/law-ppc/"), "P9 Part B 9: LinkedIn gets the address on its own last line")
 check(ch._with_case("Hi Zak,\n\nText.\n\nArtem", "email", case).endswith("\n\nGoogle Ads for a law firm: https://itforce.ua/en/cases/law-ppc/"),
       "the email keeps the same line under the signature")
 check("case_pointer" in rules("Hi Zak,\n\nYour clients are law firms.\n\nFor your legal clients:", job="li_hook", channel="linkedin"),
@@ -206,8 +206,8 @@ with S() as s:
         for fact, kind, path in [("They publish a case study for a plumbing company.", "case_study", "website.case_studies"),
                                  ("Most of their client logos are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.client_logos"),
                                  ("They publish a case study for a regional roofing company.", "case_study", "website.case_studies"),
-                                 ("They carry the HubSpot Solutions Partner badge.", "partner_badge", "website.partners"),
-                                 ("They have run their agency since 2009.", "agency_age", "website.founded_year")][:n]:
+                                 ("Their team grew to 12 people this year.", "team_size", "linkedhelper.company.size"),     # P9: a badge or an
+                                 ("Their founder moved the agency's focus to home services this year.", "founder_background", "person.summary")][:n]:  # age has no bridge
             s.add(mdb.MetroHook(company_id=comp.id, fact=fact, kind=kind, source_field=path, seen_at=DAY, scope="company", campaign_id=cid,
                                 evidence_json=json.dumps([{"id": "E1", "path": path, "value": "x", "at": "2026-11-30"}])))
     a1, a2, a3, a4 = company("Roofline"), company("Pipework"), company("Ductly"), company("Nicheco")
@@ -240,7 +240,7 @@ def stand_in(calls=None, angle="ok"):
                             "the urgent calls for local trades, in our experience. If a client wants it, we can take it on under your name. How do you handle it when one asks?"})
             elif j == "li_close":
                 out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nYour roofing case study is the kind of account we take on. If "
-                            "search comes up for a roofing client, we can be your behind-the-scenes team. Worth a word?"})
+                            "search comes up for a roofing client, we can take it on. Worth a word?"})     # P9: the offer once per wave
             elif j == "hook":
                 out.append({"job": j, "subject": "Google Ads for your home service clients", "body": (
                     f"Hi {first},\n\nSaw that most of your client logos are home services: roofers, plumbers and HVAC companies. We've run Google Ads "
@@ -248,19 +248,19 @@ def stand_in(calls=None, angle="ok"):
                     "we could take it on under your name. Which of those clients asks about ads most often?\n\nArtem")})
             elif j == "approach":
                 out.append({"job": j, "subject": None, "body": (
-                    f"Hi {first},\n\nYour roofing case study shows the kind of client we'd work for.\n\nEverything goes out under your name. Send us one account you're stretched on and we'll scope it.\n\nWhich account takes the most hours?\n\nArtem")})
+                    f"Hi {first},\n\nYour roofing case study shows the kind of client we'd work for.\n\nYour clients only ever hear from you. Send us one account you're stretched on and we'll scope it.\n\nArtem")})   # P9: one call to action
             elif j == "value":
                 if "SECOND case of ours" in prompt:
-                    body = (f"Hi {first},\n\nWe ran Google Ads for a refrigerator repair service, a home-service account much like yours."
+                    body = (f"Hi {first},\n\nOne more thought on your home service clients."      # P9: code puts THE case sentence in
                             f"\n\nIf a client ever needs more than your team has hours for, I'm here.\n\nArtem")
                 elif "practical Google Ads or SEO tip" in prompt:
                     body = (f"Hi {first},\n\nOne tip for a clinic: split brand and treatment searches into their own campaigns, so the budget goes "
                             f"where the bookings are.\n\nIf it helps, I'm around.\n\nArtem")
                 else:
-                    body = f"Hi {first},\n\nYour HubSpot badge says a lot about the content side.\n\nIf search ever comes up, I'm here.\n\nArtem"
+                    body = f"Hi {first},\n\nYour team keeps growing with those clients.\n\nIf search ever comes up, I'm here.\n\nArtem"
                 out.append({"job": j, "subject": "One more for your clients", "body": body})
             elif j == "close":
-                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nComing back to your badge: if a client needs search, I'm around.\n\nArtem"})
+                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nComing back to your growing team: if a client needs search, I'm around.\n\nArtem"})
         return json.dumps({"angle_check": {"verdict": angle, "note": "the roofing case may already include Google Ads" if angle == "flag" else "none"},
                            "touches": out})
     return m
@@ -296,8 +296,8 @@ with S() as s:
 cids = [t["case"]["id"] for t in v["touches"] if t["case"]]
 li2 = next(t for t in v["touches"] if t["job"] == "li_hook")
 check(len(cids) == 3 and len(set(cids)) == 3, f"bob: L2, the approach and Email 3 carry three different cases ({cids})")
-check(li2["body"].rstrip().endswith(f"{li2['case']['title']}: {li2['case']['url']}") and not w._li_paras(li2["text"])[-1].endswith(":"),
-      "the LinkedIn L2 case line is '<title>: <url>', with no lead-in line")
+check(li2["body"].rstrip().endswith(f"\n\n{li2['case']['url']}") and not w._li_paras(li2["text"])[-1].endswith(":"),
+      "P9 Part B 9: the LinkedIn L2 case address is on its own last line, with no lead-in line")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in v["touches"] if t["checks"]], v["notes"].get("chain_flags"))
 check(v["notes"]["ok"], f"bob's two waves pass every check ({v['status']['label']})")
 
@@ -307,10 +307,10 @@ with S() as s:
         s.delete(c)
     s.commit()
     ctx = ch.wave_context(s, s.get(mdb.MetroLead, cat), s.get(mdb.MetroCampaign, CAMP))
-check(ctx["value_kind"] == "fact" and "value" in ctx["fact_for"] and ctx["fact_for"]["value"].kind == "partner_badge",
+check(ctx["value_kind"] == "fact" and "value" in ctx["fact_for"] and ctx["fact_for"]["value"].kind == "team_size",
       f"one case only: Email 3 takes the next unused fact ({ctx['value_kind']})")
 with S() as s:
-    for h in s.query(mdb.MetroHook).filter(mdb.MetroHook.company_id == A3, (mdb.MetroHook.kind == "partner_badge") | mdb.MetroHook.fact.like("%plumbing company%")).all():
+    for h in s.query(mdb.MetroHook).filter(mdb.MetroHook.company_id == A3, (mdb.MetroHook.kind == "team_size") | mdb.MetroHook.fact.like("%plumbing company%")).all():
         s.delete(h)
     s.commit()
     ctx = ch.wave_context(s, s.get(mdb.MetroLead, cat), s.get(mdb.MetroCampaign, CAMP))
@@ -335,9 +335,9 @@ check("lesson" in rules(mail("One tip: add negatives like jobs and salary to eve
 check("number" in {f["rule"] for f in cc.check_touch({"step": 3, "job": "value", "channel": "email", "subject": "x y", "body": mail("That account grew 40 percent."),
                                                       "hook_ids": []}, lead_first="Zak", hooks={}, used_elsewhere=set(), segment="agency", allowed_numbers=set())},
       "a number in the agency Email 3 is checked (an invented result), no longer 'numbers free'")
-check("ONE sentence names it with the exact words given in the message's CASE line and states its one stored fact" in w.agency_value_job("case2", "X")
+check("Then the CASE sentence given in the message's CASE line, word for word" in w.agency_value_job("case2", "X")
       and "Here's another one of ours" in w.agency_value_job("case2", "X"),
-      "P8 Part B: the Email 3 job names the case once, in its stored words, with its one stored fact; never 'Here's another one of ours'")
+      "P8 Part B / P9: the Email 3 job names the case once, in THE case sentence, never first; never 'Here's another one of ours'")
 
 # ═════════════ E. the angle note is a note ═════════════
 with S() as s:
@@ -356,7 +356,7 @@ with S() as s:                     # a real chain check still blocks
     changed = {ems[0].id, ems[1].id}
     before = {x.id: (x.body, x.approved_at) for x in s.query(mdb.MetroTouch).all()}
     ems[0].body = ems[0].body.replace("Which of those clients", "Just curious, which of those clients")
-    ems[1].body = ems[1].body.replace("Which account", "Out of curiosity, which account")
+    ems[1].body = ems[1].body.replace("Send us one account", "Out of curiosity, send us one account")   # P9: the approach has one call to action
     s.commit()
     res = ch.recheck(s, s.get(mdb.MetroLead, bob), s.get(mdb.MetroCampaign, CAMP))
     s.commit()

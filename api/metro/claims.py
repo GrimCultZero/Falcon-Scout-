@@ -47,7 +47,9 @@ CLAIM = re.compile(r"\b(?:we(?:'ve| have)?(?: been| also| already| mostly| usual
                    re.I)
 # industry words in a message (cases.NICHE_TEXT with whole-word starts, plus the words a message uses for them)
 _EXTRA_NICHE = {"saas / tech": r"\btech\b|\bit companies\b", "legal": r"\blaw\b|\blaw firms?\b|\blawyers?\b",
-                "home services": r"\bhome[- ]service|\brepair\b|\bmovers?\b|\bhousehold\b", "e-commerce": r"\bstores?\b",
+                # P9: "moving clients such as Cordmoving" is a home-services client fact (it was read as no industry at all)
+                "home services": r"\bhome[- ]service|\brepair\b|\bmovers?\b|\bmoving (?:compan|client|business|and storage)|\bhousehold\b",
+                "e-commerce": r"\bstores?\b",
                 "real estate": r"\bdevelopers? of\b|\bresidential\b", "medical": r"\bpractices?\b(?= in medic)|\bpatients?\b"}
 
 
@@ -143,6 +145,37 @@ CASE_ANNOUNCE = re.compile(r"\bhere(?:'s| is) (?:another|a similar|one more|one|
                            r"\bthis (?:project|case)\b", re.I)
 SUBJECT_FROM_US = re.compile(r"\bfrom us\b", re.I)
 
+# ───────────────────────── P9 (Oleh + the planning chat, 16 Dec: the first real P8 rewrites) ─────────────────────────
+# B 1: a WEAK fact (their own ads count, a partner badge, a review rating, their Google profile category, a skills list) cannot be
+# tied to the offer for an agency ("Alpha Efficiency runs its own Google ads, 65 of them", then an offer to run Google Ads for
+# them): it never carries or opens an agency message. The direct line keeps them: there they ARE the observation.
+WEAK_KINDS = {"runs_ads", "partner_badge", "reviews"}
+WEAK_FACT = re.compile(r"\b(?:running|runs?|ran)\b[^.?!\n]{0,25}\bads?\b[^.?!\n]{0,20}\b(?:themselves|yourselves|itself|of (?:their|your|its) own)\b|"
+                       r"\b(?:their|your|its) own (?:google )?ads\b|\b\d[\d,]* ads\b|\bads? transparency\b|\bpartner badges?\b|"
+                       r"\bgoogle partner\b|\b(?:hubspot|meta|microsoft|bing|shopify|semrush|salesforce)(?: \w+)? partner\b(?! status)|"
+                       r"\b\d(?:\.\d)? (?:rating|stars?)\b|\b(?:a|its|their|your) (?:\d(?:\.\d)? )?rating\b|\b\d[\d,]* (?:google )?reviews\b|"
+                       r"\bgoogle business profile\b|\blisted as an? \w+|\blisted skills\b|\bskills include\b|\b(?:their|his|her|its) own skills\b", re.I)
+# B 2: the offer stated (behind the scenes / white-label, or "under your name"): once per wave; later messages refer to it in other
+# words ("that offer", "the overflow idea"). The real P8 chains said it in every message: ATAK's Email 1 "...the behind-the-scenes
+# Google Ads and SEO team for your real estate clients, under your name" and Email 3 "...for your real estate clients, under your name".
+FULL_OFFER = re.compile(r"\bbehind[- ]the[- ]scenes\b|\bwhite[- ]label(?:ed)?\b|\bunder (?:your|their|the agency's) (?:own )?(?:name|brand)\b", re.I)
+# B 3: a stutter = two sentences in a row with the same subject, the same verb and the same service
+_AUX = {"have", "has", "'ve", "'re", "are", "also", "already", "often", "usually", "mostly", "just", "really", "still", "been", "even"}
+_LEMMA = {"ran": "run", "running": "run", "runs": "run", "did": "do", "done": "do", "doing": "do", "does": "do", "could": "can",
+          "'d": "would", "took": "take", "taken": "take", "takes": "take", "taking": "take", "handled": "handle", "handles": "handle",
+          "managed": "manage", "manages": "manage", "worked": "work", "works": "work", "helped": "help", "helps": "help", "built": "build",
+          "grew": "grow", "grown": "grow", "had": "have", "carried": "carry", "carries": "carry", "covered": "cover", "covers": "cover"}
+_SUBJECT = {"we": "we", "we've": "we", "we're": "we", "we'd": "we", "we'll": "we", "i": "i", "i've": "i", "i'm": "i", "i'd": "i", "i'll": "i"}
+# B 4: a call to action = a question, or an ask for something ("Send us one account ...", "start with a free pilot audit")
+CTA_ASK = re.compile(r"^\s*(?:(?:so|and|or|just|then)\s+)?(?:send|hand|pick|tell|reply|share|point|forward|give us|drop me|let me know|"
+                     r"book|grab)\b|\bwe'll scope it\b|\bstart with (?:a |one )?(?:free )?(?:pilot|audit|account|trial)\b", re.I)
+APPROACH_PARAS = 5
+# B 5: the case sentence: a subject, a whole number, "about Nx" above 300%
+CASE_DECIMALS = re.compile(r"\b\d+[.,]\d+\s*%")
+PCT = re.compile(r"\b(\d[\d,.]*)\s*%")
+# B 9: on LinkedIn the case address stands on its own last line
+URL_ANY = re.compile(r"https?://\S+", re.I)
+
 
 def is_client_fact(h: dict) -> bool:
     paths = h.get("paths") or []
@@ -168,15 +201,27 @@ def is_personal_fact(text: str) -> bool:
 
 def client_niches(hooks: dict[int, dict], scan: dict | None = None) -> list[str]:
     """Part E 5 / G 7: the client niches their CLIENT facts show (logos, case studies, reviews), most shown first. A menu page,
-    a niche word count or their own description is never one."""
-    texts = [h.get("fact") or "" for h in hooks.values() if is_client_fact(h)]
-    for k in ("client_logos", "case_studies"):
-        texts += [str(x) for x in (scan or {}).get(k) or []]
+    a niche word count or their own description is never one.
+    P9 Part B 7 (16 Dec): ONE raw title on their work page is not a client niche. ATAK's work page has one "HubSpot Enterprise Data
+    Migration PURE Property Management" among HubSpot / Salesforce projects for a staffing firm, a mattress brand and a software
+    company; the word "Property" made "your real estate clients". A niche counts when a client fact the writer can state (a hook)
+    names it, or when 2 or more of the clients on their logos / case-study list are in it."""
     counts: dict[str, int] = {}
-    for t in texts:
-        for n in niches_named(t):
-            counts[n] = counts.get(n, 0) + 1
-    return [n for n, _ in sorted(counts.items(), key=lambda kv: -kv[1])]
+    stated: set[str] = set()
+    for h in hooks.values():
+        if is_client_fact(h):
+            for n in dict.fromkeys(niches_named(h.get("fact") or "")):
+                counts[n] = counts.get(n, 0) + 1
+                stated.add(n)
+    listed: dict[str, int] = {}
+    for k in ("client_logos", "case_studies"):
+        for x in (scan or {}).get(k) or []:
+            for n in dict.fromkeys(niches_named(str(x))):
+                listed[n] = listed.get(n, 0) + 1
+    for n, c in listed.items():
+        counts[n] = counts.get(n, 0) + c
+    keep = [n for n in counts if n in stated or listed.get(n, 0) >= 2]
+    return sorted(keep, key=lambda n: -counts[n])
 
 
 # ───────────────────────── Part G 6: a vendor TO agencies is a competitor, not a prospect ─────────────────────────
@@ -261,6 +306,78 @@ def phrase_hits(text: str) -> list[dict]:
             flags.append(_f("cheesy", f'a cheesy or date-bound line ("{x}")'))
             break
     return flags
+
+
+# ───────────────────────── P9 helpers (pure) ─────────────────────────
+
+def is_weak_fact(h: dict) -> bool:
+    """P9 B 1: a fact that cannot be tied to an agency offer (their own ads, a badge, a rating, a profile category, skills)."""
+    return (h.get("kind") or "") in WEAK_KINDS or bool(WEAK_FACT.search(h.get("fact") or ""))
+
+
+def _norm_words(s: str) -> list[str]:
+    return re.findall(r"[a-z0-9][a-z0-9'-]*", str(s or "").replace("’", "'").lower())
+
+
+def subject_verb(sentence: str) -> tuple[str, str] | None:
+    """("we", "run") for "We've run Google Ads for ...", ("we", "can") for "We can take on ..."; None when it opens on no "we" / "I"."""
+    ws = _norm_words(sentence)
+    if not ws:
+        return None
+    if ws[0] in ("so", "and", "but", "also", "then") and len(ws) > 1:
+        ws = ws[1:]
+    subj = _SUBJECT.get(ws[0])
+    if ws[:2] == ["our", "team"]:
+        subj, ws = "we", ws[1:]
+    if not subj:
+        return None
+    rest = ws[1:]
+    if ws[0].endswith("'d"):
+        return subj, "would"
+    for x in rest:
+        if x in _AUX:
+            continue
+        return subj, _LEMMA.get(x, x)
+    return None
+
+
+def stutter(sents: list[str]) -> tuple[str, str] | None:
+    """P9 B 3: two sentences in a row saying the same thing: the same subject, verb and service. -> the pair, or None."""
+    for a, b in zip(sents, sents[1:]):
+        sa, sb = subject_verb(a), subject_verb(b)
+        if sa and sa == sb and services_named(a) & services_named(b):
+            return a, b
+    return None
+
+
+def is_cta(sentence: str) -> bool:
+    """P9 B 4: a call to action: a question, or an ask ("Send us one account ...", "start with a free pilot audit")."""
+    s = str(sentence or "").strip()
+    return s.rstrip(" \"”’')").endswith("?") or bool(CTA_ASK.search(s))
+
+
+def case_number_issue(sentence: str) -> str | None:
+    """P9 B 5: the case result written as a person would: no two decimals, nothing over 300% as a percentage."""
+    m = CASE_DECIMALS.search(sentence or "")
+    if m:
+        return f'"{m.group(0)}" has decimals: a whole number ("conversions grew 85%")'
+    for m in PCT.finditer(sentence or ""):
+        try:
+            n = float(m.group(1).replace(",", "."))
+        except ValueError:
+            continue
+        if n > 300:
+            return f'"{m.group(0)}" reads as hype: above 300% write "about {round(1 + n / 100)}x"'
+    return None
+
+
+def same_sentence(a: str, b: str) -> bool:
+    """P9 B 2: the same sentence, or nearly (6+ words, 80% of the words shared)."""
+    wa, wb = _norm_words(a), _norm_words(b)
+    if len(wa) < 6 or len(wb) < 6:
+        return False
+    sa, sb = set(wa), set(wb)
+    return len(sa & sb) / len(sa | sb) >= 0.8
 
 
 def check_message(t: dict, ctx: dict) -> list[dict]:
@@ -413,6 +530,8 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
         if t.get("channel") == "linkedin" and not case.get("english_url", True):
             flags.append(_f("case_url", "LinkedIn shows the raw link and this case's address is a transliteration: an English "
                                         "address, or no link on LinkedIn"))
+    # ── P9 (16 Dec): what the first real P8 rewrites showed
+    flags += p9_message_flags(t, ctx, text, sents, fact_hooks, seg)
     # ── Part G 12: subjects
     if subject and t.get("channel") == "email":
         if SUBJECT_FROM_US.search(subject):
@@ -436,6 +555,126 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
         if x["text"] not in seen_t:
             seen_t.add(x["text"])
             out.append(x)
+    return out
+
+
+def p9_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hooks: list[dict], seg: str) -> list[dict]:
+    """P9 Part B 1, 3, 4, 5, 6, 9 on one message (not the built intro or pointer). Pure."""
+    flags: list[dict] = []
+    job = t.get("job")
+    first = sents[0] if sents else ""
+    # B 1: a weak fact never carries or opens an agency message (the P8 echo check, extended)
+    if seg == "agency":
+        weak = next((h for h in fact_hooks if is_weak_fact(h)), None)
+        if weak is not None:
+            flags.append(_f("weak_fact", f'its fact cannot be tied to the offer ("{(weak.get("fact") or "")[:70]}"): their own ads, a badge, a '
+                                         "rating or a profile category is never an agency message's fact"))
+        elif WEAK_FACT.search(first):
+            flags.append(_f("weak_fact", f'opens on a weak fact ("{WEAK_FACT.search(first).group(0)}"): open on a fact that leads to the offer '
+                                         "(a client of theirs, a hire, a launch)"))
+    # B 3: two sentences in a row saying the same thing
+    st = stutter(sents)
+    if st:
+        flags.append(_f("stutter", f'two sentences in a row say the same thing ("{st[0][:60]}" / "{st[1][:60]}"): keep one'))
+    # B 4: ONE call to action; Email 2 at most 5 short paragraphs; the case sentence before the call to action
+    ctas = [s for s in sents if is_cta(s)]
+    if len(ctas) > 1:
+        flags.append(_f("two_ctas", f'{len(ctas)} calls to action ("{ctas[0][:50]}" and "{ctas[1][:50]}"): one per message'))
+    paras = [p for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+    if job == "approach" and len(paras) > APPROACH_PARAS:
+        flags.append(_f("long_approach", f"Email 2 has {len(paras)} paragraphs: {APPROACH_PARAS} short ones at most"))
+    case = t.get("case")
+    words = caseid.wording(case).lower() if case else ""
+    if case and words:
+        idx = [i for i, s in enumerate(sents) if words in s.lower()]
+        cta_i = next((i for i, s in enumerate(sents) if is_cta(s)), None)
+        if idx and cta_i is not None and idx[0] > cta_i:
+            flags.append(_f("case_after_cta", "the case sentence comes after the call to action: it goes before it"))
+        # B 6: a message opens on the wave's fact or a plain line, never on the case
+        if idx and idx[0] == 0:
+            flags.append(_f("case_opener", "opens on the case: open on the wave's fact or a plain line about them, then the case"))
+        # B 5: "We ran Google Ads for <words>; conversions grew 85%."
+        if idx:
+            cs = sents[idx[0]]
+            if not re.match(r"^\s*(?:we|we've|we have|our team)\b", cs.replace("’", "'"), re.I):
+                flags.append(_f("case_sentence", f'the case sentence has no subject ("{cs[:60]}"): "{caseid.case_sentence(case, ctx.get("service"))}"'))
+            why = case_number_issue(cs)
+            if why:
+                flags.append(_f("case_number", why))
+    # B 9: on LinkedIn the link goes on its own last line, never inside a sentence
+    if t.get("channel") == "linkedin":
+        full = str(t.get("full_body") or t.get("body") or "")
+        bad = next((ln for ln in full.splitlines() if URL_ANY.search(ln) and URL_ANY.sub("", ln).strip(" ()[]:.,-")), None)
+        if bad is not None:
+            flags.append(_f("li_url_inline", "the link is inside a sentence: on LinkedIn it goes on its own last line"))
+    return flags
+
+
+_CLAUSE = re.compile(r",\s+and\s+|;\s+|\s+[—–]\s+|\s+-\s+|,\s+so\s+")
+_RESULTISH = re.compile(r"\d|\b(?:grew|rose|increased?|doubled|tripled|up|down)\b", re.I)
+
+
+def _case_leftover(sentence: str, low: str) -> list[str]:
+    """The parts of a sentence that names the case which are NOT the case: "We ran Google Ads for X, and we can be your team, under
+    your name." keeps "We can be your team, under your name." (the offer); a result clause ("; ROAS grew 50%") goes with the case."""
+    end = sentence.rstrip()[-1:] if sentence.rstrip()[-1:] in ".?!" else "."
+    parts = [x.strip(" ,;.") for x in _CLAUSE.split(sentence.rstrip().rstrip(".?!"))]
+    rest = [x for x in parts if x and low not in x.lower() and not _RESULTISH.search(x) and len(x.split()) >= 3]
+    return [x[:1].upper() + x[1:] + ("." if i < len(rest) - 1 else end) for i, x in enumerate(rest)]
+
+
+def place_case(body: str, channel: str, sentence: str, words: str, *, first: str, sender: str = "Artem") -> str:
+    """P9 Part B 4-5, made true by code after the model: every sentence that names the case (by its stored words) is replaced by
+    THE case sentence (caseid.case_sentence: a subject, a whole number), as its own short paragraph where the model had it, moved up
+    to just before the call to action when it came after it. When the model left it out it goes before the last paragraph. It is
+    never moved to the top by code: a message that opens on the case stays flagged (case_opener), the model's shape to fix. Pure."""
+    if not words or not sentence:
+        return body
+    paras = w.split_email(body, sender) if channel == "email" else w._li_paras(body)
+    if not paras:
+        return body
+    low = words.lower()
+    out: list[str] = []
+    where = None
+    for p in paras:
+        ss = w.split_sentences(p)
+        if not any(low in x.lower() for x in ss):
+            out.append(p)
+            continue
+        keep = [y for x in ss for y in ([x] if low not in x.lower() else _case_leftover(x, low))]
+        pos = next(i for i, x in enumerate(ss) if low in x.lower())
+        if where is None and pos == 0:
+            where = len(out)                  # it opened its paragraph: it stays before what followed it
+        if keep:
+            out.append(" ".join(keep))
+        if where is None:
+            where = len(out)
+    if where is None:
+        where = len(out) - 1 if len(out) >= 2 else len(out)
+    cta = next((i for i, p in enumerate(out) if any(is_cta(x) for x in w.split_sentences(p))), None)
+    if cta is not None and where > cta:
+        where = cta
+    out.insert(where, sentence)
+    return w.join_email(first, out, sender) if channel == "email" else w.join_linkedin(first, out)
+
+
+def p9_wave_flags(touches: list[dict], wv: str, sender: str) -> list[dict]:
+    """P9 Part B 2 over one wave: no sentence (6+ words) said twice, and the full offer stated once. Pure."""
+    out: list[dict] = []
+    ts = [t for t in touches if t.get("job") not in ("intro", "pointer")]
+    sents = {t["step"]: _sents(_content(t, sender)) for t in ts}
+    seen = set()
+    for i, a in enumerate(ts):
+        for b in ts[i + 1:]:
+            hit = next(((x, y) for x in sents[a["step"]] for y in sents[b["step"]] if same_sentence(x, y)), None)
+            if hit and (a["step"], b["step"]) not in seen:
+                seen.add((a["step"], b["step"]))
+                out.append(_f("repeat_sentence", f'steps {a["step"]} and {b["step"]} say the same sentence ("{hit[1][:70]}"): '
+                                                 "say it once per wave"))
+    offer = [t["step"] for t in ts if FULL_OFFER.search(_content(t, sender))]
+    if len(offer) > 1:
+        out.append(_f("offer_repeat", f"the offer (behind the scenes, white-label, under your name) is said in {len(offer)} messages of the {wv} wave (steps "
+                                      f"{', '.join(str(x) for x in offer)}): state it once, then refer to it in other words"))
     return out
 
 
@@ -483,6 +722,7 @@ def check_chain(touches: list[dict], ctx: dict) -> dict:
             steps = [t["step"] for t in ts if t.get("job") not in ("intro", "pointer") and rx.search(_content(t, sender))]
             if len(steps) > 1:
                 chain.append(_f("once_per_wave", f"{name} is in {len(steps)} messages of the {wv} wave (steps {', '.join(str(s) for s in steps)}): once per wave"))
+        chain += p9_wave_flags(ts, wv, sender)
     return {"by_step": by_step, "chain": chain}
 
 

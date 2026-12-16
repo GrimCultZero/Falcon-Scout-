@@ -88,6 +88,40 @@ KIND_RANK = ["hiring", "service_gap", "clients_niche", "case_study", "services",
              "runs_ads", "reviews", "public_voice", "founder_background",
              "site_tracking", "site_booking", "site_pages", "site_content", "site_speed"]
 NO_FACT_KINDS = {"role"}       # the intro says the role; it is not a fact to recite
+# P9 Part B 1 (16 Dec, the first real P8 rewrites): "a fact is used only if one sentence can tie it to the offer (a hire ->
+# capacity, a published client in X -> help on X, a launch -> more work); otherwise the fact is not used." On the AGENCY line each
+# kind that has such a sentence carries its BRIDGE into the prompt; every other kind (their own ads, badges, a rating, their Google
+# profile, where they are, how old they are, their own site) is not a fact a message states. The direct line is not touched: there
+# their ads, reviews and site ARE the observation.
+AGENCY_BRIDGE = {
+    "hiring": "they are hiring for this work: we are a team they can use while they hire, or instead of the hire",
+    "case_study": "a client of theirs in this line of work: we can take on {svc} for accounts like that one when their team is full",
+    "clients_niche": "the clients they work for: we can take on {svc} for clients like those when their team is full",
+    "services": "a service they sell: when that work piles up, we carry part of the {svc} under their name",
+    "public_voice": "news of more work (a launch, a new client, growth): more work coming, so extra hands on {svc} help",
+    "team_size": "the size or growth of their team: when the work outgrows the team, we take on {svc} under their name",
+    "founder_background": "only what shows where their team's time goes (a new focus, a certification, a launch) or whom they serve: "
+                          "then capacity on {svc}, or help on those clients",
+}
+NO_BRIDGE = {"runs_ads": "their own ads: it shows they run ads for themselves, not why they would need us",
+             "partner_badge": "a partner badge: nothing ties it to the offer", "reviews": "a review rating or profile category: nothing ties it to the offer",
+             "geography": "where they are: nothing ties it to the offer", "agency_age": "how long they have worked: nothing ties it to the offer",
+             "service_gap": "a service they may lack: the angle uses it, a message never asserts it (P8)"}
+
+
+def no_bridge_reason(d: dict, segment: str) -> str | None:
+    """P9 Part B 1: why this fact (a _hd dict) is not used on the agency line (no sentence ties it to the offer), or None."""
+    if segment != "agency":
+        return None
+    kind = d.get("kind") or ""
+    if kind in AGENCY_BRIDGE:
+        m = claims.WEAK_FACT.search(d.get("fact") or "")
+        return f'no bridge to the offer: a weak fact ("{m.group(0)}")' if m else None
+    return "no bridge to the offer: " + NO_BRIDGE.get(kind, f"a {kind.replace('_', ' ') or 'plain'} fact: nothing ties it to the offer")
+
+
+def bridge_text(h: MetroHook, svc: str | None) -> str:
+    return AGENCY_BRIDGE.get(_hd(h)["kind"], "").replace("{svc}", claims.SVC_LABEL.get(svc or "", "Google Ads and SEO"))
 # A hook that is their positioning line in their own words ("They position themselves as ...") is never a fact to recite: the
 # scratch run of 27 Nov wrote closes that read it back to them. It still informs the angle (what they sell).
 POSITIONING = re.compile(r"\bposition(?:s|ing)?\s+(?:themselves|itself)\b|\bpositioning\b|\btagline\b|\bdescribes? (?:themselves|itself)\b|"
@@ -236,7 +270,7 @@ def _p8_not_a_fact(h: MetroHook, segment: str) -> bool:
     d = _hd(h)
     if claims.is_echo_fact(d) or claims.is_personal_fact(d["fact"]) or writing.METRO_COUNTING.search(d["fact"]):
         return True
-    return segment == "agency" and claims.is_absence_fact(d["fact"])
+    return segment == "agency" and (claims.is_absence_fact(d["fact"]) or bool(no_bridge_reason(d, segment)))
 
 
 def order_facts(hooks_: list[MetroHook], segment: str = "agency") -> list[MetroHook]:
@@ -275,7 +309,14 @@ def angle_of(company: MetroCompany | None, lead: MetroLead, facts: list[MetroHoo
     scan = _scan(company)
     fams = evm.service_families([str(x) for x in scan.get("services") or []])
     have_ppc, have_seo = "paid search / Google Ads" in fams, "SEO" in fams
-    sells_text = " | ".join(h.fact or "" for h in (all_hooks or facts) if (h.kind or "") in ("services", "case_study", "partner_badge", "runs_ads"))
+    # P9 Part B 8 (16 Dec, ATAK): what they SELL is read from their service list and their own client work. Their OWN ads ("9 ads
+    # showing") show they run ads for themselves, not that they sell Google Ads; counting them made ATAK "already sells both" while
+    # its scan said none of its 30 services is Google Ads, and the screen showed both. The service list wins.
+    # The same for a hook read only from `marketing_terms` (a word anywhere on the site, AGENCY NEXT: "google_ads, ppc and seo"):
+    # the scan's gap already reports those words as "elsewhere in the text"; they are not a service they sell.
+    sells_text = " | ".join(h.fact or "" for h in (all_hooks or facts) if (h.kind or "") in ("services", "case_study", "partner_badge")
+                            and set(_hd(h)["paths"]) - {"website.marketing_terms"})
+    own_ads = any((h.kind or "") == "runs_ads" for h in (all_hooks or facts))
     if SELLS_PAID_SEARCH.search(sells_text):
         have_ppc = True
     if re.search(r"\bseo\b|search engine optimi", sells_text, re.I):
@@ -320,9 +361,13 @@ def angle_of(company: MetroCompany | None, lead: MetroLead, facts: list[MetroHoo
             text = (f"{name} already sells {sells}" + (f" to clients in {niche}" if niche else "")
                     + "; we can be extra Google Ads and SEO capacity behind them, as their behind-the-scenes team, under their name.")
         else:
-            text = (f"{name} sells {sells} but no {'paid search' if service == 'Google Ads' else 'SEO'}"
-                    + (f" and serves clients in {niche}" if niche else "")
-                    + f"; we can add {service} for those clients as their behind-the-scenes team, under their name.")
+            # P9 Part B 8: the angle says what the scan says (LIKELY missing, the evidence) so the two never contradict on screen
+            n_svc = len([x for x in scan.get("services") or []])
+            label = "Google Ads" if service == "Google Ads" else "SEO"
+            text = (f"{name} sells {sells}; {label} is likely missing (none of the {n_svc} services listed on the pages read is {label}"
+                    + ("; its own ads show it runs ads for itself, not that it sells them" if own_ads and service == "Google Ads" else "")
+                    + ")" + (f" and it serves clients in {niche}" if niche else "")
+                    + f"; we offer {service} for their clients as their behind-the-scenes team, under their name, and never assert the gap.")
     key = "ppc" if services == {"ppc"} else "seo" if services == {"seo"} else "both"
     return {"text": text, "gap": gap, "service": service, "services": sorted(services), "niche": niche, "niches": niches[:4],
             "families": fams, "sells": sells, "service_key": key, "sells_both": bool(have_ppc and have_seo),
@@ -400,6 +445,10 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         lead_in = ctx["leadin_for"].get(j)
         how = f'; open on the plain fact or with "{lead_in} ..."' if lead_in else ""
         facts_txt.append(f"F{i} ({h.kind or 'fact'}): {h.fact}  ->  {WHERE[j]}{how}")
+        if seg == "agency":                      # P9 Part B 1: how THIS fact leads to the offer (code picked only facts that have one)
+            br = bridge_text(h, (ctx.get("svc_for") or {}).get(j))
+            if br:
+                facts_txt.append(f"     BRIDGE to the offer: {br}")
     jobs_in = {st["job"] for st in p["steps"]}
     if "approach" in jobs_in and "approach" not in ctx["fact_for"]:
         facts_txt.append("(no fact for the approach email: it opens on the angle in new words instead, with no new fact)")
@@ -427,6 +476,11 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
             job = job.replace("{case}", case_instr if case else no_case)
         elif case:
             job += " " + case_instr
+        if case and st["job"] in ("hook", "li_hook"):
+            # P9 Part B 3 (Koby: "We've run Google Ads for real estate businesses. We ran Google Ads for a residential complex
+            # developer ..."): with a case in the message, the case sentence IS the proof; no track-record sentence next to it
+            job = job.replace("{proof}", "the CASE sentence given for this message: here it is the proof, so no other track-record "
+                                         "sentence before or after it")
         job = job.replace("{proof}", _proof(ctx, svc)).replace("{role}", writing.role_words(svc or ctx["angle"].get("service_key")))
         job = job.replace("{anchor}", "its fact" if "li_close" in ctx["fact_for"] else "L2's point (a callback, no new fact)")
         job = job.replace("{delivery}", writing.delivery_hint(ctx["seed"])).replace("{offer_hint}", writing.offer_hint(ctx["seed"]))
@@ -443,10 +497,10 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
     case_line = ""
     if any(ctx["case_for"].values()):
         # P8 Part B 4 / F 1: a case is named ONCE, in its stored English description, with its one stored fact
-        case_line = ("CASES (each attached by code to the message named above): name a case ONLY in that message, in ONE sentence "
-                     "that holds its exact words given there (the link goes on those words) and its one stored fact. Never a second "
-                     "sentence about it, never a lead-in about us, never the client's name, never its place (no city, no country), "
-                     "never another number.")
+        case_line = ("CASES (each attached by code to the message named above): name a case ONLY in that message, with the CASE "
+                     "sentence given there, word for word (code puts the link on its words and checks the sentence). It stands before "
+                     "the message's call to action and is never the first sentence. Never a second sentence about it, never a lead-in "
+                     "about us, never the client's name, never another number.")
     seg_line = ("agency: we would be their behind-the-scenes Google Ads and SEO team for THEIR clients, under their name. Never "
                 "audit their own website." if seg == "agency" else
                 "direct: a business owner (not a marketer) who could hire IT Force for their own Google Ads, SEO or website. Every "
@@ -541,9 +595,10 @@ def _case_instruction(case: dict | None, svc: str | None) -> str:
     stored fact; nothing else about it."""
     if not case:
         return ""
-    return (f'CASE for this message: name it in ONE sentence that holds these exact words: "{caseid.wording(case)}" (code puts the '
-            f'link on them), with its one stored fact: {caseid.case_fact(case, svc)}. No other sentence about it, no lead-in about '
-            f'us, never "below" or a line ending with a colon.')
+    # P9 Part B 4-5: THE sentence, word for word, before the call to action, never the opener (code makes both true afterwards)
+    return (f'CASE for this message: write this sentence in it word for word, as its own short paragraph, BEFORE the call to '
+            f'action and never as the first sentence: "{caseid.case_sentence(case, svc)}" (code puts the link on '
+            f'"{caseid.wording(case)}"). No other sentence about it, no lead-in about us, never "below" or a line ending with a colon.')
 
 
 def wave_niche(facts: list[MetroHook], client: list[str]) -> str | None:
@@ -708,7 +763,7 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
            "audit": bool((jobs.get(t.step) or {}).get("audit")),
            "day": t.day, "after_step": (jobs.get(t.step) or {}).get("after_step"), "leadin": (jobs.get(t.step) or {}).get("leadin"),
            "wave": (jobs.get(t.step) or {}).get("wave") or ("email" if t.channel == "email" else "linkedin"), "company": lead.company_name,
-           "segment": seg, "case_id": t.case_link_id, "case": _case_of(s, t.case_link_id)} for t in touches]
+           "segment": seg, "case_id": t.case_link_id, "case": _case_of(s, t.case_link_id), "full_body": t.body or ""} for t in touches]
     hook_steps = [x["step"] for x in tl if x["job"] in ("hook", "li_hook")] if is_wave(notes) else None
     res = chaincheck.check_chain(tl, lead_first=first, hooks=ledger_view(s, lead), other_leads_used=used_by_others(s, lead), segment=seg,
                                  allowed_numbers=ITFORCE_NUMBERS | set(notes.get("allowed_numbers") or []),
@@ -806,7 +861,9 @@ def _own_names(s: Session, lead: MetroLead) -> list[str]:
 # checks (METRO_PLAN 33), long paragraphs, the case pointer, and the model's angle note no longer blocking. 3 = P8 (claims.py: a case
 # identity linked twice, self-narration and the other phrase lists, unbacked claims, one industry / service per message, excluded
 # cases, the case wording, the subjects).
-CHECKS_VERSION = 3
+# 4 = P9 (16 Dec: weak facts, the offer once per wave, stutter, one call to action, the case sentence, its place, the LinkedIn link
+# line, a case client that sells goods for a service niche, a niche from one raw title).
+CHECKS_VERSION = 4
 
 
 def recheck_all(s: Session, campaign_id: int | None = None) -> dict:
@@ -858,15 +915,14 @@ def _model_text(t: MetroTouch) -> str:
 
 def _with_case(body: str, channel: str, case: dict | None) -> str:
     """The case link, put in by code. Email: the line "<words>: <url>" under the text (mail/render.py turns it into a link on the
-    case's words in the message). P8 Part B 4 / G 14, LinkedIn (no hyperlinks there): the raw address goes right after the case's
-    own words in the message, "... for an online cosmetics store (https://...)"; when the message does not name it, the line."""
+    case's words in the message). LinkedIn (no hyperlinks there), P9 Part B 9 (16 Dec): the raw address on its OWN last line, never
+    inside a sentence (P8 put "(https://...)" after the case's words: "...for a residential complex developer (https://...) and
+    conversions grew 84.97%")."""
     if not case:
         return body
     words = caseid.wording(case)
-    if channel == "linkedin" and words:
-        m = re.search(re.escape(words), body, re.I)
-        if m:
-            return body[:m.end()] + f" ({case['url']})" + body[m.end():]
+    if channel == "linkedin":
+        return INLINE_URL.sub("", body).rstrip() + CASE_MARK + case["url"]
     return body.rstrip() + CASE_MARK + f"{words or case['title']}: {case['url']}"
 
 
@@ -1045,6 +1101,13 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
     titles = [c["title"] for c in ctx["case_for"].values() if c]
     items = writing.apply_rules(items, first=first, company=company, seed=ctx["seed"], sender=ctx["sender"],
                                 protect_extra=titles, proper=proper)
+    # P9 Part B 4-5: THE case sentence (a subject, a whole number) where the model put it, before the call to action
+    for x in items:
+        c = ctx["case_for"].get(x["step"])
+        if c:
+            svc = (ctx.get("svc_for") or {}).get("value" if x["job"] in ("value", "value4") else x["job"])
+            x["body"] = claims.place_case(x["body"], x["channel"], caseid.case_sentence(c, svc), caseid.wording(c), first=first,
+                                          sender=ctx["sender"])
     by_step = {x["step"]: x for x in items}
     # intro and (P3b's) pointer: BUILT by code
     value = next((x for x in items if x["job"] in ("value", "value4")), None)

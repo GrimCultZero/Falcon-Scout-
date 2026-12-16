@@ -168,9 +168,9 @@ ZAK3 = mail("Your store clients keep growing, so I thought one more project of o
             "Here's another one of ours: an online cosmetics store.", first="Zak")
 r3 = rules(ZAK3, job="value", case=cos, niche="e-commerce", client_niches=["e-commerce"])
 check({"self_narration", "filler", "case_twice_msg"} <= r3, f"Zak's Email 3: self-narration, a filler, and the case announced twice ({sorted(r3)})")
-ONCE = mail("We ran SEO for an online cosmetics store; organic traffic grew 92%.", "If SEO comes up with one of your stores, I'm happy to look at it with you.", first="Zak")
+ONCE = mail("One more thought on your store clients.", "We ran SEO for an online cosmetics store; organic traffic grew 92%.", "If SEO comes up with one of your stores, I'm happy to look at it with you.", first="Zak")
 ro = rules(ONCE, job="value", case=cos, niche="e-commerce", service="seo", client_niches=["e-commerce"])
-check(ro == set(), f"the task's example shape passes: one sentence, the words, one fact ({sorted(ro)})")
+check(ro == set(), f"the task's example shape passes: one sentence, the words, one fact; P9: after a plain line, never as the opener ({sorted(ro)})")
 
 # ── D. no claim without a stored case; no mixed service ideas
 SAAS = "We've run SEO for saas / tech businesses too. In SaaS accounts, plenty of the budget can go to searches that never turn into a demo. Cutting those is much of the job."
@@ -364,7 +364,7 @@ with S() as s:
 HOME_MAILS = {"hook": mail("Noticed your client logos include three roofers and two HVAC companies.", "We've run Google Ads for home services businesses. We can take that work on under your name.",
                            "Who looks after ads for them today?", first="Brad"),
               "approach": mail("The plumbing company in your case studies is the kind of account we'd work on.", f"We ran Google Ads for {C[link_id]['description']}.",
-                               "Send us one client and we'll scope it, or we can start with a free pilot audit.", "Would one account be a good place to start?", first="Brad"),
+                               "Send us one client and we'll scope it.", first="Brad"),   # P9: one call to action
               "value": mail("You hired a paid media lead in October.", "If one of your accounts ever needs more hours than the team has, I'm happy to look at it with you.", first="Brad")}
 with S() as s:
     r = ch.write_chain(s, s.get(mdb.MetroLead, brad), s.get(mdb.MetroCampaign, AG), ask=model(HOME_MAILS, prompts))

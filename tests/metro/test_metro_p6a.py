@@ -125,8 +125,8 @@ SCAN = {"ok": True, "version": 2, "domain": "x.example", "services": ["SEO", "We
 FACTS = [("They publish a case study for a plumbing company.", "case_study", "website.case_studies"),
          ("Most of their client logos are home services: roofers, plumbers and HVAC companies.", "clients_niche", "website.client_logos"),
          ("They publish a case study for a regional roofing company.", "case_study", "website.case_studies"),
-         ("They carry the HubSpot Solutions Partner badge.", "partner_badge", "website.partners"),
-         ("They have run their agency since 2009.", "agency_age", "website.founded_year")]
+         ("Their team grew to 12 people this year.", "team_size", "linkedhelper.company.size"),     # P9: a badge or an age
+         ("Their founder moved the agency's focus to home services this year.", "founder_background", "person.summary")]  # has no bridge
 with S() as s:
     camp = mdb.MetroCampaign(name="Agency P6", type="agency", status="active", brief_json="{}")
     s.add(camp)
@@ -186,7 +186,7 @@ def stand_in(calls=None):
             elif j == "hook":
                 body = f"Hi {first},\n\nSaw your roofing case study.\n\nWe could run Google Ads next to it, under your name.\n\nWhat do roofers ask you for most?\n\nArtem"
             elif j == "approach":
-                body = (f"Hi {first},\n\nYour HubSpot badge says your team lives in CRM work.\n\nEverything goes out under your name and we never "
+                body = (f"Hi {first},\n\nYour team grew this year, so the work keeps coming.\n\nWe never "      # P9: the offer said once (Email 1)
                         f"talk to your client. Send one account you're stretched on and we'll scope it.\n\nArtem")
             else:
                 body = f"Hi {first},\n\nYou know when a client is ready for search.\n\nIf one is, I'm here.\n\nArtem"

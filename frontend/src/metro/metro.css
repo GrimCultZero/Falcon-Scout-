@@ -269,6 +269,8 @@
 .mt-review-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex: none; }
 .mt-confirm { margin: 8px 0; font-size: 12.5px; border: 1.5px solid var(--mt-orange); border-radius: 8px; padding: 6px 10px; background: rgba(242, 113, 28, 0.06); }
 .mt-cards { display: flex; gap: 12px; overflow-x: auto; padding: 10px 2px 12px; align-items: stretch; scroll-snap-type: x proximity; }
+.mt-cards.is-rewriting { opacity: 0.45; pointer-events: none; transition: opacity 0.2s; }
+.mt-rewriting { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--mt-teal, #005669); background: rgba(55, 187, 213, 0.12); border: 1.5px solid rgba(55, 187, 213, 0.55); }
 .mt-card { flex: 0 0 340px; scroll-snap-align: start; border: 1.5px solid rgba(0, 86, 105, 0.2); border-radius: 12px; padding: 10px 12px;
   background: #fff; display: flex; flex-direction: column; min-height: 220px; }
 .mt-card.is-flag { border-color: var(--mt-orange); background: rgba(242, 113, 28, 0.04); }

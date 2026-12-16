@@ -2625,6 +2625,36 @@ to L2's case (the approach); the card says which case was left out and why.
   the old text; fewer than 2 usable facts, or a vendor, removes the old draft.
 - Start-up stays fast because `identities()` is cached by row content (56 chains: over 2 minutes before the cache, 2-3 s after).
 
+### How P9 built it (2026-12-16): a fact leads to the offer, the offer once, one call to action, the case in plain words
+- **"Rewrite chain" on the Review chains card** (and the R key): the same POST /leads/{id}/chain as the panel's Rewrite (one call,
+  a hand-picked case kept). The card shows the run from GET /metro/progress by its id, dims the cards while it runs, and reloads
+  the lead in place when it ends. Not shown for an approved, sending or stopped chain or a held lead; a hand-edited draft asks first.
+  Helpers: `frontend/src/metro/lib/p9.js`.
+- **A fact is used only with a bridge to the offer** (agency line only; `chains.AGENCY_BRIDGE` / `no_bridge_reason`): hiring ->
+  capacity or instead of the hire; a client / case study -> help on accounts like that; news, team growth, a founder's new focus ->
+  more work; a service they sell -> part of that work. Their own ads, partner badges, a rating or profile category, where they are,
+  how old they are, a skills list and the likely gap are NOT used as facts (the gap still drives the angle). The prompt carries each
+  fact's bridge; the panel says "no bridge to the offer: ..." on the dropped hooks. Measured on a copy of 16 Dec: usable facts per
+  written agency chain fell from 4.3 to 2.8; 9 of 55 fall below 2 (no chain), 38 of 55 below 4 (a connected lead gets one wave).
+  The direct line is untouched: there their ads, reviews and site ARE the observation.
+- **The offer once per wave**: "behind-the-scenes", "white-label" or "under your name" in ONE message of a wave (the built intro
+  and pointer excepted); no sentence of 6+ words said twice in a wave (80% of the words shared). The delivery line "everything goes
+  out under their name" and the "pilot audit under your brand" ask were reworded so they do not restate it.
+- **One call to action per message** (a question OR an ask); the agency Email 2 at most 5 paragraphs; no stutter (two sentences in a
+  row with the same subject, verb and service).
+- **THE case sentence is built by code** (`caseid.case_sentence`): "We ran Google Ads for <description>; conversions grew 85%." A
+  whole number; above 300% "about Nx" (1405% -> about 15x); an absolute ROAS is "ROAS reached ...". The prompt gives it word for
+  word; after the model `claims.place_case` replaces any sentence naming the case with it (keeping a clause of the same sentence that
+  is not the case, e.g. the offer), as its own paragraph, moved before the call to action. Code never moves it to the top: a message
+  that opens on the case is flagged instead. On LinkedIn the address is the last line alone.
+- **A store never fits a service niche** (`caseid.is_store`, `SERVICE_NICHES`): the construction-equipment shop under a home-services
+  Email 3 (the sector family let it through). **A client niche needs a client fact that names it or 2+ listed clients in it**: one
+  "Property Management" project title made ATAK "your real estate clients". "Moving clients" is home services.
+- **What they sell is read from their service list and their client work**, never from their own ads or from a hook read only off
+  `marketing_terms` (words anywhere on the site, which the scan's gap line already reports as "elsewhere in the text"). So the angle
+  and the scan's gap line say the same thing on screen (ATAK, AGENCY NEXT: Google Ads likely missing).
+- `chains.CHECKS_VERSION` = 4: the first start re-checks every stored chain (on the copy: 51 -> 55 of 55 flagged).
+
 ## 26. Catch-up scan: score the backlog with the analyser, best first (owner design 2026-12-08, Task 12)
 
 **Problem.** After a night or a few hours away the feed holds dozens of unread jobs. The owner trusts the analyser's score

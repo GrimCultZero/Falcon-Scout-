@@ -174,12 +174,12 @@ with S() as s:
     hook(co, "They sell Local SEO, Technical SEO, Web Design, Social Media and Branding, and nothing in paid search.", "service_gap", "website.services")
     hook(co, "Their client logos are mostly dental practices.", "clients_niche", "website.client_logos")
     hook(co, "They published a case study for Smile Dental.", "case_study", "website.case_studies")
-    hook(co, "They carry the HubSpot Platinum Partner badge.", "partner_badge", "website.partners")
+    hook(co, "Their team grew from 6 to 14 people this year.", "team_size", "linkedhelper.company.size")   # P9: a badge has no bridge
     hook(co, "They have been in business since 2012.", "agency_age", "website.founded_year")
     hook(co, "Founder at Bright Pixel.", "role", "person.title", lead_id=ann, scope="person")
     hook(co, "They have 1200 followers on LinkedIn.", "public_voice", "person.followers", lead_id=ann, scope="person")
     hook(co2, "Their client logos are mostly law firms.", "clients_niche", "website.client_logos")
-    hook(co2, "They carry the HubSpot Platinum Partner badge.", "partner_badge", "website.partners")
+    hook(co2, "They published a case study for Harbor Law.", "case_study", "website.case_studies")       # P9: a badge has no bridge
     hook(co3, "They sell Local SEO and Web Design, and nothing in paid search.", "service_gap", "website.services")
     hook(co3, "Their client logos are mostly dental practices.", "clients_niche", "website.client_logos")
     hook(co3, "They are based in Austin, Texas.", "geography", "linkedin_company.location")
@@ -219,7 +219,7 @@ with S() as s:
     la = s.get(mdb.MetroLead, ann)
     ctx = ch.wave_context(s, la, s.get(mdb.MetroCampaign, AG))
 kinds = [h.kind for h in ctx["facts"]]
-check(kinds[:2] == ["clients_niche", "case_study"] and len(ctx["facts"]) == 3 and ctx["value_kind"] == "fact" and ctx["fact_for"]["value"].kind == "partner_badge",
+check(kinds[:2] == ["clients_niche", "case_study"] and len(ctx["facts"]) == 3 and ctx["value_kind"] == "fact" and ctx["fact_for"]["value"].kind == "team_size",
       f"P8 Part G 3: F1 = their client logos, F2 = their case study (the service gap only shapes the angle); no second dental PPC case, so "
       f"the agency Email 3 takes the 3rd fact ({kinds})")
 check(not any("followers" in h.fact for h in ctx["facts"]) and "role" not in kinds, "no vanity number and no bare role is ever a fact")
@@ -259,17 +259,17 @@ def wave_model(bad=False, calls=None):
                 out.append({"job": "hook", "subject": "google ads For Bright Pixel Clients" if not bad else "Google Ads", "body": body})
             elif j == "approach":
                 body = (f"Hi {first},\n\n{leadins[1] if len(leadins) > 1 else 'Noticed'} your Smile Dental case study. We ran "
-                        f"Google Ads for a dental clinic.\n\nThe work goes out under your name. If it helps, send us one client you're struggling "
-                        f"to deliver for and we'll scope it, or we can start with a free pilot audit.\n\nWould one dental client be a good place to start?\n\nArtem")
+                        f"Google Ads for a dental clinic.\n\nYour clients only ever hear from you. If it helps, send us one client you're struggling "
+                        f"to deliver for and we'll scope it.\n\nArtem")      # P9: one call to action, the offer said once (Email 1)
                 out.append({"job": "approach", "subject": None, "body": body})
             elif j == "value":            # P4d: the agency Email 3 is a short follow-up on its own fact (no tip, no lesson)
-                body = (f"Hi {first},\n\nBright Pixel carries the HubSpot Platinum badge, so your clients' data sits in one place.\n\n"
-                        f"If one of them ever needs Google Ads, we can take it on.\n\nHow do you decide when a client is ready for ads?\n\nArtem")
+                body = (f"Hi {first},\n\nBright Pixel grew from 6 to 14 people this year.\n\n"
+                        f"If the work ever outgrows the team, we can take some of the Google Ads on.\n\nHow do you decide when a client is ready for ads?\n\nArtem")
                 if bad:
-                    body = body.replace("we can take it on.", "we can take it on, and we never contact your client.")
+                    body = body.replace("Google Ads on.", "Google Ads on, and we never contact your client.")
                 out.append({"job": "value", "subject": "a Google Ads idea for dental clients", "body": body})
             elif j == "close":
-                body = (f"Hi {first},\n\nComing back to your HubSpot Platinum badge: if a client of yours ever needs paid search next to it, "
+                body = (f"Hi {first},\n\nComing back to your growing team: if a client of yours ever needs paid search next to it, "
                         f"I'm around. Thanks for reading, and all the best to the team.\n\nArtem")
                 out.append({"job": "close", "subject": None, "body": body})
         return json.dumps({"angle_check": {"verdict": "ok", "note": "none"}, "touches": out})
@@ -302,12 +302,12 @@ others = [t for t in v["touches"] if t["job"] != "approach"]
 check(not any(d in t["text"].lower() for t in others for d in w.DELIVERY_TERMS), "delivery details live in the approach email only")
 with S() as s:
     held = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.isnot(None)).all()
-check(len(held) == 3 and {h.kind for h in held} == {"clients_niche", "case_study", "partner_badge"},
+check(len(held) == 3 and {h.kind for h in held} == {"clients_niche", "case_study", "team_size"},
       f"the ledger holds exactly the facts the wave uses ({[h.kind for h in held]}; P6: the agency E3 holds the 3rd)")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in v["touches"] if t["checks"]], v["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in v["touches"]) and v["notes"]["ok"] and v["status"]["state"] == "written", "the good wave passes every check")
 prompt = calls[0]
-check("F1 (clients_niche)" in prompt and "F2 (case_study)" in prompt and "F3 (partner_badge)" in prompt and "F4 (" not in prompt
+check("F1 (clients_niche)" in prompt and "F2 (case_study)" in prompt and "F3 (team_size)" in prompt and "F4 (" not in prompt
       and "Email 3 (a short soft follow-up on it)" in prompt and "practical Google Ads or SEO tip" not in prompt,
       "the prompt gives the model the facts the wave uses (P4d: the 4th for Email 3), and no tip job on the agency line")
 check("from ukraine" not in prompt.lower().replace('"from ukraine"', "") and "white-label" in prompt.lower(), "IT Force is never 'from Ukraine' in the prompt")

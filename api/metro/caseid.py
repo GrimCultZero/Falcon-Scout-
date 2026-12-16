@@ -279,10 +279,51 @@ def case_result(c: dict) -> str | None:
 SERVICE_DONE = {"ppc": "ran Google Ads", "seo": "ran SEO", "social": "ran social ads", "email": "ran email marketing", "web": "built the site",
                 "aso": "ran app store optimization"}
 
+# P9 Part B 5 (16 Dec): a case result reads as a person would say it. "Google Ads for a residential complex developer took conversions
+# up 84.97%" (no subject, two decimals) and "conversions grew 1405%" (reads as hype) were the model's. A whole number; above 300%
+# "about Nx" (1405% growth = 15.05 times = "about 15x"); never two decimals. The label is the thing that grew.
+_GREW_AS = {"growth since we started": ("it", " since we started")}
+
+
+def _pct(val: str) -> float | None:
+    m = re.search(r"\d+(?:[.,]\d+)?", val or "")
+    return float(m.group(0).replace(",", ".")) if m else None
+
+
+def result_phrase(c: dict) -> str | None:
+    """The case's one result in plain words, or None: "conversions grew 85%", "conversions grew about 15x", "ROAS grew 50%",
+    "ROAS reached about 10x" (an absolute ROAS of 978%). Pure."""
+    res = case_result(c)
+    if not res:
+        return None
+    name, val = res.rsplit(" ", 1)
+    n = _pct(val)
+    if n is None:
+        return None
+    if name == "ROAS" and not val.startswith("+"):          # an absolute ROAS: revenue per unit of spend, never "growth"
+        x = n / 100
+        return f"ROAS reached about {round(x)}x" if x >= 3 else f"ROAS reached {round(n)}%"
+    subj, tail = _GREW_AS.get(name, (name, ""))
+    amount = f"about {round(1 + n / 100)}x" if n > 300 else f"{round(n)}%"
+    return f"{subj} grew {amount}{tail}"
+
+
+def case_sentence(c: dict, service: str | None = None) -> str:
+    """P9 Part B 5: THE sentence a message names the case with (code puts the link on its words): "We ran Google Ads for <the
+    stored English description>; conversions grew 85%." The service is the message's when the case proves it, else the case's own."""
+    own = cases.case_services(c) & {"ppc", "seo"}
+    svc = (own & ({service} if service in ("ppc", "seo") else own)) or own
+    done = SERVICE_DONE[sorted(svc)[0]] if svc else "did the marketing"
+    res = result_phrase(c)
+    obj = wording(c)
+    if not c.get("description"):                 # a page with no description yet: its title "Google Ads for a dental clinic"
+        obj = re.sub(r"^.*?\bfor\s+", "", obj, count=1, flags=re.I) if re.search(r"\bfor\s+\S", obj, re.I) else obj
+    return f"We {done} for {obj}" + (f"; {res}." if res else ".")
+
 
 def case_fact(c: dict, service: str | None = None) -> str:
-    """The stored fact a message states about the case: a result when the page has one, else what we did."""
-    res = case_result(c)
+    """The stored fact a message states about the case: a result when the page has one (P9: in plain words), else what we did."""
+    res = result_phrase(c)
     if res:
         return res
     svc = (cases.case_services(c) & ({service} if service in ("ppc", "seo") else {"ppc", "seo"})) or cases.case_services(c)
@@ -290,12 +331,14 @@ def case_fact(c: dict, service: str | None = None) -> str:
 
 
 def case_numbers(c: dict) -> set[str]:
-    """The numbers its results allow a message to carry (the chain check's number rule)."""
+    """The numbers its results allow a message to carry (the chain check's number rule); P9: the rounded ones of result_phrase too."""
     out = set()
     for r in c.get("results") or []:
         for n in re.findall(r"\d[\d,.]*", str(r.get("value") or "")):
             out.add(re.sub(r"[^\d]", "", n))
             out.add(re.sub(r"[^\d]", "", re.split(r"[.,](?=\d)", n)[0]))
+    for n in re.findall(r"\d+", result_phrase(c) or ""):
+        out.add(n)
     return {x for x in out if x}
 
 
@@ -308,6 +351,20 @@ def wording(c: dict | None) -> str:
 
 # ───────────────────────── picking a case ─────────────────────────
 _SERVICE_OF = {"ppc": {"ppc"}, "seo": {"seo"}, "both": {"ppc", "seo"}}
+# P9 Part B 6 (16 Dec): a construction-equipment STORE went to a home-services agency, because "construction" is in the home
+# services family. A niche whose clients sell a SERVICE (plumbers, law firms, clinics, agents) is never matched by a case whose
+# client is a store, a supplier or a brand that sells goods: that is another kind of business, whatever its products are for.
+SERVICE_NICHES = {"home services", "construction", "solar / energy", "legal", "dental", "medical", "med spa / aesthetics", "wellness",
+                  "fitness", "real estate", "restaurants / hospitality", "professional services", "finance", "education", "travel",
+                  "hr / staffing", "automotive", "senior living", "veterinary"}
+_STORE = re.compile(r"\bonline\b|\be-?commerce\b|\bstores?\b|(?<!coffee )(?<!barber )\bshops?\b|\bsuppliers?\b|\bresellers?\b|"
+                    r"\bretailers?\b|\bmarketplace\b|\bbrand\b|\bmakers?\b|\bmanufacturers?\b|\bimporters?\b|\bwholesal", re.I)
+
+
+def is_store(c: dict) -> bool:
+    """The case's client sells goods (an online store, a shop, a supplier, a brand), by its English description. Pure."""
+    words = wording(c)
+    return bool(_STORE.search(words)) if words else "e-commerce" in case_sectors(c)
 
 
 def fits(c: dict, niche: str | None, service: str | None) -> tuple[bool, str]:
@@ -320,6 +377,8 @@ def fits(c: dict, niche: str | None, service: str | None) -> tuple[bool, str]:
     secs = case_sectors(c)
     if niche not in secs and fam not in {family(x) for x in secs}:
         return False, f"its client is not {NICHE_WORDS.get(niche, niche)}"
+    if niche in SERVICE_NICHES and is_store(c):
+        return False, f"its client sells goods ({wording(c)}), it is not one of {NICHE_WORDS.get(niche, niche)}"
     if niche in cases.NICHE_TAGS and cases.niche_client_type(niche) == "brand" and cases.case_client_type(c) == "local":
         # P5 Part 0 (kept): a pub or a coffee shop is not the same kind of client as food and beverage BRANDS
         return False, "a local business, their clients are brands"

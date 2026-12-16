@@ -255,7 +255,10 @@ c, cs = ctx_of(BRIAN)
 check(c["plan"].get("shape") == "linkedin_first" and cs.get("li_hook") == 29, f"Brian (connected): L2 carries the legal case ({cs})")
 check(cs.get("approach") is None and 81 not in cs.values() and 30 not in cs.values(),
       f"P8 Part A: L2 linked the legal case, so the approach links no case at all, never a far one like 'masters search' ({cs})")
-check(cs.get("value") is None and c["value_kind"] in ("fact", "callback"), f"Brian: Email 3 falls back to the short follow-up ({c['value_kind']})")
+# P9 Part B 1 (16 Dec): his own ads and his skills list have no bridge to the offer, so the 2 client facts go to the LinkedIn wave and
+# the email wave has none of its own: no Email 3 at all (never a far case)
+check(cs.get("value") is None and not [x for x in c["plan"]["steps"] if x["channel"] == "email"],
+      f"Brian: no Email 3 and no far case; P9: no email wave without facts of its own ({c['value_kind']}, {[x['job'] for x in c['plan']['steps']]})")
 
 print(f"\n{'ALL PASSED' if not bad else f'{bad} FAILED'}")
 sys.exit(1 if bad else 0)

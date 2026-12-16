@@ -380,3 +380,8 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
     AND service; one client niche and one service per wave, taken from client facts, never menu word counts; a likely service gap
     drives the angle but is never asserted; white-label vendors to agencies are not a fit. Item 36 is enforced: at most once per
     wave, rotated. Details: DESIGN.md 25, "How P8 built it".
+38. [done P9, 16 Dec] An agency fact is used only with a sentence that ties it to the offer (never their own ads, badges, a rating,
+    a profile category, their location or age); the offer said once per wave; one call to action; the case in THE sentence code
+    builds ("conversions grew 85%", "about 15x"), before the call to action, never the opener; no store case for a service niche; no
+    niche from one title; the LinkedIn link on its own last line; "Rewrite chain" on the Review chains card (R). Details: DESIGN.md
+    25, "How P9 built it".
