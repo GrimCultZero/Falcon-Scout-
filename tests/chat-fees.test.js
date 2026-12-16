@@ -44,11 +44,11 @@ const DATA = path.join(__dirname, '.letters.json');
 
   // ── one statement of the fees, and it agrees with the generator ──────────
   const feesLine = (src.match(/const ARTEM_FIXED_FEES = '([^\n]+)'\n/) || [])[1] || '';
-  assert(/\$700 for the first month/.test(feesLine) && /then \$600\/month/.test(feesLine) && /never an hourly rate, never a range/.test(feesLine)
-    && /\$300 flat/.test(feesLine) && /\$1,050\/month/.test(feesLine), 'ARTEM_FIXED_FEES: $300 audit, $700 then $600/month (never hourly, never a range), SEO $700 within $1,050/month');
+  assert(/\$700 for the first month/.test(feesLine) && /then \$600\/month/.test(feesLine) && /never a range, and never an hourly rate unless the client asks for one/.test(feesLine)
+    && /\$300 flat/.test(feesLine) && /\$1,050\/month/.test(feesLine), 'ARTEM_FIXED_FEES: $300 audit, $700 then $600/month (never a range; hourly only when asked, Task 21.2), SEO $700 within $1,050/month');
   assert(src.includes("const CORRECT_FEE = '$700 for the first month, then $600/month'") && /FIXED TWO-TIER MONTHLY FEE — \$700 for the first \(setup\) month, \$600\/month after that/.test(src),
     '…the same figures _forceFixOngoingFee and the generator prompt already use');
-  assert(/`• FIXED FEES — exactly these when pricing is asked for: \$\{ARTEM_FIXED_FEES\}`/.test(src) && !/LANDING-PAGE TURNAROUND and MONTHLY RETAINER: not fixed/.test(src),
+  assert(/`• FIXED FEES — exactly these when pricing is asked for \(retainers first\): \$\{ARTEM_FIXED_FEES\}`/.test(src) && !/LANDING-PAGE TURNAROUND and MONTHLY RETAINER: not fixed/.test(src),
     'facts block: the fixed fees, and no more "MONTHLY RETAINER: not fixed — roughly $800–$2,500/mo" for Google Ads');
   assert(/ARTEM'S FIXED FEES — use exactly these whenever a price goes into the letter[^`]*\$\{ARTEM_FIXED_FEES\} If Artem names a different figure in this chat, use his\./.test(src),
     'letter chat: told the fixed fees on every turn, with Artem\'s own figure winning');

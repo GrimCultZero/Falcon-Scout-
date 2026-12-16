@@ -34,11 +34,18 @@ chat = src[src.index("async def chat(request: dict):"):]
 body = chat[chat.index("    # Partition by intent"):chat.index("    # ── Build job context")]
 
 
+# Task 21.4: the /chat body calls the retired-case scrub, which lives just above the endpoint: lift it too
+_scrub_src = src[src.index("_RETIRED_CASE_NAME = "):src.index('@app.post("/chat")')]
+_scrub_ns = {"_re_mod": re}
+exec(_scrub_src, _scrub_ns)
+
+
 def bundle(entries, provider):
     for e in entries:
         if not hasattr(e, "is_core"):
             e.is_core = e.type == "case_study"   # the chat now picks its case studies by this flag
-    ns = {"kb_entries": entries, "_re": re, "_get_ai_provider": lambda: provider}
+    ns = {"kb_entries": entries, "_re": re, "_get_ai_provider": lambda: provider,
+          "_RETIRED_CASE_RE": _scrub_ns["_RETIRED_CASE_RE"], "_scrub_retired_cases": _scrub_ns["_scrub_retired_cases"]}
     exec(textwrap.dedent(body), ns)
     return ns["kb_text"]
 
@@ -82,6 +89,14 @@ assert_("scraped scraped" in bundle(entries, "cli") and len(bundle(entries, "cli
 huge = [E(type="rule", title=f"Rule {i}", content="long rule " * 500, tags=None, id=i) for i in range(10)] + entries[-2:-1]
 kb = bundle(huge, "api")
 assert_("Rule 10." in kb and "END-OF-SEO-SAMPLE" in kb, "the ceiling never cuts inside the rules or the samples")
+
+# Task 21.4: Casa Eleganza is retired; the chat never shows it to the model (the live KB still carries it)
+withcasa = [E(type="case_study", title="Casa Eleganza - Premium Furniture eCommerce", content="Casa Eleganza +41% conversion", tags=None, id=521),
+            E(type="manual", title="Web dev portfolio", content="SMASH (streetwear).\nCasa Eleganza (furniture).\nLive: casaeleganza.com", tags=None, id=518)]
+kb = bundle(entries + withcasa, "cli")
+assert_("Casa Eleganza" not in kb and "+41% conversion" not in kb, "the retired case is scrubbed from the chat KB context")
+assert_("SMASH (streetwear)." in kb and "casaeleganza.com" in kb, "the rest of that entry and the plain live link stay")
+assert_(_scrub_ns["_scrub_retired_cases"](_scrub_ns["_scrub_retired_cases"]("A\nCasa Eleganza line\nB")) == "A\nB", "the scrub is idempotent")
 
 print(f"\n{'ALL PASS' if not bad else f'{bad} FAILED'}")
 sys.exit(1 if bad else 0)

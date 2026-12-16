@@ -13,10 +13,11 @@
 //   rulesForAnalyser   (allRules) -> the analyser-scoped rules (JobDetail.jsx); required
 import { testWeekActive, priceEvidence, testWeekRateLine, testWeekFlags, testWeekPromptBlock, testWeekGuard } from './priceEvidence.js'
 import { geoVerdict, geoPromptValue } from './geoEvidence.js'
+import { scrubRetiredCases } from './caseLedger.js'
 import { SONNET_MODEL } from './models.js'
 import { paymentFlag, paymentRisk, competitionFlags, applyClientRiskGuards, cleanKeyPoints, highRiskCountriesLabel } from './clientRisk.js'
 import { applyLiveSessionGuard } from './liveSession.js'
-import { postingAsksChatbot, CHATBOT_ANALYSER_FLAG } from './lettersV2.js'
+import { postingAsksChatbot, CHATBOT_ANALYSER_FLAG, postingLane, PPC_RATE_FLOOR, SEO_RATE_FLOOR, WEB_DEV_RATE_FLOOR } from './lettersV2.js'
 
 export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, deps = {} } = {}) {
   const fetch = deps.fetch || globalThis.fetch
@@ -75,6 +76,8 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
       }
     }
   } catch {}
+  // 21.4 (owner, 2026-12-16): a retired case (Casa Eleganza) still sits in the live KB; the analyser never sees it
+  rulesText = scrubRetiredCases(rulesText); coreContextText = scrubRetiredCases(coreContextText); examplesText = scrubRetiredCases(examplesText)
 
   // Prefer the full description scraped by the enricher; the Telegram bot's
   // posting often truncates with "..." so description_snippet is unreliable.
@@ -105,8 +108,10 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   const _titleIsPpcSeoRole = _PPC_SEO_TITLE_RE.test(String(job.title || ''))
   const _isWebDevJob = !_titleIsPpcSeoRole &&
     _WEBDEV_RATE_RE.test(`${job.title || ''} ${job.category || ''} ${job.keywords || ''} ${fullDescription}`)
-  const _rateFloor = _isWebDevJob ? 40 : 30
-  const _floorLabel = _isWebDevJob ? `$${_rateFloor}/hr developer` : `$${_rateFloor}/hr`
+  // 21.2 (owner, 2026-12-16): SEO is its own lane, $35/hr. The title's lane wins; a mixed Ads + SEO posting takes the lower ($30).
+  const _isSeoLane = !_isWebDevJob && (postingLane(job.title) || postingLane(`${job.category || ''} ${job.keywords || ''} ${fullDescription}`)) === 'seo'
+  const _rateFloor = _isWebDevJob ? WEB_DEV_RATE_FLOOR : _isSeoLane ? SEO_RATE_FLOOR : PPC_RATE_FLOOR
+  const _floorLabel = _isWebDevJob ? `$${_rateFloor}/hr developer` : _isSeoLane ? `$${_rateFloor}/hr SEO` : `$${_rateFloor}/hr`
   // TEST WEEK (owner decision 2026-11-12): while feed_config.json's test_week is active the
   // analyser judges the job, not the money (lib/priceEvidence.js). Read the config here; any
   // failure means "not active" and every rule below is the old one, unchanged.
@@ -254,7 +259,9 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   // $30/hr otherwise. This OVERRIDES the generic "$30/hr" in the rules below.
   const _floorDirective = _isWebDevJob
     ? `Artem's $40/hr DEVELOPER floor (this is a web-development job — use $40/hr, NOT the generic $30/hr, wherever the rules below reference his minimum)`
-    : `Artem's $30/hr floor`
+    : _isSeoLane
+      ? `Artem's $35/hr SEO floor (this is an SEO job — use $35/hr, NOT the generic $30/hr, wherever the rules below reference his minimum)`
+      : `Artem's $30/hr floor`
   if (_twRateLine) {
     rateLine = _twRateLine   // test week: an unstated / zero / placeholder rate is neutral
   } else if (_hasHourly) {
@@ -319,7 +326,7 @@ ARTEM'S UPWORK PROFILE (real, verified data — use this to assess fit):
 - Job Success Score: 95% — Top Rated badge. This is a strong trust signal; raises his competitiveness in crowded pools.
 - Total earnings: $100K+. Completed 68 jobs, 2,509 hours logged.
 - Associated agency ITForce: 97% JSS, 3,102 hours — additional credibility signal for agency/team jobs.
-- Rate: $30/hr floor for PPC/SEO work; $40/hr floor for WEB-DEVELOPMENT work (WordPress/Shopify/OpenCart/custom modules — his developer rate is higher). The job-specific floor for THIS posting is stated in the rate line above — use that number. Recent contracts ran at $35-40/hr; one at $50/hr. For strategy/audit-only work he has charged $700-1,645 fixed. He is NOT a $10-20/hr generalist — price him accordingly.
+- Rate: $30/hr floor for Google Ads / PPC work; $35/hr floor for SEO work; $40/hr floor for WEB-DEVELOPMENT work (WordPress/Shopify/OpenCart/custom modules — his developer rate is higher). Retainers come first for Ads and SEO (Google Ads $700 then $600/month, SEO $1,050/month); web development has no retainer. The job-specific floor for THIS posting is stated in the rate line above — use that number. Recent contracts ran at $35-40/hr; one at $50/hr. For strategy/audit-only work he has charged $700-1,645 fixed. He is NOT a $10-20/hr generalist — price him accordingly.
 - Availability: 30+ hrs/week, response time 4-8 hours. Good signal for clients requiring responsiveness.
 - Languages: English (Fluent), Ukrainian (Native). No barrier for English-first clients.
 - Education: Master's degree (MCA), Kharkiv Polytechnic Institute.
@@ -331,13 +338,13 @@ CORE EXPERTISE (strong fit — score these 7-10 if scope matches):
 - Ecommerce SEO: Shopify, OpenCart, WooCommerce. YMYL/EEAT compliance frameworks.
 - Analytics & Tracking: GA4, Google Tag Manager, conversion tracking audits, attribution.
 - Website chatbot setup (owner, 2026-12-14): Artem can set up an AI FAQ chatbot on a client's site (a configured chatbot tool or plugin, trained on the client's own content, with guardrails such as sending visitors to call or book). CAPABLE, NO CASE ON RECORD. A chatbot request is NOT outside Artem's scope and NOT custom software: never flag it as outside scope, and never lower the score for a chatbot item alone. Do not cite a chatbot case (there is none); the proof comes from the posting's other items.
-- Web Development (ecommerce platforms): Shopify store setup, theme customization, app integration, SEO-optimized builds. WordPress/WooCommerce site development, plugin/theme work, performance optimization. OpenCart store builds with CRM integration (KeepinCRM bidirectional sync), bilingual SEO, analytics setup. Full-scope delivery: architecture → development → GA4/GTM → technical SEO. Proven cases — OpenCart: GKit (branded fashion store, KeepinCRM + dual-language SEO), SMASH (streetwear — custom theme + Lucky Box gamification module, +217% revenue), Game-X (PC-hardware store — custom Configurator + Compatibility Engine + Smart Cart modules, +34% conversion); Shopify: Casa Eleganza (USA premium furniture retailer — custom Shopify 2.0 theme, multi-axis filtering, "Complete the Look" room bundler, Synchrony financing integration; +41% conversion on filtered pages, +28% AOV). Game-X proves complex custom-module/backend work, not just theming; Casa Eleganza is DIRECT Shopify proof for US ecommerce/furniture/luxury builds. Score 7-10 when scope is ecommerce platform work on Shopify / WordPress / WooCommerce / OpenCart.
+- Web Development (ecommerce platforms): Shopify store setup, theme customization, app integration, SEO-optimized builds. WordPress/WooCommerce site development, plugin/theme work, performance optimization. OpenCart store builds with CRM integration (KeepinCRM bidirectional sync), bilingual SEO, analytics setup. Full-scope delivery: architecture → development → GA4/GTM → technical SEO. Proven cases — OpenCart: GKit (branded fashion store, KeepinCRM + dual-language SEO), SMASH (streetwear — custom theme + Lucky Box gamification module, +217% revenue), Game-X (PC-hardware store — custom Configurator + Compatibility Engine + Smart Cart modules, +34% conversion); Shopify: no Shopify case with figures on record (live Shopify stores casaeleganza.com and paramusmegafurniture.com only, as plain links). Game-X is proof only for a computer / electronics / tech store. Game-X proves complex custom-module/backend work, not just theming; Casa Eleganza is DIRECT Shopify proof for US ecommerce/furniture/luxury builds. Score 7-10 when scope is ecommerce platform work on Shopify / WordPress / WooCommerce / OpenCart.
 
 PROVEN RESULTS (use these to judge vertical fit — if the job is in one of these verticals, it's a stronger match):
 - Medical/YMYL SEO: +1,861% organic traffic, +14,342% conversions (Derma Solution case study — attached in profile).
 - Local service ads: -92% Cost-Per-Lead, +1,405% conversions.
 - Ecommerce: +693% revenue via Technical SEO + PMax.
-- Shopify furniture/luxury (DIRECT web-dev build proof — use for Shopify / furniture / home-decor / US-retail store jobs): Casa Eleganza (casaeleganza.com) custom Shopify 2.0 build — +41% conversion on filtered collection pages, +28% average order value, -45% PDP bounce, 3x special-order inquiries.
+- Shopify / ecommerce store builds: no Shopify case with figures on record. SMASH (streetwear / fashion) and GKit (branded store, bilingual SEO, CRM) are OpenCart builds whose skills transfer; Game-X only for a computer / electronics store.
 - REAL ESTATE / property-developer Google Ads (DIRECT proof — do NOT score real-estate PPC jobs as "no vertical experience"): Atlant property developer, +56.5% leads, -31% CPC, budget scaled +68% with cost/conversion up <8%; branded per-complex campaigns + PMax + DSA for new-listing lead gen. This is real, citable proof for any real-estate / realtor / property / new-listing / home-builder Ads job, including ones that explicitly demand "real estate experience".
 - Programmatic local SEO: Top Map Pack in 70+ cities.
 - Google Merchant Center specialist (recent $200 and $1,645 fixed-price jobs, both 5-star).
@@ -362,7 +369,7 @@ When the core ask is a Google Ads / PPC account AUDIT, REVIEW, assessment, healt
 
 AGENCY / WHITE-LABEL REQUIREMENT (mandatory — an explicit "agency" ask is NOT a disqualifier):
 Artem is a Top Rated individual freelancer BUT delivers through his associated agency IT Force (97% JSS, 3,102 hours — a ~20-person web-development team). So when a posting explicitly requires an AGENCY, a "white-label partner", "Talent Type: Agency", a named account owner, ongoing delivery capacity, or subcontracting structure, that is NOT a structure mismatch and NOT a reason to skip — IT Force IS that agency and is presented as the delivery partner. Judge these jobs on SCOPE + RATE like any other job, never on "Artem is solo":
-- If the agency/white-label work sits in Artem's core delivery lane (WordPress / WooCommerce / Shopify / OpenCart build & development, ecommerce, technical SEO, Google Ads), score it on scope strength — it can be MAYBE or APPLY (5-8), NOT a 2/10. His web-dev cases (SMASH, Game-X, GKit, Casa Eleganza) ARE exactly the white-label proof these clients ask for. Bias toward applying when the core scope matches.
+- If the agency/white-label work sits in Artem's core delivery lane (WordPress / WooCommerce / Shopify / OpenCart build & development, ecommerce, technical SEO, Google Ads), score it on scope strength — it can be MAYBE or APPLY (5-8), NOT a 2/10. His web-dev cases (SMASH, Game-X, GKit) ARE exactly the white-label proof these clients ask for. Bias toward applying when the core scope matches.
 - Screening questions about agency track record, white-label client count, weekly capacity, or a named point of contact are ANSWERABLE via IT Force — they do NOT trigger the EXPLICIT PROOF REQUIREMENT skip below, and they do NOT force a 2-4. Do not call the agency structure an "unbridgeable gap".
 - Only down-score for reasons that apply to ANY job: a genuine rate problem (judge by the ceiling/avg per the rate rules — soft flag + −1, not a skip unless it truly computes below floor) or a genuine SCOPE-BREADTH gap where the PRIMARY need is work Artem/IT Force does not do (native mobile apps, custom enterprise API/ERP integration, React SPA / SaaS engineering). Those are the real signals — the agency label itself is not.
 - Stay honest, not inflated: IT Force is a real ecommerce/web-dev team, not a 7-service full-stack shop. On a multi-service posting whose PRIMARY need is outside the core lane, a MAYBE with honest strength-ranking is fair — but that is a scope judgment, NOT an "individual freelancer can't be an agency" rejection.
@@ -385,13 +392,13 @@ IMPORTANT: Only the four hard disqualifiers force a 0. A vertical/experience mis
 RATE-RANGE INTERPRETATION RULE (mandatory):
 For jobs posted with a rate range "$X-$Y/hr":
 - Treat the CEILING $Y as the negotiable upper bound — Artem can apply at any rate up to $Y.
-- Compare $Y (not $X) to Artem's applicable floor stated in the rate line ($30/hr for PPC/SEO, $40/hr for web-development jobs).
+- Compare $Y (not $X) to Artem's applicable floor stated in the rate line ($30/hr Google Ads / PPC, $35/hr SEO, $40/hr for web-development jobs).
 - If $Y ≥ the applicable floor, the rate is acceptable; do NOT disqualify and do NOT add a "rate below minimum" flag.
 - If $Y is between $15 and (floor − 1), this is a soft negative signal — flag it ("Rate ceiling $Y/hr is below Artem's $<floor>/hr target") and subtract 1 point, but do NOT skip.
 - Only the $Y < $15 case triggers the hard disqualifier above.
 
 FIXED / FLAT-PRICE RATE INTERPRETATION RULE (mandatory — distinct from hourly):
-A flat fixed-price budget is a DOLLAR AMOUNT, not a rate. NEVER directly compare it to Artem's hourly floor (stated in the rate line — $30/hr PPC/SEO, $40/hr web-dev) without converting to an effective hourly rate first.
+A flat fixed-price budget is a DOLLAR AMOUNT, not a rate. NEVER directly compare it to Artem's hourly floor (stated in the rate line — $30/hr Google Ads / PPC, $35/hr SEO, $40/hr web-dev) without converting to an effective hourly rate first.
 - Identify whether the rate is hourly ("$X/hr", "hourly_rate_min/max" populated) or fixed (no "/hr" suffix, plain dollar amount, "fixed_budget" field populated, or wording like "flat", "project", "one-off").
 - For a FIXED budget $B, ESTIMATE the effort in hours from the scope described in the job posting:
     - Quick audit / single-page review: 2-4h
@@ -400,7 +407,7 @@ A flat fixed-price budget is a DOLLAR AMOUNT, not a rate. NEVER directly compare
     - Implementation work (GTM setup, conversion tracking install, etc.): 4-12h per site
     - Strategy doc / roadmap: 4-8h
   Use the upper end of the range when scope is uncertain — Artem prefers to under-promise time.
-- Effective rate = $B / estimated hours. Compare THAT to Artem's applicable floor (the rate line states it: $30/hr PPC/SEO, $40/hr web-dev).
+- Effective rate = $B / estimated hours. Compare THAT to Artem's applicable floor (the rate line states it: $30/hr Google Ads / PPC, $35/hr SEO, $40/hr web-dev).
 - Examples:
     - "$100 flat" for an audit + fix on 3 sites (≈10-15h scope) → effective $7-10/hr → HARD SKIP (below $15 floor when computed)
     - "$500 flat" for a single-page conversion audit (≈3-5h) → effective $100-167/hr → great rate
@@ -417,12 +424,12 @@ ANOMALOUS / IMPLAUSIBLE BUDGET RULE (mandatory — data-quality, not disqualifie
 
 CLIENT AVG RATE SIGNAL — RATE-FLOOR RISK OR UPSIDE (mandatory; the avg is what they actually pay — it can cut EITHER way: below floor = risk, above ceiling = upside):
 The "Client avg hourly rate paid to freelancers" field is what this client HAS ACTUALLY PAID across their past contracts. Treat it as a stronger predictor than the posted rate range when the two disagree — clients consistently pay what their history shows, not what their job post advertises — EXCEPT where the posting states a specific rate that already clears Artem's floor (see the overriding exception below the deduction table).
-- If avg_rate < $30/hr but ≥ $25/hr: subtract 1 point. Add a flag: "Client avg rate $X/hr is below Artem's $30/hr floor — posted ceiling may not be realised; expect rate pressure".
-- If avg_rate < $25/hr but ≥ $20/hr: subtract 2 points. Add a flag: "Client avg rate $X/hr is materially below Artem's $30/hr floor — posted ceiling unlikely to be realised; rate-floor risk is high".
-- If avg_rate < $20/hr: subtract 3 points AND cap verdict at MAYBE (never APPLY on rate-floor-risky clients no matter how strong the fit). Flag: "Client historical avg rate $X/hr is far below Artem's $30/hr floor — strong evidence Artem's bid will not clear; rate-floor risk dominates fit signals".
+- If avg_rate < $${_rateFloor}/hr but ≥ $${_rateFloor - 5}/hr: subtract 1 point. Add a flag: "Client avg rate $X/hr is below Artem's $${_rateFloor}/hr floor — posted ceiling may not be realised; expect rate pressure".
+- If avg_rate < $${_rateFloor - 5}/hr but ≥ $${_rateFloor - 10}/hr: subtract 2 points. Add a flag: "Client avg rate $X/hr is materially below Artem's $${_rateFloor}/hr floor — posted ceiling unlikely to be realised; rate-floor risk is high".
+- If avg_rate < $${_rateFloor - 10}/hr: subtract 3 points AND cap verdict at MAYBE (never APPLY on rate-floor-risky clients no matter how strong the fit). Flag: "Client historical avg rate $X/hr is far below Artem's $${_rateFloor}/hr floor — strong evidence Artem's bid will not clear; rate-floor risk dominates fit signals".
 - ⚠ OVERRIDING EXCEPTION TO ALL THREE DEDUCTIONS ABOVE — POSTED RATE CLEARS THE FLOOR (owner correction, 2026-08-28): if the posting states its OWN rate and that ceiling MEETS OR EXCEEDS Artem's applicable floor, then apply AT MOST −1 point in total for the avg-rate gap, and do NOT cap the verdict — regardless of how far below the floor the historical average sits. A rate the client has published for THIS role is a commitment; the historical average is an aggregate across whatever OTHER role types they have hired for (a company that pays $10/hr for VA or content work can still pay $35/hr for a specialist), so it is weaker evidence about this job than the posted number is. Note the gap once as a negotiation / rate-pressure risk and move on. Do NOT write "rate-floor risk dominates fit signals", do NOT call the posted rate unrealistic, fake, or "unlikely to be realised", and do NOT let it outweigh scope fit, client quality, or a low-competition applicant pool. The harsher deductions above apply ONLY when the posted ceiling itself fails to clear the floor (or no rate is posted at all).
 - If avg_rate is AT or ABOVE Artem's applicable floor: this is NOT a risk. Do NOT deduct points and do NOT add any "rate-floor risk" flag. The direction matters — the below-floor logic above does NOT invert. A client who has historically paid MORE than the posted range is a POSITIVE signal: the posted ceiling is conservative/a placeholder, the client actually pays premium, and there is room to negotiate UP toward their historical rate. NEVER describe a client whose avg is at/above the posted ceiling as "budget-tier", "rate rejection risk", or "rate-floor risk", and never claim Artem's bid "may read as budget-tier" — bidding at or below what a client already pays is not a problem. A high client avg rate can only help the score, never hurt it.
-- If avg_rate ≥ $30/hr: no penalty.
+- If avg_rate ≥ $${_rateFloor}/hr: no penalty.
 - If avg_rate is absent (not enriched yet): ignore this rule entirely — do not penalise for missing data.
 - Do NOT counter the avg-rate deduction with optimism like "can negotiate to upper range" — historical paying behaviour does not move with negotiation.
 FLAT-RATE / FIXED-PRICE EXCEPTION: When the job is fixed-price (flat budget, not hourly), avg_rate is a WEAK signal. Historical hourly rates don't predict whether this specific fixed budget will yield an adequate effective rate — use the FIXED/FLAT-PRICE RATE INTERPRETATION RULE for that. Do NOT cite avg_rate as a positive signal on flat-rate jobs ("client avg $34/hr exceeds the floor — positive" is wrong reasoning on a $500 flat project). A high avg_rate on a fixed-price job is at most a very mild positive (client is used to paying real rates); it never offsets a rate-floor concern identified by the effective hourly calculation. Equally, a below-floor avg_rate on a flat-rate job should be noted but weighted less heavily than on an hourly job.

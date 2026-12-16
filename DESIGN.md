@@ -3073,3 +3073,41 @@ text-changing step is 27.1's apply (the task allowed exactly that one; no other 
 - Proof (2026-12-14 22:35-22:55, scratch copy, CLI bridge, 11 calls): 28883 standard 187 words, WordPress builds as the proof, no audit;
   28883 Short reply 116, receive line = his list; 24950 204 (audit-first kept, no case cited); 28097 319 (the posting asks ~10 questions);
   28898 244 (price with its basis, 3 builds cited); 28815 166, no cause list; 28627 Short 93, Task 18 shape.
+
+### 27.12 Task 21: owner answers (2026-12-16)
+
+The owner answered the eight Task 20 decisions. What they decided, and where it lives:
+
+- **21.1 The word count is an aim, not a cutter.** The standard letter's 150-220 words is a TARGET. Reach it by cutting filler (an
+  unasked audit sample line, a method walkthrough, extra background), never by dropping an answer the client asked for, the proof, the
+  receive line or a scope item. The answers to the client's own explicit asks (a "please tell us / include in your proposal" list,
+  numbered asks, questions in the description) do not count toward 220; each is one or two short sentences. `standardLetterTooLong`
+  stays RECORD-ONLY and counts the words excluding those answers (`postingExplicitAsks`, `askAnswerSentences`, `standardBodyWords` in
+  `lettersV2.js`). No post-generation step trims or rewrites for length: `_splitLongBodyParagraphs` only inserts paragraph breaks.
+  The only other length item is the legacy "BUDGET-BASED LENGTH CAP" prompt line for fixed jobs under $1,000 and its record-only
+  `overBudgetLengthCap` flag (left as is).
+- **21.2 Rates.** Retainers first, always (Google Ads $700 USD the first month then $600 USD/month; SEO $1,050 USD/month). An hourly
+  figure only when the client asks for an hourly rate, or the job is hourly and a rate must be stated: Google Ads $30/hr, **SEO $35/hr
+  (was $30)**, web development $40/hr. `rateFloorFor` (one definition for the generator, the checks and the analyser) now returns 40 for
+  web development, 35 for an SEO posting that does not also name Google Ads / PPC, 30 for everything else (a mixed Ads + SEO posting takes
+  30, so neither lane's own figure is flagged). Web development has NO retainer and NO monthly maintenance figure; maintenance after
+  launch is billed by the hour at $40/hr according to the volume. A build price only when the posting asks for cost / quote / budget, as an
+  hours RANGE x $40/hr with its basis and "firm once I've reviewed the full scope". Record-only `webDevRetainerQuoted` flags a monthly
+  web-dev figure; `unaskedBuildPrice` and `buildPriceWithoutBasis` stay (a range with hours and $/hr counts as a basis).
+  `ARTEM_HOURLY_RATES_FACT` and `WEB_DEV_PRICING_FACT` in `lettersV2.js` are the one statement of this for every prompt.
+- **21.3 Cases per letter.** Default ONE case with figures; TWO only when both are direct matches (same industry, or same platform + same
+  type of work); never three. Live site links are not cases. A letter always keeps at least one proof (cut the audit sample line, the
+  method walkthrough and the background first). `tooManyCaseStudies` (record-only, `groundingCheck.js`) fires at 3+, and at 2 when not
+  both are direct matches (`directMatchCaseIds` in `digitBombMatch.js`, injected as `directCaseIds`; a posting that itself asks for N case
+  studies keeps its allowance).
+- **21.4 Casa Eleganza is retired** (owner: "very AI-ish looking case study"). It is out of the ledger, the analyser prompt, the digit-bomb
+  config, the grounding check, the build-proof table and the KB context that reaches any prompt (`scrubRetiredCases` in `caseLedger.js`;
+  `_scrub_retired_cases` in `api/main.py` for `/chat`). `RETIRED_CASES` marks it `retired: true`; `retiredCaseCited` (record-only) flags
+  a letter that still names it. The live Shopify links stay as plain URLs with no description or figures (`SHOPIFY_LIVE_STORES` in
+  `lettersV2.js`: ONE list; delete `casaeleganza.com` there to drop it). Ecommerce build proof order: SMASH (fashion), GKit, and Game-X
+  ONLY for a computer / PC-hardware / electronics / tech-gadget store (`postingIsTechStore`). All three are OpenCart (PLATFORM INTEGRITY).
+  WordPress proof is unchanged.
+- **21.5 The lecture check stays** (owner: "Yes, leave the lecture check, of course."). No change.
+- **Not touched on purpose:** the live DB. KB entries #477, #518, #521 and the sent-proposal entries #525, #545, #585, #749, and the
+  `jobs.last_analysis_json` / `proposals` JSON, still name Casa Eleganza; the code scrubs it before it reaches a prompt. Editing them is an
+  owner decision (a DB write, with a backup first).

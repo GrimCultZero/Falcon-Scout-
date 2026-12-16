@@ -121,6 +121,33 @@ export function scoreCase(sig, caseRec, cfg = CONFIG) {
   return { score: niche + market + platform + model, parts: { niche, market, platform, model, shared } }
 }
 
+// Task 21.3 (owner, 2026-12-16): the web-dev cases that are OpenCart builds (a posting that names OpenCart matches them on platform)
+const OPENCART_BUILDS = new Set(['smash', 'game-x', 'gkit'])
+/**
+ * The ledger cases that are a DIRECT match for a posting ("title\ndescription"): the case's work is a type of work the
+ * posting asks for AND it shares a SPECIFIC industry with it (fashion, florist, real estate ...; "ecommerce" alone is a broad
+ * tag and never makes a case direct) OR the same platform (a posting that names OpenCart and an OpenCart build; a case's
+ * platform tag). Returns a Set of case ids. Used by the record-only tooManyCaseStudies check: two cases are fine only when both are direct.
+ */
+export function directMatchCaseIds(postingText, cfg = CONFIG, ledger = CASE_LEDGER) {
+  const t = String(postingText || '')
+  const nl = t.indexOf('\n')
+  const job = { title: nl < 0 ? t : t.slice(0, nl), description_full: nl < 0 ? '' : t.slice(nl + 1) }
+  const sig = jobSignals(job, cfg)
+  const services = new Set([sig.service, ...(sig.titleServices || [])].filter(Boolean))
+  for (const [svc, n] of Object.entries(sig.serviceScores || {})) if (n >= 3) services.add(svc)
+  const out = new Set()
+  for (const c of ledger) {
+    if (!services.has(c.service)) continue
+    const r = scoreCase({ ...sig, service: c.service }, c, cfg)
+    const parts = r.parts || {}
+    const specificNiche = (parts.shared || []).some(n => !cfg.BROAD_NICHES.includes(n))
+    const platform = (parts.platform || 0) > 0 || (c.service === 'web-dev' && OPENCART_BUILDS.has(c.id) && /\bopencart\b/i.test(t))
+    if (specificNiche || platform) out.add(c.id)
+  }
+  return out
+}
+
 /** Every eligible case, best first. */
 export function rankCases(job, cfg = CONFIG, ledger = CASE_LEDGER) {
   const sig = jobSignals(job, cfg)

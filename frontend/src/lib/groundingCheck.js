@@ -52,7 +52,7 @@
 //                        rule #14, GENERATOR_REBUILD_HANDOFF.md §7) — never stripped
 //                        here; approach-only GEO/AEO prose with no metric is untouched.
 
-import { CASE_LEDGER, CASE_BY_ID, findCaseFactConflicts, fixCaseGeoClaims, casesRequestedByPosting } from './caseLedger'
+import { CASE_LEDGER, CASE_BY_ID, findCaseFactConflicts, fixCaseGeoClaims, casesRequestedByPosting, retiredCasesMentioned } from './caseLedger'
 
 // ── case name matchers (mirror _CASE_META shapes) ──
 const _NAME_RES = {
@@ -69,7 +69,6 @@ const _NAME_RES = {
   'smash': /\bsmash\b/i,
   'game-x': /\bgame-?x\b/i,
   'gkit': /\bgkit\b/i,
-  'casa-eleganza': /\bcasa\s*eleganza\b/i,
   'derma-solution': /\bderma\s*solution\b/i,
   'skin-reboot': /\bskin\s*reboot\b/i,
 }
@@ -205,7 +204,9 @@ function _removeEnclosingSentences(text, spans) {
 // The case sentence a violation matched, shortened for a log line.
 const _firstSentence = (p) => String(p || '').replace(/\s+/g, ' ').trim().slice(0, 220)
 
-export function groundingCheck(text, { postingText = '', enforce = false } = {}) {
+// `directCaseIds(postingText) -> Set<caseId>` is injected by the caller (lib/digitBombMatch.js directMatchCaseIds; JobDetail passes it):
+// this file is loaded standalone by several tests, so it imports nothing but the ledger. Without it, two cases are not judged.
+export function groundingCheck(text, { postingText = '', enforce = false, directCaseIds = null } = {}) {
   const violations = []
   if (!text || typeof text !== 'string') return { text: text || '', violations: [] }
   let out = text
@@ -235,10 +236,21 @@ export function groundingCheck(text, { postingText = '', enforce = false } = {})
   // — deciding WHICH case(s) to cut needs vertical-relevance judgment a
   // regex can't safely make; blindly stripping could remove the one case
   // that's actually on-point for this job.
-  const _allCasesInLetter = _uniq(paraCases.flat())
-  // A posting that explicitly asks for N case studies ("at least 5 detailed case studies") may get up to N, never more than 5.
-  const _casesAllowed = Math.max(2, Math.min(5, casesRequestedByPosting(postingText)))
-  if (_allCasesInLetter.length > _casesAllowed) { record('tooManyCaseStudies'); noteMatch('tooManyCaseStudies', { cases: _allCasesInLetter, allowed: _casesAllowed }) }
+  // Task 21.3 (owner, 2026-12-16): ONE case with figures by default; TWO only when both are direct matches (the same industry,
+  // or the same platform and the same type of work); never three. A retired case (Casa Eleganza) still counts when a letter
+  // names it. A posting that explicitly asks for N case studies ("at least 5 detailed case studies") may get up to N (max 5).
+  const _allCasesInLetter = _uniq([...paraCases.flat(), ...retiredCasesMentioned(out)])
+  const _casesAsked = casesRequestedByPosting(postingText)
+  if (_casesAsked >= 2) {
+    const _casesAllowed = Math.min(5, _casesAsked)
+    if (_allCasesInLetter.length > _casesAllowed) { record('tooManyCaseStudies'); noteMatch('tooManyCaseStudies', { cases: _allCasesInLetter, allowed: _casesAllowed }) }
+  } else if (_allCasesInLetter.length >= 3) {
+    record('tooManyCaseStudies'); noteMatch('tooManyCaseStudies', { cases: _allCasesInLetter, allowed: 2, why: 'three or more cases' })
+  } else if (_allCasesInLetter.length === 2 && typeof directCaseIds === 'function') {
+    const _direct = directCaseIds(postingText)
+    const _notDirect = _allCasesInLetter.filter(id => !_direct.has(id))
+    if (_notDirect.length) { record('tooManyCaseStudies'); noteMatch('tooManyCaseStudies', { cases: _allCasesInLetter, allowed: 1, why: `two cases and ${_notDirect.join(', ')} is not a direct match for this posting` }) }
+  }
 
   // ── metricNotInLedger + attachmentUnbacked: scoped to case paragraphs ──
   const postingNums = _postingMetricNumbers(posting)

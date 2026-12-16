@@ -39,7 +39,7 @@
 //   period_label the same, human-readable — rendered into the prompt.
 // Sources, same rule as the metrics: KB #1 section headers and "Period:" lines;
 // KB #32 (Oxytec); KB #502 / #245 + CASES.md (Atlant); KB #507 (ChronoCash);
-// KB #487 / #518 + CASES.md (SMASH, Game-X, GKit, Casa Eleganza).
+// KB #487 / #518 + CASES.md (SMASH, Game-X, GKit).
 //
 // OWNER DECISIONS (2026-09-25) — what a letter may SAY can be narrower than
 // what is true, so `location` is what may be stated, not the whole record:
@@ -212,21 +212,56 @@ export const CASE_LEDGER = [
     periods: [{ from: '2026-01', to: '2026-03' }, { duration: '2 weeks' }, { duration: '1 month' }],
     period_label: 'launched Q1 2026; the figures are from the first month (~2 weeks post-launch)',
   },
-  {
-    id: 'casa-eleganza', name: 'Casa Eleganza', vertical: 'ecom-furniture', service: 'web-dev',
-    attachment: 'profile-highlights', is_real: true,
-    metrics: ['+41% conversion on filtered pages', '+28% AOV', '-45% PDP bounce', '3× special-order inquiries'],
-    one_liner: 'Custom Shopify 2.0 build for a US premium furniture retailer — multi-axis filtering, a "Complete the Look" room bundler, and inline Synchrony financing',
-    geo: ['us', 'north-america', 'florida', 'miami', 'new-jersey', 'paramus', 'italy', 'europe'],
-    location: 'USA (showrooms in Miami, FL and Paramus, NJ; sells Italian / European luxury furniture)',
-    periods: [],
-    period_label: 'none on record (results are "post-launch", with no duration)',
-  },
 ]
 
 export const CASE_BY_ID = Object.freeze(
   CASE_LEDGER.reduce((m, c) => { m[c.id] = c; return m }, {})
 )
+
+// ── Retired cases (Task 21.4, owner, 2026-12-16) ─────────────────────────────────────────────────
+// Casa Eleganza is OUT of every letter path: the owner calls it "a very AI-ish looking case study ... I made it with
+// ChatGPT". It is not in CASE_LEDGER, so it is never offered, never rendered, never a digit-bomb candidate. The record
+// is kept ONLY as data for a record-only check (`retiredCaseCited`): the KB in the live DB still carries it (entries
+// #477, #518, #521 and sent letters; the live DB is not edited here), so a letter could still name it.
+// `retired: true` rows are never offered; the scrub below keeps them out of the model's KB context too.
+export const RETIRED_CASES = Object.freeze([
+  { id: 'casa-eleganza', name: 'Casa Eleganza', retired: true, re: /\bcasa[\s-]*eleganza\b(?!\.com)/i },
+])
+/** The retired cases a text names (ids). The retired case's own domain (a plain live-store link) is not a mention. */
+export function retiredCasesMentioned(text) {
+  const t = String(text || '')
+  return RETIRED_CASES.filter(c => c.re.test(t)).map(c => c.id)
+}
+const _RETIRED_ANY_RE = new RegExp(RETIRED_CASES.map(c => c.re.source).join('|'), 'i')
+const _RETIRED_NAME_SRC = RETIRED_CASES.map(c => c.re.source.replace(/\(\?!\\\.com\)/, '')).join('|')
+/**
+ * Task 21.4: strip every retired case from KB text that goes into a prompt. Heading blocks about it are dropped, "X & Casa
+ * Eleganza" / "Casa Eleganza, X" lists lose that name, any other line that names it is dropped. The live-store domain
+ * on its own is left alone (a plain link is allowed). Idempotent; text without the name comes back unchanged.
+ */
+export function scrubRetiredCases(text) {
+  let t = String(text == null ? '' : text)
+  if (!_RETIRED_ANY_RE.test(t)) return t
+  const lines = t.split('\n')
+  const out = []
+  let skipLevel = 0
+  for (const line of lines) {
+    const h = line.match(/^(#{1,6})\s+(.*)$/)
+    if (h) {
+      const level = h[1].length
+      if (skipLevel && level <= skipLevel) skipLevel = 0
+      if (!skipLevel && _RETIRED_ANY_RE.test(h[2])) { skipLevel = level; continue }
+    }
+    if (skipLevel) continue
+    out.push(line)
+  }
+  t = out.join('\n')
+  const nameRe = `(?:${_RETIRED_NAME_SRC})`
+  t = t.replace(new RegExp(`${nameRe}(?:\\s*(?:&|and|,|/)\\s*)`, 'gi'), '')
+  t = t.replace(new RegExp(`(?:\\s*(?:&|and|,|/)\\s*)${nameRe}`, 'gi'), '')
+  t = t.split('\n').filter(l => !_RETIRED_ANY_RE.test(l)).join('\n')
+  return t.replace(/\n{3,}/g, '\n\n')
+}
 
 // Matches a placeholder the model may emit: {{case:skin-reboot}} (whitespace-tolerant).
 const _PLACEHOLDER_RE = /\{\{\s*case\s*:\s*([a-z0-9][a-z0-9-]*)\s*\}\}/gi
@@ -390,7 +425,6 @@ const _CASE_NAME_RES = {
   'smash': /\bSMASH\b/g,
   'game-x': /\bgame-?x\b/gi,
   'gkit': /\bgkit\b/gi,
-  'casa-eleganza': /\bcasa\s+eleganza\b/gi,
 }
 
 // The ids of every case a text names, in ledger order.

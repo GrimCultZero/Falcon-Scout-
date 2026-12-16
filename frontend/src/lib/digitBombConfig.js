@@ -101,5 +101,4 @@ export const CASE_TAGS = {
   smash:                  { niche: ['fashion', 'ecommerce'], market: [], platform: [], model: 'ecommerce' },
   'game-x':               { niche: ['ecommerce'], market: [], platform: [], model: 'ecommerce' },
   gkit:                   { niche: ['fashion', 'ecommerce'], market: [], platform: [], model: 'ecommerce' },
-  'casa-eleganza':        { niche: ['furniture', 'ecommerce'], market: ['us'], platform: [], model: 'ecommerce' },
 }
