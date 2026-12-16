@@ -128,8 +128,8 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
 
   // ═══ 15.4 standard letters ═══════════════════════════════════════════════════════════════════
   // Task 20.2 (owner, 2026-12-14) replaced 180-260 / 280 with 150-220 / 220
-  assert(/the letter body is 150-220 words, never more than 220/.test(SRC) && !/even if that means 300–500 words/.test(SRC), '15.4 / 20.2 prompt: 150-220 words (220 max); the old "300-500 words" licence is gone')
-  assert(/Numbered screening \/ application answers do NOT count/.test(SRC), '15.4 prompt: numbered answers are outside the budget')
+  assert(/150-220 words is an AIM, not a cutter/.test(SRC) && !/even if that means 300–500 words/.test(SRC), '15.4 / 21.1 prompt: 150-220 words is an aim, not a cutter; the old "300-500 words" licence is gone')
+  assert(/Numbered screening \/ application answers have their own space/.test(SRC) && /answers to the client's OWN explicit questions/.test(SRC), '15.4 / 21.1 prompt: the answers to the posting\'s own asks are outside the aim')
   assert(/ONE receive line in the whole letter: it REPLACES/.test(V.LETTERS_V2_RULES) && /ONE OFFER, STATED ONCE/.test(V.LETTERS_V2_RULES), '15.4 rules: one receive line, one offer stated once')
   assert(/It is also the ONLY place the audit's turnaround and price appear/.test(SRC), '15.4 the RUNNING ACCOUNT note keeps price and turnaround in the closing offer')
   const w = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')

@@ -3440,6 +3440,42 @@ def delete_kb_entry(entry_id: int):
 
 # ── Chat (Phase 2.5) ──────────────────────────────────────────────────────────
 
+import re as _re_mod
+
+# ── Retired cases (Task 21.4, owner 2026-12-16) ───────────────────────────────
+# Casa Eleganza is out of every letter path. The KB in the live DB still carries it (entries #477, #518, #521 and sent
+# letters; the live DB is not edited here), so it is stripped from what the model is shown. Mirrors scrubRetiredCases in
+# frontend/src/lib/caseLedger.js. A plain "casaeleganza.com" link on its own is left alone.
+_RETIRED_CASE_NAME = r"casa[\s-]*eleganza"
+_RETIRED_CASE_RE = _re_mod.compile(_RETIRED_CASE_NAME + r"(?!\.com)", _re_mod.I)
+
+
+def _scrub_retired_cases(text):
+    t = text or ""
+    if not _RETIRED_CASE_RE.search(t):
+        return t
+    out, skip_level = [], 0
+    for line in t.split("\n"):
+        h = _re_mod.match(r"^(#{1,6})\s+(.*)$", line)
+        if h:
+            level = len(h.group(1))
+            if skip_level and level <= skip_level:
+                skip_level = 0
+            if not skip_level and _RETIRED_CASE_RE.search(h.group(2)):
+                skip_level = level
+                continue
+        if skip_level:
+            continue
+        out.append(line)
+    t = "\n".join(out)
+    sep = r"(?:\s*(?:&|and|,|/)\s*)"
+    t = _re_mod.sub(_RETIRED_CASE_NAME + sep, "", t, flags=_re_mod.I)
+    t = _re_mod.sub(sep + _RETIRED_CASE_NAME, "", t, flags=_re_mod.I)
+    t = "\n".join(l for l in t.split("\n") if not _RETIRED_CASE_RE.search(l))
+    return _re_mod.sub(r"\n{3,}", "\n\n", t)
+
+
+
 @app.post("/chat")
 async def chat(request: dict):
     """
@@ -3484,6 +3520,8 @@ async def chat(request: dict):
             # everything else. Equivalent to: type='rule' OR is_core=True.
             stmt = stmt.where(or_(KBEntry.type == "rule", KBEntry.is_core == True))  # noqa: E712
         kb_entries = list(session.scalars(stmt).all())
+    # Task 21.4: an entry ABOUT the retired case (its own case study) is not shown at all; the others are scrubbed below
+    kb_entries = [e for e in kb_entries if not _RETIRED_CASE_RE.search(e.title or "")]
 
     # Partition by intent
     rules           = [e for e in kb_entries if e.type == "rule"]
@@ -3536,7 +3574,7 @@ async def chat(request: dict):
             out.append(f"## {e.title}")
             if e.tags:
                 out.append(f"_tags: {e.tags}_")
-            content = (e.content or "").strip()
+            content = _scrub_retired_cases((e.content or "").strip())
             if per_item_cap and len(content) > per_item_cap:
                 content = content[:per_item_cap].rstrip() + "\n\n… [truncated]"
             out.append(content)
@@ -3590,7 +3628,7 @@ async def chat(request: dict):
         )
         out.append("")
         for i, r in enumerate(rules, 1):
-            out.append(f"Rule {i}. {(r.content or '').strip()}")
+            out.append(f"Rule {i}. {_scrub_retired_cases((r.content or '').strip())}")
         out.append("")
         kb_sections.append("\n".join(out))
 
@@ -3632,7 +3670,7 @@ async def chat(request: dict):
 
     if case_studies or portfolio_like:
         # The detailed per-case entries Artem curated (is_core) in full: the largest is
-        # 2,302 chars and the old 1,200 cap cut Atlant, Casa Eleganza, Game-X and SMASH
+        # 2,302 chars and the old 1,200 cap cut Atlant, Game-X and SMASH
         # mid-section. The ~80 translated blog case studies are not approved proof and
         # used to fill whatever slot was left by title order, so they stay out.
         all_cs = (portfolio_like + [e for e in case_studies if e.is_core])[:8]

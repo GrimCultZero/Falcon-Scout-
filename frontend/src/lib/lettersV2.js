@@ -9,7 +9,7 @@
 //   D  one checkable proof line: caseWithoutSpecificMetric (record-only)
 //   F  the preview (first 200 characters): previewBoxText + previewWarnings (record-only)
 // Design and decisions: DESIGN.md §27. Tests: tests/letters-v2.test.js.
-import { CASE_LEDGER, casesMentioned } from './caseLedger.js'
+import { CASE_LEDGER, casesMentioned, retiredCasesMentioned } from './caseLedger.js'
 
 const _esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -468,27 +468,53 @@ export const CORRECT_WRITING_RULE = 'Spelling, grammar and punctuation are corre
 // 17.1 (owner, 2026-12-14): never an hourly figure below the floor. Task 16 proof, job 26601 (posting $6-10/hr, asks
 // for the rate): the generator prompt said "quote at the floor" ($30/hr), then _forceFixQuotedHourlyRate lowered any
 // quoted rate above the posting's ceiling to the ceiling, so the letter said "My rate is $10/hr". The floors are the
-// ones the analyser and the generator already use: $30/hr Google Ads / PPC / SEO, $40/hr web development.
+// ones the analyser and the generator already use: $30/hr Google Ads / PPC, $40/hr web development.
+// 21.2 (owner, 2026-12-16): SEO is its own lane, $35/hr (was $30). Hourly figures appear ONLY when the client asks for an
+// hourly rate or the job is hourly and a rate must be stated; retainers come first (ARTEM_HOURLY_RATES_FACT).
 export const PPC_RATE_FLOOR = 30
+export const SEO_RATE_FLOOR = 35
 export const WEB_DEV_RATE_FLOOR = 40
 // the same test as the generator's _genFloor (JobDetail) and the analyser's _isWebDevJob
 const WEB_DEV_JOB_RE = /\b(shopify|woocommerce|wordpress|opencart|magento|web\s*develop|website\s+develop|landing\s+page|\bliquid\b|theme\s+(?:dev|customi))\b/i
-/** Artem's hourly floor for this posting: 40 for web-development work, 30 otherwise. */
+const _SEO_LANE_RE = /\bseo\b|\bsearch\s+engine\s+optimi[sz]ation\b|\blink[\s-]?building\b/i
+const _ADS_LANE_RE = /\bgoogle\s+ads\b|\badwords\b|\bppc\b|\bpaid\s+(?:search|media|ads?|advertising)\b|\bpmax\b|\bperformance\s+max\b|\bshopping\s+ads?\b|\bmerchant\s+center\b|\bsem\b/i
+/**
+ * Artem's hourly floor for this posting (the lane): $40 web development, $35 SEO (a posting that is SEO and does not
+ * also name Google Ads / PPC), $30 Google Ads / PPC and anything else. A mixed Ads + SEO posting takes the lower lane
+ * floor, so neither lane's own figure is flagged; the facts block gives each lane's figure.
+ */
 export function rateFloorFor(postingText) {
-  return WEB_DEV_JOB_RE.test(String(postingText || '')) ? WEB_DEV_RATE_FLOOR : PPC_RATE_FLOOR
+  const t = String(postingText || '')
+  if (WEB_DEV_JOB_RE.test(t)) return WEB_DEV_RATE_FLOOR
+  return postingLane(t) === 'seo' ? SEO_RATE_FLOOR : PPC_RATE_FLOOR
+}
+/** 21.2: the rate lane of a text: 'seo' (SEO and no Google Ads / PPC), 'ads', 'mixed', or null. */
+export function postingLane(text) {
+  const t = String(text || '')
+  const seo = _SEO_LANE_RE.test(t), ads = _ADS_LANE_RE.test(t)
+  return seo && ads ? 'mixed' : seo ? 'seo' : ads ? 'ads' : null
 }
 /** true when the posting states an hourly ceiling below Artem's floor. */
 export function postingRateBelowFloor(hourlyMax, postingText) {
   const h = Number(hourlyMax)
   return h > 0 && h < rateFloorFor(postingText)
 }
-export const SUB_FLOOR_RATE_RULE = `HOURLY RATE FLOOR: never write an hourly figure below Artem's floor ($${PPC_RATE_FLOOR}/hr Google Ads / PPC / SEO, $${WEB_DEV_RATE_FLOOR}/hr web development), anywhere in the letter or its numbered answers, and never match or mirror a posting's lower hourly range.`
+export const SUB_FLOOR_RATE_RULE = `HOURLY RATE FLOOR: never write an hourly figure below Artem's floor ($${PPC_RATE_FLOOR}/hr Google Ads / PPC, $${SEO_RATE_FLOOR}/hr SEO, $${WEB_DEV_RATE_FLOOR}/hr web development), anywhere in the letter or its numbered answers, and never match or mirror a posting's lower hourly range.`
 /** The per-job prompt note when the posting's hourly ceiling is under the floor ('' otherwise). */
 export function subFloorRateNote(hourlyMax, postingText) {
   if (!postingRateBelowFloor(hourlyMax, postingText)) return ''
   const floor = rateFloorFor(postingText)
   return `RATE BELOW THE FLOOR (mandatory, overrides every other rate instruction): this posting pays up to $${Number(hourlyMax)}/hr, below Artem's $${floor}/hr floor. If it asks for a rate, do NOT state any hourly figure at all, not $${Number(hourlyMax)}/hr, not $${floor}/hr, not an "effective" hourly. Answer in ONE sentence with the fixed-price deliverable from the facts block, e.g. "$300 fixed for the audit, delivered within 1 working day" or "$700 for the first month including setup, then $600/month". Never "match" the posting's range.`
 }
+// 21.2: the client asks for an HOURLY rate ("your hourly rate", "if you work hourly", "rate per hour"). Then, and for an
+// hourly job whose rate must be stated, an hourly figure is allowed (after the retainer).
+const _HOURLY_ASK_RE = /\b(?:hourly\s+(?:rate|price|pricing|fee|cost|budget)s?|(?:rate|price|cost|fee)s?\s+(?:per|an|each)\s+hour|per[\s-]hour\s+(?:rate|price|cost|fee)|what(?:['’]s|\s+is|\s+are)?\s+your\s+(?:hourly|rate\s+per\s+hour)|how\s+much\s+(?:do\s+you\s+charge\s+)?(?:per|an)\s+hour|if\s+you\s+(?:work|bill|charge|quote)\s+(?:hourly|by\s+the\s+hour|per\s+hour)|(?:bill|charge)\s+(?:hourly|by\s+the\s+hour|per\s+hour)|hourly\s+rates?\s+(?:for|and|you|is|are))\b/i
+export function postingAsksHourlyRate(postingText) {
+  return _HOURLY_ASK_RE.test(String(postingText || ''))
+}
+// 21.2: ONE statement of the rates, for the facts block and (in short) every prompt that writes letter text.
+export const ARTEM_HOURLY_RATES_FACT = `Retainers first, always preferred: Google Ads $700 USD for the first month (setup within 5 working days, then 3 weeks of support), then $600 USD per month; SEO $1,050 USD per month. State an HOURLY figure ONLY when the client asks for an hourly rate, or the job is hourly and a rate must be stated: Google Ads $${PPC_RATE_FLOOR}/hr, SEO $${SEO_RATE_FLOOR}/hr, web development $${WEB_DEV_RATE_FLOOR}/hr. When the client asks for an hourly rate for Google Ads or SEO, state the retainer first and the hourly figure as the answer to the hourly ask.`
+export const WEB_DEV_PRICING_FACT = `Web development is billed by the hour at $${WEB_DEV_RATE_FLOOR}/hr. There is NO web-development retainer and NO monthly maintenance or support figure ("it always depends on the volume"): never write one. A build price ONLY when the posting asks for a cost, quote or budget, and then as an hours RANGE at $${WEB_DEV_RATE_FLOOR}/hr with the basis stated and "firm once I've reviewed the full scope" (shape only: "about 80-100 hours, so about $3,200-4,000, firm once I've reviewed the full scope"), never a single unexplained figure. When the client asks about maintenance or support after launch: it is billed by the hour at $${WEB_DEV_RATE_FLOOR}/hr, according to the volume, with no monthly figure.`
 // an hourly figure: "$10/hr", "$25 per hour", "$20-25/hr", "$15 an hour", "30 USD/hr", "$20 hourly"
 const _HOURLY_FIG_RE = /(?:\$\s?(\d{1,3}(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\$?\s?(\d{1,3}(?:\.\d+)?))?|\b(\d{1,3}(?:\.\d+)?)\s*(?:USD|usd|dollars))\s*(?:USD\s*)?(?:\/\s*(?:hr|hour|h)\b|per\s+hour\b|an\s+hour\b|hourly\b|p\/?h\b)/g
 /** 17.1 (record-only): the hourly figures below `floor` anywhere in the letter, e.g. ["$10/hr"]. */
@@ -511,9 +537,12 @@ WHAT THE CLIENT RECEIVES (every letter, one concrete line):
 ONE OFFER, STATED ONCE: the audit / SEO plan / management offer appears in ONE place (offer first, then what it covers, then proof), with its turnaround and its price (only when pricing is asked) in that same place. Never a separate labelled "Audit price and turnaround:" line next to an offer paragraph, and never the same price or turnaround twice (the sentence saying the audit fee is credited back may name the fee again).
 - When the work involves implementation, say in the same line what Artem does himself and what the client's developer / team does (e.g. "I make the account changes myself; the site fixes come to your developer as tickets with the URLs").
 ONE PROOF LINE THE CLIENT CAN CHECK:
-- When you cite a case, point to the ONE metric in it that matches this brief, and say where to see it (e.g. "The attached Skin Reboot case shows PMax ROAS (17.51) separately from overall ROAS (15.04)."). Only figures from the case facts block. Prefer ONE best-matching case over several, unless the posting asks for more.
+- When you cite a case, point to the ONE metric in it that matches this brief, and say where to see it (e.g. "The attached Skin Reboot case shows PMax ROAS (17.51) separately from overall ROAS (15.04)."). Only figures from the case facts block.
+- CASES PER LETTER (owner, 2026-12-16): the default is ONE case with figures. TWO cases only when BOTH are direct matches to this posting (the same industry, or the same platform and the same type of work). NEVER three (unless the posting itself asks for that many case studies). A plain live site or live store link is not a case and does not count. Every letter keeps at least one proof: when the letter is long, cut the audit sample line, the method walkthrough and the background lines BEFORE you cut the case. A letter may mention up to 2 attached cases.
 - EACH CASE AT MOST ONCE in the whole letter, numbered answers included: if a second answer needs a case already cited, refer back to it ("the same store") without repeating its name, label or figures. At most ONE lead-in sentence before the case(s) ("These are my two closest ecommerce examples." OR "A couple of relevant wins:", never both), and none when the case sentence can stand on its own. The intro matches the count: with ONE case never "A few results" / "A couple of wins" / "some examples" (write "Closest example:" or no intro).
 ${SUB_FLOOR_RATE_RULE}
+RATES (owner, 2026-12-16): ${ARTEM_HOURLY_RATES_FACT}
+WEB DEVELOPMENT PRICING (owner, 2026-12-16): ${WEB_DEV_PRICING_FACT}
 NEVER write anything about Artem being human or AI, or about how this letter was written: no "a real person", "not ChatGPT", "not a bot", "written by me". This ban does NOT cover the client's own requested work: an AI FAQ chatbot, AI search tools, visibility in ChatGPT are deliverables, and you name them plainly when the posting asks for them.`
 
 const RECEIVE_RE = /\byou(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:also\s+)?(?:get|receive|have|see|end\s+up\s+with)\b|\byou\s+(?:also\s+)?(?:get|receive)\b|\band\s+(?:also\s+)?(?:get|receive)\b|\bplus\b|\bwhat\s+you(?:['’]d|\s+would)?\s+(?:get|receive)\b|\bi(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:send|deliver|hand\s+(?:you\s+)?(?:over|back)|share|give\s+you|prepare|write\s+up|document)\b|\b(?:delivered|comes?|arrives?)\s+(?:to\s+you\s+)?as\b|\bdeliverables?\b|\bends?\s+(?:in|with)\s+(?:a|an)\b|\bgo(?:es)?\s+to\s+your\s+(?:developer|team|dev)\b|\byour\s+(?:developer|dev\s+team|team)\s+(?:gets?|receives?|can\s+implement)\b|\bso\s+you\s+can\s+see\s+(?:exactly\s+)?what\b/i
@@ -736,20 +765,118 @@ export function priceWithoutUsd(letter, postingText) {
 // 15.4 A standard letter's length, EXCLUDING the numbered screening answers (they have their own space) and
 // the "Artem" signature. 20.2 (owner, 2026-12-14): target 150-220 words; the check fires over 220 (was 180-260 / 280:
 // the Task 19 proof letters ran 226-289).
+// 21.1 (owner, 2026-12-16): the 150-220 words are an AIM, not a cutter. Answers to the client's own explicit questions
+// ("please tell us / include in your proposal" lists, numbered asks, questions in the description) do NOT count toward it:
+// each is one or two short sentences, and only the rest of the letter is held to the target. `standardLetterTooLong`
+// stays RECORD-ONLY (no step anywhere trims or rewrites a letter for length) and counts the words EXCLUDING those answers.
 export const STANDARD_TARGET_MIN = 150
 export const STANDARD_TARGET_MAX = 220
 export const STANDARD_MAX_WORDS = 220
 const _wc = (t) => (String(t || '').match(/[A-Za-z0-9$€£%][\w$€£%'’.,/+-]*/g) || []).length
+
+// ── 21.1: the client's explicit asks, and which letter sentences answer them ──
+// An ask is: a line under "in your proposal, please provide:" / "answer the following:", a "Please tell / explain /
+// describe / confirm / outline / identify ..." sentence, or any question ("...?") in the posting.
+const _CLOSING_LINE_RE = /^\s*(?:thanks?\b|thank\s+you|best\b|regards|cheers|looking\s+forward|i\s+understand|we\s+(?:are|will|look)|good\s+luck)/i
+const _ASK_LEAD_RE = /\b(?:in\s+your\s+(?:proposal|application|cover\s+letter|response|reply)|please\s+(?:also\s+)?(?:provide|include|answer|tell|share|list|confirm|describe|explain|outline|state|let\s+(?:me|us)\s+know)|answer\s+the\s+following|what\s+to\s+include|include\s+the\s+following|tell\s+us\s+(?:about|the\s+following)|questions?\s+(?:for\s+you|to\s+answer))\b[^\n]{0,120}:\s*$/i
+const _ASK_SENT_RE = /^\s*(?:please|kindly)\b|\b(?:please|kindly)\s+(?:also\s+)?(?:tell|explain|describe|confirm|outline|identify|state|provide|share|let\s+(?:me|us)\s+know|include|specify|list|clarify|detail|indicate|mention|answer|advise|send)\b|\?\s*$/i
+const _ASK_STOP = new Set('the a an and or of to in for on with your you our we i my me is are be will would can could please also any all this that what how which work project proposal provide include tell let know confirm describe explain outline state specify whether about if as at by from it its they their there one new more other such per up do does have has had so not no than then but when who where why website site business client company yes may might should must need needs want like via into out over using use used just only both each etc'.split(' '))
+// words too generic to tie a letter sentence to an ask (every SEO / Ads letter says them)
+const _ASK_WEAK = new Set('seo google ads adword campaign account page keyword traffic result experience year client service management optimization marketing specific task include included looking ongoing strategy full complete detail detailed technical local content website'.split(' '))
+const _ASK_SYN = [
+  ['price', 'prices', 'pricing', 'fee', 'fees', 'cost', 'costs', 'rate', 'rates', 'charge', 'quote', 'quoted', 'budget', 'estimate', 'estimated'],
+  ['month', 'monthly'], ['week', 'weekly', 'weeks'], ['hour', 'hours', 'hourly'],
+  ['setup', 'initial', 'upfront', 'onboarding'], ['time', 'timeline', 'timeframe', 'turnaround', 'duration', 'days', 'delivery'],
+  ['report', 'reports', 'reporting'], ['limitation', 'limitations', 'limits', 'exclusion', 'exclusions', 'restrictions', 'blocks'],
+  ['myself', 'yourself', 'personally', 'subcontract', 'subcontractors', 'outsource', 'members', 'team'],
+  ['example', 'examples', 'sample', 'samples', 'portfolio', 'comparable'],
+  ['placement', 'placements', 'citations', 'citation', 'backlinks', 'backlink', 'links', 'link'],
+  ['minimum', 'commitment', 'contract', 'term'], ['gbp', 'profile'], ['software', 'tools', 'third-party', 'thirdparty'],
+  ['call', 'calls', 'meeting', 'meetings'], ['reply', 'respond', 'response', 'communication'],
+]
+const _ASK_GROUP = new Map(); _ASK_SYN.forEach((g, i) => g.forEach(w => _ASK_GROUP.set(w, `g${i}`)))
+function _askTokens(text) {
+  const out = new Set()
+  for (const w of String(text || '').toLowerCase().replace(/[’']/g, '').match(/[a-z][a-z0-9-]*/g) || []) {
+    if (w.length < 3 || _ASK_STOP.has(w)) continue
+    const g = _ASK_GROUP.get(w)
+    const stem = g || w.replace(/(?:ies)$/, 'y').replace(/(?:es|s)$/, '')
+    if (!g && (_ASK_STOP.has(stem) || _ASK_WEAK.has(stem) || _ASK_WEAK.has(w))) continue
+    out.add(stem)
+  }
+  return out
+}
+/** 21.1: the explicit asks in a posting (strings), in order. */
+export function postingExplicitAsks(postingText) {
+  const lines = String(postingText || '').replace(/\r\n?/g, '\n').split('\n')
+  const asks = []
+  const add = (t) => { const x = String(t).replace(/^\s*(?:[-*•]|\d{1,2}\s*[.):])\s*/, '').replace(/\*\*/g, '').trim(); if (x.length >= 6 && !asks.includes(x)) asks.push(x) }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line) continue
+    if (_ASK_LEAD_RE.test(line)) {
+      // the short lines that follow are the asks (blank lines between them are fine); a long line or a new heading ends the list
+      let n = 0
+      for (let k = i + 1; k < lines.length && n < 25; k++) {
+        const nx = lines[k].trim()
+        if (!nx) continue
+        if (nx.length > 230 || /^#{1,6}\s/.test(nx) || _ASK_LEAD_RE.test(nx) || _CLOSING_LINE_RE.test(nx)) break
+        add(nx); n++
+      }
+    }
+    // a line that carries a "Please ..." sentence or a question is ONE ask, with its own context ("10. Google Business Profile
+    // optimization ... Please outline the specific tasks included.")
+    if (!/:\s*$/.test(line) && !_CLOSING_LINE_RE.test(line) && line.length <= 600 && _sentences(line).some(sn => _ASK_SENT_RE.test(sn))) add(line)
+  }
+  return asks
+}
+const _ANSWER_MAX_SENT_WORDS = 60
+/**
+ * 21.1: which sentences of the letter answer one of the posting's explicit asks. Each ask claims at most TWO sentences
+ * (the answers are one or two short sentences), the best matches first; the letter's opening paragraph and any sentence
+ * naming a case are never claimed (they are the hook and the proof, held to the target). Record-only measurement.
+ * Returns { asks, sentences, words }.
+ */
+export function askAnswerSentences(letter, postingText) {
+  const asks = postingExplicitAsks(postingText)
+  const body = String(letter || '').replace(/\r\n?/g, '\n').replace(/\n\s*Artem\s*$/i, '')
+  if (!asks.length) return { asks, sentences: [], words: 0 }
+  const sents = _sentences(body)
+  const toks = sents.map(s => _askTokens(s))
+  // the opening paragraph is the hook (and where the letter says what it will do): never an answer block
+  const hookSentences = _sentences(body.split(/\n\s*\n/)[0]).length
+  const claimed = new Set()
+  asks.forEach((ask) => {
+    const at = _askTokens(ask)
+    if (!at.size) return
+    const need = 1
+    const scored = []
+    sents.forEach((s, i) => {
+      if (i < hookSentences || claimed.has(i) || _wc(s) > _ANSWER_MAX_SENT_WORDS || casesMentioned(s).length) return
+      let shared = 0
+      for (const t of toks[i]) if (at.has(t)) shared++
+      if (shared >= need) scored.push([i, shared])
+    })
+    scored.sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    scored.slice(0, 2).forEach(([i]) => claimed.add(i))
+  })
+  const picked = [...claimed].sort((a, b) => a - b).map(i => sents[i])
+  return { asks, sentences: picked, words: picked.reduce((n, s) => n + _wc(s), 0) }
+}
 /**
  * Words in the letter body. With screeningAnswers, the paragraphs that open with a screening question's number
- * ("1. ", "2) ") and everything up to the next un-numbered paragraph are left out.
+ * ("1. ", "2) ") and everything up to the next un-numbered paragraph are left out. With postingText, the sentences that
+ * answer the posting's explicit asks (21.1) are left out too.
  */
-export function standardBodyWords(letter, { screeningAnswers = false } = {}) {
+export function standardBodyWords(letter, { screeningAnswers = false, postingText = '' } = {}) {
   const paras = String(letter || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/)
   const kept = paras.filter(p => !(screeningAnswers && /^\s*(?:\*\*)?\d{1,2}\s*[.)]/.test(p)))
-  return _wc(kept.join('\n\n').replace(/\n\s*Artem\s*$/i, ''))
+  const keptText = kept.join('\n\n').replace(/\n\s*Artem\s*$/i, '')
+  const total = _wc(keptText)
+  if (!postingText) return total
+  return Math.max(0, total - askAnswerSentences(keptText, postingText).words)
 }
-/** 15.4 (record-only): true when a standard letter's body runs past STANDARD_MAX_WORDS. */
+/** 15.4 (record-only): true when a standard letter's body runs past STANDARD_MAX_WORDS (21.1: the answers to the client's own asks excluded). */
 export function standardLetterTooLong(letter, opts = {}) {
   return standardBodyWords(letter, opts) > STANDARD_MAX_WORDS
 }
@@ -1409,17 +1536,33 @@ export function postingIsBuildNoAudit(postingText) {
 }
 
 // 20.4 (owner, 2026-12-14): the build proof per platform. Ledger facts only (caseLedger.js; the WordPress builds and
-// paramusmegafurniture.com are live sites with NO metrics on record: name them as live builds, never with a figure).
+// the Shopify live stores are live sites with NO metrics on record: name them as live builds, never with a figure).
 export const WORDPRESS_LIVE_BUILDS = ['ToTheBeauty (tothebeauty.com)', 'EnvieQ (envieq.com)', 'Redwall Mural (redwallmural.com)']
-const _BUILD_PROOF_LINES = {
-  wordpress: `WordPress -> ToTheBeauty (tothebeauty.com), EnvieQ (envieq.com), Redwall Mural (redwallmural.com): live WordPress builds; NO metrics on record, so name them as live builds of Artem's, never with a figure.`,
-  shopify: `Shopify -> Casa Eleganza (casaeleganza.com, attached in profile highlights): custom Shopify 2.0 build for a US premium furniture retailer (multi-axis filtering, a "Complete the Look" room bundler, Synchrony financing); ledger figures: +41% conversion on filtered pages, +28% AOV, -45% PDP bounce, 3x special-order inquiries. paramusmegafurniture.com is a live Shopify store (no figures).`,
-  opencart: `OpenCart -> SMASH (streetwear store, custom theme + Lucky Box gamification module), Game-X (PC-hardware store, custom Configurator + Compatibility Engine + Smart Cart modules), GKit (branded fashion / footwear store, KeepinCRM sync, bilingual SEO): attached in profile highlights; figures ONLY from the case facts block.`,
+// 21.4 (owner, 2026-12-16): Casa Eleganza is retired (see caseLedger.js RETIRED_CASES). The Shopify live-store links stay as
+// PLAIN links with no description and no figures; to drop casaeleganza.com too, delete it from this ONE list.
+export const SHOPIFY_LIVE_STORES = ['casaeleganza.com', 'paramusmegafurniture.com']
+// 21.4: Game-X (a PC-hardware store) is offered ONLY for a computer / PC hardware / electronics / tech-gadget store.
+const _TECH_STORE_RE = /\b(?:pc|computer|laptop|gaming)\s+(?:components?|hardware|parts|peripherals|accessor(?:y|ies)|stores?|shops?|retailers?)\b|\bcomputer\s+electronics\b|\b(?:consumer\s+)?electronics?\s+(?:stores?|shops?|retailers?|brands?|e-?commerce|products?)\b|\btech(?:nology)?\s+(?:gadgets?|stores?|shops?|accessor(?:y|ies)|products?)\b|\bgadgets?\s+(?:stores?|shops?|brands?|retailers?)\b|\bhardware\s+(?:stores?|shops?|retailers?)\b/i
+export function postingIsTechStore(postingText) {
+  return _TECH_STORE_RE.test(String(postingText || ''))
 }
-_BUILD_PROOF_LINES.woocommerce = `WooCommerce runs on WordPress, so: ${_BUILD_PROOF_LINES.wordpress}`
-function _buildProofFor(platform) {
-  if (platform && _BUILD_PROOF_LINES[platform]) return [_BUILD_PROOF_LINES[platform]]
-  return [_BUILD_PROOF_LINES.shopify, _BUILD_PROOF_LINES.wordpress, _BUILD_PROOF_LINES.opencart]   // platform open: the nearest one
+const _OPENCART_LINES = (tech) => [
+  `SMASH (streetwear / fashion store, custom theme + Lucky Box gamification module): the FIRST choice for a clothing, fashion or streetwear store.`,
+  `GKit (branded fashion / footwear store, KeepinCRM sync, bilingual SEO): the second choice (a branded store, bilingual SEO, CRM).`,
+  ...(tech ? [`Game-X (PC-hardware store, custom Configurator + Compatibility Engine + Smart Cart modules): offered here because this is a computer / electronics / tech store.`] : [`Game-X is NOT offered on this posting: it is a PC-hardware store case and this is not a computer, electronics or tech-gadget store.`]),
+]
+const _OPENCART_TAIL = `All of these are OpenCart builds (never call them Shopify), attached in profile highlights; figures ONLY from the case facts block. ONE case by default; a second only when it is a direct match to this posting; never three.`
+function _buildProofLines(platform, postingText) {
+  const tech = postingIsTechStore(postingText)
+  const stores = SHOPIFY_LIVE_STORES.join(' and ')
+  const wordpress = `WordPress -> ToTheBeauty (tothebeauty.com), EnvieQ (envieq.com), Redwall Mural (redwallmural.com): live WordPress builds; NO metrics on record, so name them as live builds of Artem's, never with a figure.`
+  const opencart = `OpenCart / ecommerce store -> ${_OPENCART_LINES(tech).join(' ')} ${_OPENCART_TAIL}`
+  const shopify = `Shopify -> no Shopify case with figures is on record. Present the OpenCart builds below as OpenCart builds whose skills transfer ("built on OpenCart; the same custom-theme and tracking work applies to Shopify"), and name the live Shopify stores Artem built as plain links with NO description and NO figures: ${stores}. ${_OPENCART_LINES(tech).join(' ')} ${_OPENCART_TAIL}`
+  if (platform === 'wordpress') return [wordpress]
+  if (platform === 'woocommerce') return [`WooCommerce runs on WordPress, so: ${wordpress}`]
+  if (platform === 'opencart') return [opencart]
+  if (platform === 'shopify') return [shopify]
+  return [shopify, wordpress]   // platform open: the nearest of these (the Shopify line already carries the OpenCart builds)
 }
 const _BUILD_NAME_RE = /\bto\s*the\s*beauty\b|\btothebeauty(?:\.com)?\b|\benvieq(?:\.com)?\b|\bredwall\s*mural\b|\bredwallmural(?:\.com)?\b|\bparamus\s*mega\s*furniture\b|\bparamusmegafurniture(?:\.com)?\b|\bcasaeleganza\.com\b/i
 
@@ -1445,12 +1588,12 @@ export function buildPostingNote(postingText) {
     lines.push(`- The receive line names what THEY listed, live and working, in their words (shape only: "you get a faster site, tour-request tracking live, schema and FAQs live and the chatbot answering parents"), never "a findings document" or "prioritized fixes".`)
   }
   lines.push(`- THE ONE PROOF LINE is a BUILD on the same or nearest platform, using only these facts:`)
-  for (const l of _buildProofFor(head.platform)) lines.push(`  ${l}`)
-  lines.push(`- An SEO / Google Ads case may still appear for an SEO / Ads item only if the letter stays within 220 words and there is still only ONE proof line with figures. Otherwise leave it out.`)
+  for (const l of _buildProofLines(head.platform, postingText)) lines.push(`  ${l}`)
+  lines.push(`- An SEO / Google Ads case may still appear for an SEO / Ads item only if there is still ONE case with figures (two only when both are direct matches; never three). Otherwise leave it out. Live site links are not cases.`)
   if (!asks.price && !asks.timeline) {
-    lines.push(`- PRICE AND TIMELINE: the posting asks for neither. Write NO build price, NO build timeline ("takes about 6 weeks") and NO maintenance retainer figure. Close with a question that scopes the build instead.`)
+    lines.push(`- PRICE AND TIMELINE: the posting asks for neither. Write NO build price, NO build timeline ("takes about 6 weeks") and NO maintenance figure (web development has no retainer and no monthly figure). Close with a question that scopes the build instead.`)
   } else {
-    lines.push(`- PRICE AND TIMELINE: the posting asks for ${asks.price && asks.timeline ? 'a price and a timeline' : asks.price ? 'a price' : 'a timeline'}. There is no build price or build timeline in ARTEM'S BUSINESS FACTS, so give it as an estimate WITH ITS BASIS: the hours of work for what they listed, at a web-development rate never below $${WEB_DEV_RATE_FLOOR}/hr (e.g. "about N hours at $${WEB_DEV_RATE_FLOOR}/hr, so about $X"), and the timeline that follows from those hours. A maintenance retainer, only if asked, from the facts block's range. Never a bare figure with no basis.${!asks.price ? ' No price: they asked only for the timeline.' : ''}${!asks.timeline ? ' No timeline: they asked only for the price.' : ''}`)
+    lines.push(`- PRICE AND TIMELINE: the posting asks for ${asks.price && asks.timeline ? 'a price and a timeline' : asks.price ? 'a price' : 'a timeline'}. ${WEB_DEV_PRICING_FACT} The timeline follows from those hours.${!asks.price ? ' No price: they asked only for the timeline.' : ''}${!asks.timeline ? ' No timeline: they asked only for the price.' : ''}`)
   }
   return lines.join('\n')
 }
@@ -1477,7 +1620,7 @@ export function buildPostingNonBuildProof(letter, postingText) {
   if (!nonBuild.length) return false
   const hasBuild = cited.length > nonBuild.length || _BUILD_NAME_RE.test(t)
   if (!hasBuild) return true
-  if (standardBodyWords(letter) > STANDARD_MAX_WORDS) return true
+  if (standardBodyWords(letter, { postingText }) > STANDARD_MAX_WORDS) return true
   const figureProofs = _sentences(t).filter(s => casesMentioned(s).length && _FIGURE_RE.test(s)).length
   return figureProofs > 1
 }
@@ -1513,7 +1656,24 @@ export function buildPriceWithoutBasis(letter, postingText) {
   if (!postingBuildHeadline(postingText)) return []
   const asks = postingAsksPriceOrTimeline(postingText)
   if (!asks.price) return []
-  return buildFiguresInLetter(letter).filter(f => f.kind === 'price' && !/\b\d[\d,]*\s*(?:-|–|to)?\s*\d*\s*hours?\b[^.!?\n]{0,40}\$\s?\d+\s*(?:\/\s*(?:hr|hour)|an\s+hour|per\s+hour)/i.test(f.text))
+  return buildFiguresInLetter(letter).filter(f => f.kind === 'price' && !/\b\d[\d,]*\s*(?:-|–|to)\s*\d[\d,]*\s*hours?\b|\b\d[\d,]*\s*hours?\b[^.!?\n]{0,40}\$\s?\d+\s*(?:\/\s*(?:hr|hour)|an\s+hour|per\s+hour)/i.test(f.text))
+}
+
+// ── record-only: webDevRetainerQuoted (21.2) ──
+// Web development has NO retainer and NO monthly maintenance figure ("it always depends on the volume"). Gen 131 (28898):
+// "Post-launch support and maintenance is available as a monthly retainer from $800."
+const _MONTHLY_FIG_RE = '\\$\\s?\\d[\\d,]*(?:\\s*(?:-|–|to)\\s*\\$?\\s?\\d[\\d,]*)?\\s*(?:\\/\\s*mo(?:nth)?\\b|(?:a|per|each)\\s+month\\b|monthly\\b)'
+const _WD_RETAINER_RES = [
+  new RegExp('\\b(?:maintenance|support|retainer|care\\s+plan)\\b[^.!?\\n]{0,80}' + _MONTHLY_FIG_RE, 'i'),
+  new RegExp(_MONTHLY_FIG_RE + '[^.!?\\n]{0,80}\\b(?:maintenance|support|retainer|care\\s+plan)\\b', 'i'),
+  /\b(?:monthly|maintenance|support|care[\s-]plan)\s+(?:retainer|plan|package|fee)\b[^.!?\n]{0,60}\$\s?\d/i,
+  /\bretainer\b[^.!?\n]{0,40}\b(?:from|starting\s+(?:at|from)|at|of)\s+\$\s?\d/i,
+]
+/** 21.2 (record-only): sentences that quote a web-development maintenance / support / retainer figure by the month. [] = none. */
+export function webDevRetainerQuoted(letter, postingText) {
+  const items = postingScopeItems(postingText)
+  if (!postingBuildHeadline(postingText) && !items.some(it => _BUILD_KEYS.has(it.key))) return []
+  return _sentences(_letterForScope(letter)).filter(s => _WD_RETAINER_RES.some(re => re.test(s)) && !_ON_RECORD_FEE_RE.test(s))
 }
 
 // The checks for Part 1 (and Tasks 15-16), in one place, for the generator, the chat path and Short reply
@@ -1541,7 +1701,10 @@ export function lettersV2Checks(letter, { postingText = '', standard = false, sc
   if (postingText && buildPostingNonBuildProof(letter, postingText)) codes.push('buildPostingNonBuildProof')
   if (postingText && unaskedBuildPrice(letter, postingText).length) codes.push('unaskedBuildPrice')
   if (postingText && buildPriceWithoutBasis(letter, postingText).length) codes.push('buildPriceWithoutBasis')
-  if (standard && standardLetterTooLong(letter, { screeningAnswers })) codes.push('standardLetterTooLong')
+  // 21.2 / 21.4 (record-only): a web-development monthly figure; a retired case named
+  if (postingText && webDevRetainerQuoted(letter, postingText).length) codes.push('webDevRetainerQuoted')
+  if (retiredCasesMentioned(letter).length) codes.push('retiredCaseCited')
+  if (standard && standardLetterTooLong(letter, { screeningAnswers, postingText })) codes.push('standardLetterTooLong')
   if (standard && standardLetterHeaders(letter, postingText).length) codes.push('standardLetterHasHeader')
   return codes
 }

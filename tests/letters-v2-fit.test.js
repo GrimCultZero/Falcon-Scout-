@@ -71,7 +71,7 @@ const ctxFor = (posting, extra = {}) => ({ _postingAsksRate: false, _hMaxForRate
   assert(V.STANDARD_TARGET_MIN === 150 && V.STANDARD_TARGET_MAX === 220 && V.STANDARD_MAX_WORDS === 220, '20.2 standard target 150-220, the check fires above 220')
   const w = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')
   assert(V.standardLetterTooLong(`${w(221)}.\n\nArtem`) && !V.standardLetterTooLong(`${w(220)}.\n\nArtem`), '20.2 standardLetterTooLong: 221 fires, 220 does not')
-  assert(/cut in THIS order: \(1\) an audit offer and audit sample line the posting did not ask for, \(2\) method \/ approach walkthrough sentences, \(3\) a second case or a list of extra builds, \(4\) background lines/.test(SRC), '20.2 the prompt gives the cut order')
+  assert(/cut in THIS order: \(1\) an audit offer and audit sample line the posting did not ask for, \(2\) method \/ approach walkthrough sentences, \(3\) background lines \(years, Partner status\) beyond one short line, \(4\) a second case or a list of extra builds beyond the two-case limit/.test(SRC), '20.2 / 21.1 the prompt gives the cut order (filler first, the proof last)')
   for (const [g, n] of [[G127, 127], [G129, 129], [G131, 131], [G133, 133]]) assert(V.standardLetterTooLong(g), `20.2 Task 19 proof ${n} (${V.standardBodyWords(g)} words) is over 220`)
   assert(S.shortMaxWords === undefined && V.shortMaxWords(P28883) === 130, '20.2 Short reply caps unchanged (130 on 3+ items)')
 
@@ -112,12 +112,12 @@ const ctxFor = (posting, extra = {}) => ({ _postingAsksRate: false, _hMaxForRate
   assert(!V.buildPostingNonBuildProof(G129, P24950), '20.4 a Google Ads posting is not checked')
   assert(/ToTheBeauty \(tothebeauty\.com\), EnvieQ \(envieq\.com\), Redwall Mural \(redwallmural\.com\): live WordPress builds; NO metrics on record/.test(note), '20.4 the WordPress proof: the three live builds, no figures')
   const nb = V.buildPostingNote(P28898)
-  assert(/Casa Eleganza/.test(nb) && /SMASH/.test(nb) && /ToTheBeauty/.test(nb), '20.4 platform open (28898): the nearest of Shopify / WordPress / OpenCart builds')
+  assert(!/Casa Eleganza/.test(nb) && /SMASH/.test(nb) && /ToTheBeauty/.test(nb) && /casaeleganza\.com and paramusmegafurniture\.com/.test(nb), '20.4 / 21.4 platform open (28898): SMASH + GKit as OpenCart builds, the live Shopify links, the WordPress builds; no Casa Eleganza case')
   // "Casa Eleganza.com"
   const casa = H.runGenerator('My live Shopify stores are casaeleganza.com and paramusmegafurniture.com.\n\nArtem', ctxFor(P28898))
   assert(/casaeleganza\.com/.test(casa) && !/Casa Eleganza\.com/.test(casa), `20.4 the generator chain leaves the domain alone ("Casa Eleganza.com" in 131): ${JSON.stringify(casa)}`)
   const casa2 = H.runGenerator('The closest build is casa eleganza, a custom Shopify 2.0 store.\n\nArtem', ctxFor(P28898))
-  assert(/Casa Eleganza, a custom/.test(casa2), '20.4 a case name in prose is still cased "Casa Eleganza"')
+  assert(!/Casa Eleganza, a custom/.test(casa2) && /casa eleganza, a custom/.test(casa2), '21.4 the retired case name is no longer re-cased or labelled (record-only retiredCaseCited reports it)')
 
   // ── 20.5 lecture opener ──
   assert(V.lectureOpener(G133, P28815), '20.5 lectureOpener fires on generation 133 (sentence 2: "it\'s usually one of four things: ...")')
@@ -170,7 +170,7 @@ const ctxFor = (posting, extra = {}) => ({ _postingAsksRate: false, _hMaxForRate
   assert(V.buildPriceWithoutBasis(G131, P28898).length === 1, '20.7 ... but "$4,500" has no basis (no hours at an hourly rate): buildPriceWithoutBasis')
   assert(!V.buildPriceWithoutBasis('The build is about 110 hours at $40/hr, so about $4,400.\n\nArtem', P28898).length, '20.7 an estimate with its basis passes')
   assert(!V.unaskedBuildPrice(G129, P24950).length && !V.unaskedBuildPrice('Setup is live within 5 working days. Ongoing management is $700 for the first month, then $600/month.\n\nArtem', P28883).length, '20.7 the fees on record and "5 working days" are not build figures')
-  assert(/Write NO build price, NO build timeline \("takes about 6 weeks"\) and NO maintenance retainer figure/.test(V.buildPostingNote(P28898_BUILD)) && /at a web-development rate never below \$40\/hr/.test(V.buildPostingNote(P28898)), '20.7 the prompt: no figures unless asked; when asked, an estimate with its basis at the $40/hr floor or above')
+  assert(/Write NO build price, NO build timeline \("takes about 6 weeks"\) and NO maintenance figure/.test(V.buildPostingNote(P28898_BUILD)) && /hours RANGE at \$40\/hr with the basis stated/.test(V.buildPostingNote(P28898)), '20.7 / 21.2 the prompt: no figures unless asked; when asked, an hours range at $40/hr with its basis')
 
   console.log(bad ? `\n${bad} FAILED` : '\nALL PASS')
   process.exit(bad ? 1 : 0)

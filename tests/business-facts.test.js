@@ -85,7 +85,7 @@ assert(/Technical SEO: \$1,050\/month, all inclusive/.test(feesLine), 'pricing: 
 assert(/White-label pricing is the SAME as direct pricing — never a markup or a discount for white-label work/.test(feesLine),
   'pricing: white-label price equals direct price');
 // unchanged from the prior commit — still passes with the new wording around it
-assert(/never an hourly rate, never a range/.test(feesLine) && /\$300 flat/.test(feesLine), 'pricing: $300 audit kept, still never hourly/a range');
+assert(/never a range, and never an hourly rate unless the client asks for one/.test(feesLine) && /\$300 flat/.test(feesLine), 'pricing: $300 audit kept, never a range, hourly only when the client asks (Task 21.2)');
 
 console.log(bad ? `\n${bad} FAILURES` : '\nall pass');
 process.exit(bad ? 1 : 0);

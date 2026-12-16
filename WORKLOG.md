@@ -11931,3 +11931,18 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   was read as a dangling "too"; Fiji and Palestine were missing from the feed's country codes (c139e40).
 - Not proven: the new writer has not been run with the real model (tests use stand-ins, the browser check was offline).
 - Gotcha: a long heredoc does not fit the Windows shell; write the file with the Write tool.
+
+## 2026-12-16: Task 21, owner answers (branch feature/letters-v2-owner-answers)
+- Owner answers to the Task 20 decisions (DESIGN 27.12): the 150-220 words is an aim, answers to the client's own explicit asks do not
+  count; retainers first, hourly only when asked, SEO $35/hr (was $30), web dev $40/hr with no retainer and no monthly figure; one case by
+  default, two only when both direct, never three; Casa Eleganza retired (the owner made it with ChatGPT); the lecture check stays.
+- Built: `askAnswerSentences` / `standardBodyWords` (record-only length excluding answers), `postingLane` + the SEO floor, the rates and
+  web-dev pricing facts in every prompt, `webDevRetainerQuoted`, `retiredCaseCited`, `tooManyCaseStudies` at 3+ or at 2 non-direct,
+  `directMatchCaseIds`, `postingIsTechStore` (Game-X only for a tech store), `SHOPIFY_LIVE_STORES` (plain links, one line to drop one),
+  `scrubRetiredCases` (+ the same scrub in `/chat`). New `tests/letters-v2-owner-answers.test.js`; 95 JS suites, 0 failing; Python 73, 1 failing
+  (the known live-data `test_country_codes.py`).
+- Proof (scratch copy, CLI bridge, 10 calls = 5 letters x proposal + job_classify): 28097 308 words, 102 without its answers; 28898 220,
+  no Casa, SMASH, "$3,600-4,800, firm once I've reviewed the full scope", support $40/hr, no monthly figure; 24950 316 / 242 (flagged, keeps
+  Atlant); 28883 195, WordPress builds; hourly SEO job 27360: retainer first, "$35/hr if you prefer hourly billing".
+- Found: `tooManyCaseStudies` reads two SEO cases (Skin Reboot + Derma Solution) as not both direct because `directMatchCaseIds` knows only
+  industry / platform; the KB and proposal rows in the live DB still name Casa Eleganza (not edited).

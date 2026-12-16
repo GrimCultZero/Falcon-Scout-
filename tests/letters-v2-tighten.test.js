@@ -90,7 +90,7 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
   assert(!/describe the week-by-week build approach/.test(SRC), '16.3 the launch offer no longer asks for a week-by-week walkthrough')
   // kept: the control's opening shape, the 180-260 target and cap 280, one offer, one receive line
   assert(/OPEN WITH THE OFFER, THEN A DIFFERENTIAL DIAGNOSIS/.test(SRC), '16.3 the Standard opening shape (the control) is unchanged')
-  assert(/the letter body is 150-220 words, never more than 220/.test(SRC) && V.STANDARD_MAX_WORDS === 220, '16.3 length rule kept (Task 20.2: now 150-220, cap 220)')
+  assert(/150-220 words is an AIM, not a cutter/.test(SRC) && V.STANDARD_MAX_WORDS === 220, '16.3 length rule kept (Task 21.1: 150-220 is an aim; the record-only check fires over 220)')
   assert(/ONE OFFER, STATED ONCE/.test(V.LETTERS_V2_RULES) && /ONE receive line in the whole letter/.test(V.LETTERS_V2_RULES), '16.3 one offer, one receive line kept')
 
   const H16 = (t, p = '') => V.standardLetterHeaders(t, p)

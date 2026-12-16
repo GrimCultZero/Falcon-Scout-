@@ -23,18 +23,18 @@ let bad = 0;
 const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); };
 
 (async () => {
-  const { CASE_LEDGER } = await import(pathToFileURL(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'caseLedger.js')).href);
+  const { CASE_LEDGER, RETIRED_CASES } = await import(pathToFileURL(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'caseLedger.js')).href);
   const src = fs.readFileSync(SRC, 'utf8').replace(/\r\n/g, '\n');
   const start = src.indexOf('const _WEBDEV_BUILD_ASK_RE');
   const fnAt = src.indexOf('function _stripOffDomainWebDevCases');
   const end = src.indexOf('\n}\n', fnAt) + 3;
   if (start === -1 || fnAt === -1 || end < fnAt) { console.log('FAIL  could not locate the web-dev strip in JobDetail.jsx'); process.exit(1); }
-  const { forAds, forChat, strip } = new Function('CASE_LEDGER', `
+  const { forAds, forChat, strip } = new Function('CASE_LEDGER', 'RETIRED_CASES', `
     const console = { log() {} };
     const _recordViolations = () => {};
     ${src.slice(start, end)}
     return { forAds: _webDevCasesOffForGoogleAds, forChat: _webDevCasesOffDomain, strip: _stripOffDomainWebDevCases };
-  `)(CASE_LEDGER);
+  `)(CASE_LEDGER, RETIRED_CASES);
   // Generation passes the Google Ads gate explicitly — confirm the chain does.
   assert(/_postingTitleDescLower, _webDevCasesOffForGoogleAds\)/.test(src), 'the generate chain calls the strip with the Google Ads gate, on title + description (no skill tags)');
   const gen = (t, p) => strip(t, p, forAds);
