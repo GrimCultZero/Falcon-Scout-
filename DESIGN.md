@@ -2637,6 +2637,8 @@ to L2's case (the approach); the card says which case was left out and why.
   fact's bridge; the panel says "no bridge to the offer: ..." on the dropped hooks. Measured on a copy of 16 Dec: usable facts per
   written agency chain fell from 4.3 to 2.8; 9 of 55 fall below 2 (no chain), 38 of 55 below 4 (a connected lead gets one wave).
   The direct line is untouched: there their ads, reviews and site ARE the observation.
+  **Owner decision (2026-12-16, after P9): keep it this strict.** No extra kind (a partner badge included) counts as a
+  fact; an agency with fewer than 2 bridged facts gets no chain, and one with fewer than 4 gets one wave. Do not relitigate.
 - **The offer once per wave**: "behind-the-scenes", "white-label" or "under your name" in ONE message of a wave (the built intro
   and pointer excepted); no sentence of 6+ words said twice in a wave (80% of the words shared). The delivery line "everything goes
   out under their name" and the "pilot audit under your brand" ask were reworded so they do not restate it.

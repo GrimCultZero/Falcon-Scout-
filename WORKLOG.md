@@ -11960,4 +11960,5 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   wave only for a connected lead). An owner decision may be needed if that is too strict.
 - Real-model trial on a scratch copy through the CLI bridge: ATAK, NetConnect and AGENCY NEXT rewritten clean; Alpha Efficiency not
   written (fewer than 2 bridged facts).
-
+- Owner decision after the report: keep the bridge rule strict (no badge or other weak kind counts as a fact), accepting
+  that 9 of 55 agencies get no chain and 38 of 55 only one wave. Recorded in DESIGN.md 25, "How P9 built it".
