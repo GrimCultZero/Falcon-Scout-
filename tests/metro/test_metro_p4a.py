@@ -472,8 +472,8 @@ with S() as s:
                          source_field="website.case_studies", seen_at=DAY, scope="company", campaign_id=CID),
            mdb.MetroHook(company_id=MID, fact="They publish a case study for an orthodontist.", kind="case_study",
                          source_field="website.case_studies", seen_at=DAY, scope="company", campaign_id=CID),
-           mdb.MetroHook(company_id=MID, fact="They are a Google Partner.", kind="partner_badge",
-                         source_field="website.partners", seen_at=DAY, scope="company", campaign_id=CID)]
+           mdb.MetroHook(company_id=MID, fact="They are hiring a PPC Specialist.", kind="hiring",    # P9: a badge has no bridge
+                         source_field="website.careers.ppc_seo_roles", seen_at=DAY, scope="company", campaign_id=CID)]
     s.add_all(hk_)
     s.commit()
 

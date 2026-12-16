@@ -192,7 +192,8 @@ def hooks_model(prompt, **kw):
             {"fact": "They published a case study for Smile Dental: 3x leads.", "evidence": [e["website.case_studies"]], "kind": "case_study"},
             {"fact": "They carry the HubSpot Platinum Partner badge.", "evidence": [e["website.partners"]], "kind": "partner_badge"},
             {"fact": "Their client logos are mostly dental practices.", "evidence": [e["website.client_logos"]], "kind": "clients_niche"},
-            {"fact": "They have been in business since 2012.", "evidence": [e["website.founded_year"]], "kind": "agency_age"},
+            # P9 Part B 1: how old they are, or a badge, has no bridge to the offer (not used); the size of their team has one
+            {"fact": "They are a team of 9.", "evidence": [e.get("website.team_size_text") or e.get("website.team_size_text[0]")], "kind": "team_size"},
             {"fact": "A Meta pixel is not visible in the page source.", "evidence": [e["website.services"]], "kind": "site_tracking"},
         ],
         "people": {"P1": [{"fact": "They have run agencies for 15 years, mostly SEO for dentists.", "evidence": p1, "kind": "founder_background"}],
@@ -390,7 +391,7 @@ def chain_model(bad=False):
                     f"can be your behind-the-scenes Google Ads team, under your name.\n\nWhen a clinic asks you about Google Ads, how do you handle it?")})
             if j == "li_close":
                 out.append({"job": "li_close", "subject": None, "body": (
-                    f"Hi {first},\n\nIf paid search ever comes up for one of your clinics, we can take it on under your name. Worth a word?")})
+                    f"Hi {first},\n\nIf paid search ever comes up for one of your clinics, we can take it on. Worth a word?")})
             if j == "hook":
                 body = (f"Hi {first},\n\n{leadins[0]} your client list, mostly dental practices.\n\nWe've run Google Ads for dental "
                         f"practices. We can be your behind-the-scenes Google Ads team, under your name.\n\nDo your clinics ever ask you "
@@ -400,9 +401,9 @@ def chain_model(bad=False):
                 out.append({"job": "hook", "subject": "Google Ads for your dental clients", "body": body})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\n{leadins[1]} your HubSpot Platinum badge, so your clinics already run on a solid CRM.\n\n"
-                    f"The work goes out under your name. Send us one client you're struggling to deliver for and we'll scope it, or "
-                    f"start with a free pilot audit.\n\nWould one clinic be a good place to start?\n\nArtem")})
+                    f"Hi {first},\n\n{leadins[1]} you're hiring a PPC Specialist.\n\n"     # P9: a bridged fact, one call to action
+                    f"Until that hire is in, we can carry part of the work. Send us one client you're struggling to deliver for and we'll "
+                    f"scope it.\n\nArtem")})
             elif j == "value":
                 out.append({"job": "value", "subject": "Google Ads for dental clinics", "body": (       # P4d: no tip on the agency line
                     f"Hi {first},\n\nYour dental clinics keep growing with you.\n\nIf one of them ever wants paid search, "
@@ -419,6 +420,10 @@ with S() as s:
     lead_a = s.get(mdb.MetroLead, ann)
     lead_a.invite_status = "connected"            # P4b: a connected primary gets LinkedIn first (intro, L2, L3), then the email wave
     s.commit()
+    # P9 Part B 1: the badge has no bridge to the offer (not used): a hire found later gives the email wave its second fact
+    s.add(mdb.MetroHook(company_id=CO, fact="They are hiring a PPC Specialist.", kind="hiring", source_field="website.careers.ppc_seo_roles",
+                        seen_at=DAY, scope="company", campaign_id=AG, evidence_json="[]"))
+    s.flush()
     r = ch.write_chain(s, lead_a, s.get(mdb.MetroCampaign, AG), ask=chain_model())
     view = ch.chain_view(s, lead_a)
 check(r["written"] and r["track"] == "linkedin_first" and r["touches"] == 6, f"ann (connected, a sendable email, 5 hooks): intro, L2, L3 + 3 emails ({r})")

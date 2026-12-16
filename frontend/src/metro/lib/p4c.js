@@ -41,6 +41,7 @@ export function reviewKey(e) {
   if (e?.key === 'ArrowUp') return 'prev'
   if (e?.key === 'a' || e?.key === 'A') return 'approve'
   if (e?.key === 'e' || e?.key === 'E') return 'edit'
+  if (e?.key === 'r' || e?.key === 'R') return 'rewrite'          // P9 Part A: rewrite the chain on the card
   return null
 }
 

@@ -216,7 +216,7 @@ with S() as s:
                                  ("Their client logos are mostly food and beverage brands.", "clients_niche", "website.client_logos"),
                                  ("They publish a case study for Paleonola.", "case_study", "website.case_studies"),
                                  ("They publish a case study for a coffee roaster.", "case_study", "website.case_studies"),
-                                 ("They carry the Meta Business Partner badge.", "partner_badge", "website.partners")]:
+                                 ("Their team grew to 20 people this year.", "team_size", "linkedhelper.company.size")]:   # P9: a badge has no bridge
             s.add(mdb.MetroHook(company_id=company.id, fact=fact, kind=kind, source_field=path, seen_at=DAY, scope="company", campaign_id=camp.id,
                                 evidence_json=json.dumps([{"id": "E1", "path": path, "value": "x", "at": "2026-11-28"}])))
     for c_ in (co, co2, co3, co4):
@@ -244,17 +244,16 @@ def stand_in(calls=None):
             elif j == "li_close":
                 out.append({"job": "li_close", "subject": None, "body": (
                     f"Hi {first},\n\nYour Paleonola work is the kind of brand account we take on. If search comes up for a food client, "
-                    f"we can be your behind-the-scenes team. Worth a word?")})
+                    f"we can take it on. Worth a word?")})   # P9: the offer once per wave
             elif j == "hook":
                 out.append({"job": "hook", "subject": "Google Ads for your food clients", "body": (
-                    f"Hi {first},\n\nYou carry the Meta Business Partner badge, so paid social is covered for your brands.\n\nFood and drink "
+                    f"Hi {first},\n\nYour team grew to 20 people this year, so the brand accounts keep coming.\n\nFood and drink "
                     f"accounts are a big part of our Google Ads work. We can be your behind-the-scenes Google Ads and SEO team, under your name.\n\n"
                     f"Who handles search for those brands today?\n\n{'Artem'}")})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\nYour case study for a snack brand shows the kind of account we'd support. As a white-label team we deliver "
-                    f"under your name. Send us one client you're struggling to deliver for and we'll scope it, or start with a free pilot "
-                    f"audit.\n\nWould one brand be a good start?\n\nArtem")})
+                    f"Hi {first},\n\nYour case study for a snack brand shows the kind of account we'd support. Your clients only ever hear "
+                    f"from you. Send us one client you're struggling to deliver for and we'll scope it.\n\nArtem")})   # P9: one call to action
             elif j == "value":
                 out.append({"job": "value", "subject": "Food brands and search", "body": (       # P4d: no tip on the agency line
                     f"Hi {first},\n\nYour coffee roaster case study says a lot about where your clients are heading.\n\nIf one of them ever "

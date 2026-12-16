@@ -3,9 +3,14 @@
 // Chips with counts (exactly one active), the lead list for the chip on the left, the selected lead's chain on the right as CARDS LEFT
 // TO RIGHT in send order (L1, L2, L3, then the email wave, dashed: "only if no reply on LinkedIn"). Click a card's text to edit it (the
 // lead panel's save path: an edit clears the approval and the checks run again). Approve and next / Send anyway and next (confirm,
-// the date is stored). Keys: Down / Up, A, E, Esc (never while typing). Nothing here sends anything.
+// the date is stored). Keys: Down / Up, A, E, R, Esc (never while typing). Nothing here sends anything.
+// P9 Part A (Oleh, 16 Dec): "Rewrite chain" on the card (and R): the panel's Rewrite (one call through /claude, a hand-picked case
+// kept) without leaving the card; the run's progress shows here and the new chain replaces the old one in place.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js'
+import { useProgress } from '../lib/progressStore.js'
+import { canRewrite, rewriteLosesEdits, rewriteState, rewritingHere } from '../lib/p9.js'
+import { noticeFromResult, notices } from '../lib/notices.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill } from './ui.jsx'
 import { Empty } from './Marks.jsx'
@@ -26,6 +31,9 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)    // touch id being edited
   const [confirm, setConfirm] = useState(false)   // Send anyway asks first
+  const [rewriting, setRewriting] = useState(null)  // P9: { leadId, rid, at } of the rewrite this card started
+  const [askRewrite, setAskRewrite] = useState(false)   // a hand-edited chain: Rewrite asks first
+  const progress = useProgress()
   const listRef = useRef(null)
 
   const load = useCallback(async () => {
@@ -55,7 +63,7 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
     if (!id) { setLead(null); return }
     try { setLead(await api(`/leads/${id}/panel`)) } catch (e) { setError(e.message) }
   }, [])
-  useEffect(() => { setEditing(null); setConfirm(false); setLead(null); loadLead(sel) }, [sel, loadLead])
+  useEffect(() => { setEditing(null); setConfirm(false); setAskRewrite(false); setLead(null); loadLead(sel) }, [sel, loadLead])
   // a chain run finishing reloads the list and the open lead
   useEffect(() => {
     const h = () => setTimeout(() => { load(); loadLead(sel) }, 1200)
@@ -68,8 +76,37 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
   const failing = !!chain && (chain.touches?.some((t) => !t.checks_passed) || (chain.notes?.chain_flags || []).length > 0)
   const approved = chain?.status?.state === 'approved'
   // P6: a wave whose messages are all out (resting, stopped) has nothing left to approve
+  // P9 Part A: the rewrite this card started, read from the shared progress poll; once it finishes the list and the chain reload
+  const rw = rewritingHere(rewriting, sel) ? rewriteState(progress.runs, rewriting, Date.now() / 1000 + (progress.offset || 0)) : null
+  const busyRewrite = !!rw?.running
+  useEffect(() => {
+    if (!rewriting) return
+    const st = rewriteState(progress.runs, rewriting, Date.now() / 1000 + (progress.offset || 0))
+    if (st && !st.running) {
+      const id = rewriting.leadId
+      setRewriting(null)
+      notices.push(st.failed ? 'warn' : 'ok', st.text)          // the run's own result line ("Chains for 1 lead - 1 ready to review")
+      load()
+      if (id === sel) loadLead(id)
+      onChanged?.()
+    }
+  }, [progress, rewriting])     // eslint-disable-line react-hooks/exhaustive-deps
   const canApprove = !!chain?.touches?.some((t) => t.status === 'draft') && lead?.lead?.account_role !== 'held' && lead?.lead?.status === 'new' && !approved
-    && !['sending', 'stopped'].includes(chain?.status?.state)
+    && !['sending', 'stopped'].includes(chain?.status?.state) && !busyRewrite
+  const showRewrite = canRewrite(lead?.lead, chain)
+  const startRewrite = async () => {
+    const id = sel
+    setAskRewrite(false)
+    const r = await api(`/leads/${id}/chain`, { method: 'POST' })
+    if (!r.started) return { kind: 'warn', text: r.reason || 'The rewrite was not started' }
+    setRewriting({ leadId: id, rid: r.progress_id, at: Date.now() / 1000 + (progress.offset || 0) })
+    window.dispatchEvent(new Event('metro-progress'))
+    return undefined                 // the card says it is rewriting; the header strip shows the run too
+  }
+  const rewrite = () => {
+    if (rewriteLosesEdits(chain)) { setAskRewrite(true); return undefined }
+    return startRewrite()
+  }
 
   const move = (dir) => {
     const i = ids.indexOf(sel)
@@ -107,6 +144,14 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
       if (!k) return
       if (k === 'next' || k === 'prev') { e.preventDefault(); move(k); return }
       if (k === 'edit') { const first = cardsOf(chain?.touches).find((c) => !c.locked); if (first) { e.preventDefault(); setEditing(first.t.id) } return }
+      if (k === 'rewrite') {                 // P9 Part A: the same as the card's button (a hand-edited chain asks first)
+        if (showRewrite && !busyRewrite && !rewriting) {
+          e.preventDefault()
+          window.dispatchEvent(new Event('metro-click'))
+          Promise.resolve(rewrite()).then((v) => { const n = noticeFromResult(v); if (n) notices.push(n.kind, n.text, n.detail) }, (err) => setError(err.message))
+        }
+        return
+      }
       if (k === 'approve' && canApprove) {
         e.preventDefault()
         if (failing) setConfirm(true)
@@ -128,8 +173,8 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
           <button key={k} type="button" role="tab" aria-selected={chip === k} className={`mt-fchip${chip === k ? ' is-on' : ''}${k === 'flagged' ? ' mt-fchip--flag' : ''}`}
             onClick={() => pickChip(k)} data-testid={`chip-${k}`}>{label} <b>{counts[k] ?? 0}</b></button>
         ))}
-        <span style={{ ...muted, marginLeft: 'auto' }} title="Down / Up: next / previous lead · A: approve and next · E: edit the first message · Esc: cancel an edit">
-          Keys: ↓ ↑ · A approve · E edit · Esc</span>
+        <span style={{ ...muted, marginLeft: 'auto' }} title="Down / Up: next / previous lead · A: approve and next · E: edit the first message · R: rewrite this chain (one call through /claude) · Esc: cancel an edit">
+          Keys: ↓ ↑ · A approve · E edit · R rewrite · Esc</span>
       </div>
       <Err error={error} />
       <div className="mt-review-grid">
@@ -167,6 +212,9 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
                     ? <Btn kind="secondary" onClick={() => setConfirm(true)} data-testid="review-send-anyway" title="The checks failed. Approve anyway: the date is stored on every failing message (A)">Send anyway and next</Btn>
                     : <Btn onClick={() => approveNext(false)} data-testid="review-approve" title="Approve this chain and open the next lead (A)">Approve and next</Btn>)}
                   {approved && <Btn kind="ghost" small onClick={unapprove} data-testid="review-unapprove">Take approval back</Btn>}
+                  {showRewrite && !askRewrite && <Btn kind="ghost" onClick={rewrite} busy={busyRewrite} disabled={!!rewriting && !busyRewrite} data-testid="review-rewrite"
+                    title="Write this lead's wave again with today's rules (one call through /claude); a hand-picked case is kept. The new chain replaces this one here (R)">
+                    {busyRewrite ? 'Rewriting ...' : 'Rewrite chain'}</Btn>}
                   <LinkedInDoneButton leadId={sel} chain={chain} onDone={async () => { await load(); await loadLead(sel); onChanged?.() }} />
                 </div>
               </div>
@@ -178,6 +226,18 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
                     <Btn small kind="ghost" onClick={() => setConfirm(false)}>Cancel</Btn></span>
                 </div>
               )}
+              {askRewrite && (
+                <div role="dialog" aria-label="Rewrite" className="mt-confirm" data-testid="review-rewrite-confirm">
+                  You edited this chain by hand. Rewrite it anyway? The new chain replaces your edits.
+                  <span style={{ display: 'inline-flex', gap: 6, marginLeft: 8 }}>
+                    <Btn small kind="secondary" onClick={startRewrite} data-testid="review-rewrite-yes">Rewrite chain</Btn>
+                    <Btn small kind="ghost" onClick={() => setAskRewrite(false)}>Cancel</Btn></span>
+                </div>
+              )}
+              {rw && (
+                <div className={rw.running ? 'mt-rewriting' : 'mt-warn-line'} role="status" data-testid="review-rewriting">
+                  {rw.running && <span className="mt-spinner" aria-hidden="true" />}{rw.text}</div>
+              )}
               {chain?.touches?.length > 0 && lead.lead.account_role !== 'held' && <CasePicker leadId={sel} chain={chain} onChanged={(c) => saved(c)} />}
               {(chain?.notes?.chain_flags || []).length > 0 && (
                 <div className="mt-donot" data-testid="review-chain-flags">Whole chain: {chain.notes.chain_flags.map((f) => f.text).join('; ')}</div>)}
@@ -187,7 +247,7 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
               {lead.lead.account_role === 'held' && <div style={muted}>Held: the company's primary contact gets the chain. This person is not written to until that chain ends.</div>}
               {!chain?.touches?.length && lead.lead.account_role !== 'held' && <div style={{ ...muted, marginTop: 8 }}>No chain yet. “Write chains” on the Write card writes it.</div>}
               {cards.length > 0 && chain?.notes?.dates_from && <div style={{ ...muted, margin: '6px 0 0' }}>Dates: if L1 goes today ({shortDate(chain.notes.dates_from)}).</div>}
-              <div className="mt-cards" data-testid="review-cards">
+              <div className={`mt-cards${busyRewrite ? ' is-rewriting' : ''}`} data-testid="review-cards" aria-busy={busyRewrite || undefined}>
                 {cards.map((c, i) => (
                   <Card key={c.t.id} c={c} first={i === 0 || (c.ifNoReply && !cards[i - 1].ifNoReply)} editing={editing === c.t.id}
                     onEdit={() => setEditing(c.t.id)} onCancel={() => setEditing(null)} onSaved={saved} />

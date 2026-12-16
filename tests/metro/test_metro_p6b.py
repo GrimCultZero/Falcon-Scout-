@@ -131,8 +131,9 @@ with S() as s:
     hs = s.query(mdb.MetroHook).filter_by(company_id=1).all()
     ag = [ch._kind(h) for h in ch.usable_facts(hs, "agency")]
     dr = [ch._kind(h) for h in ch.usable_facts(hs, "niche")]
-check(ag.index("site_content") < ag.index("site_speed") and dr.index("site_speed") < dr.index("site_content"),
-      f"the agency order is unchanged (its own KIND_RANK: {ag})")
+# P9 Part B 1 (16 Dec): on the agency line a fact about their own site, ads or reviews has no bridge to the offer: never used there
+check(not [k for k in ag if k.startswith("site_") or k in ("runs_ads", "reviews")] and dr.index("site_speed") < dr.index("site_content"),
+      f"the direct order is unchanged; the agency line uses none of these facts (P9: no bridge to the offer) ({ag})")
 
 # ═════════════ P. the prompt of a direct wave ═════════════
 check("direct: a business owner (not a marketer)" in p1 and "behind-the-scenes" not in p1 and "under their name" not in p1,

@@ -211,7 +211,7 @@ def stand_in(prompt, **kw):
         elif j == "li_close":
             out.append({"job": "li_close", "subject": None, "body": (
                 f"Hi {first},\n\nYour Paleonola work is the kind of brand account we take on. If search comes up for a food client, we can "
-                f"be your behind-the-scenes team. Worth a word?")})
+                f"take it on. Worth a word?")})      # P9: the offer once per wave
     return json.dumps({"angle_check": {"verdict": "ok", "note": "none"}, "touches": out})
 
 
