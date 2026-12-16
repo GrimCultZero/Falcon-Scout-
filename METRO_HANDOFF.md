@@ -1737,3 +1737,131 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   3. Leads > the campaign > Chains: rewrite 3-4 flagged leads one by one first (Rewrite in the lead panel) and read them, since the new writer has not met the real model yet.
   4. Then click "Rewrite flagged (N)" and review what comes back.
 - Suggested next task: read the first rewritten chains and tune the writer on what still gets flagged.
+
+---
+
+### 2026-12-16 21:26 Kyiv - P9, what the first real P8 rewrites showed - DONE
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the task asked for xhigh; the effort setting is not visible to me.
+- Branch / commits: metro/phase-9 from main b4fecbb, merged into main and pushed.
+  - e1d750e feat(metro P9): a fact leads to the offer, the offer once, one call to action, the case in plain words
+  - 8235e76 Merge metro/phase-9 (P9: a fact leads to the offer, the offer once, one call to action, Rewrite chain on the card)
+- Done:
+  - Part A. "Rewrite chain" on the Review chains card, after "Send anyway and next" / "Approve and next"; key R (the Keys line says
+    "R rewrite"). It is the panel's call (POST /leads/{id}/chain: one call, a hand-picked case kept). While it runs the button reads
+    "Rewriting ...", a status line with the seconds shows on the card and the cards dim; when the run ends the lead is reloaded in
+    place and a notice says the result. Not shown for an approved, sending or stopped chain or a held lead; a hand-edited draft asks
+    first. Helpers in frontend/src/metro/lib/p9.js.
+  - B1. Agency facts need a bridge to the offer (chains.AGENCY_BRIDGE): hiring, a client / case study, news, team size, a founder's
+    new focus, a service they sell. Their own ads, partner badges, a review rating or Google profile category, where they are, how old
+    they are, a skills list and the likely gap are not used as facts (the writer skips them; the panel says "no bridge to the offer:
+    ..." under the hook). The prompt gives each fact its bridge sentence. Check `weak_fact` (extends P8's echo check). Direct line untouched.
+  - B2. `offer_repeat`: "behind-the-scenes", "white-label" or "under your name" in more than one message of a wave (the built intro
+    excepted); `repeat_sentence`: a sentence of 6+ words said twice in a wave (80% of its words shared). The delivery line "everything
+    goes out under their name" and the "pilot audit under your brand" ask were reworded so they do not restate the offer.
+  - B3. `stutter`: two sentences in a row with the same subject, verb and service.
+  - B4. `two_ctas` (a question and an ask count as two), `long_approach` (Email 2 over 5 paragraphs), `case_after_cta`. Code moves the
+    case sentence before the call to action.
+  - B5. caseid.case_sentence builds THE sentence ("We ran Google Ads for a residential complex developer; conversions grew 85%.";
+    1405% -> "about 15x"); the prompt gives it word for word and claims.place_case puts it in after the model (keeping any clause of the
+    same sentence that is not the case, e.g. the offer). Checks `case_sentence` (no subject), `case_number` (decimals, a percentage over 300).
+  - B6. Why case_fit did not fire on NetConnect's Email 3: `fits` let the construction sector through because construction's family
+    is home services. Now a client that sells goods (store, shop, supplier, maker, brand ...) never fits a service niche (home
+    services, legal, dental, real estate ...); with the refrigerator case taken, home services gets NO case. `case_opener`: a message
+    that opens on the case. The Email 3 job and its example open on a plain line about them.
+  - B7. Why ATAK got "real estate": one case-study title on its site, "HubSpot Enterprise Data Migration PURE Property Management",
+    matched "property". Now a niche counts when a client fact names it or 2+ listed clients are in it. No niche = the angle is
+    capacity / the service, and no case.
+  - B8. Which evidence wins: the service list. ATAK's angle said "already sells ... extra Google Ads and SEO capacity" because its own
+    Google ads ("9 ads showing") were counted as selling Google Ads. Their own ads show they run ads for themselves, not that they
+    sell them; the 30 services on the pages read name no Google Ads. The angle now says Google Ads is likely missing (with that
+    reason) and offers Google Ads, never asserting the gap; the scan's gap line says the same. The same fix for a hook read only from
+    `marketing_terms` (AGENCY NEXT: "google_ads, ppc and seo" somewhere on the site).
+  - B9. LinkedIn: the case address is the last line alone (`_with_case`); `li_url_inline` catches one inside a sentence.
+  - B10. Real-model trial, below.
+  - CHECKS_VERSION 4: at the first start every stored chain is checked again (on the copy: flagged 51 -> 55 of 55).
+- Real-model trial (scratch copy C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261216-211953\upwork_jobs_copy.db, made by
+  tools/scratch_check.py --copy-live --provider cli; the CLI bridge on this machine; ATAK by the card's button, NetConnect by the R
+  key, AGENCY NEXT and Alpha Efficiency by the same POST on :8001). The names of the agencies' own clients are replaced by [client]
+  below; the first names are as in METRO_TASK.md.
+  - ATAK Interactive (email wave; niche none, angle Google Ads): passes every check.
+    > Subject: Google Ads for ATAK clients
+    > Hi David, / Was reading about ATAK's case studies: mostly HubSpot and Salesforce integration, migration and onboarding work for
+    > clients like [client] and [client]. / When one of those accounts also wants Google Ads and your team is full, we can take it on as
+    > your behind-the-scenes Google Ads team, under your name. / How do you handle it when a client asks for paid search on top of the
+    > CRM work? / Artem
+    > (Email 2) Hi David, / Read that you're pursuing Anthropic Claude Development Partner status, with your team working through
+    > certification coursework. / While that takes their hours, we can carry part of the Google Ads work on your client accounts. / We
+    > work on a European time zone, so what you hand over at the end of your day is back by your morning. / Send us one account you're
+    > stretched on and we'll scope it. / Artem
+    > (Email 3, subject: Google Ads on ATAK projects) Hi David, / One more thought on ATAK's clients: if any of them starts asking about
+    > Google Ads while your team is deep in the CRM projects, I can pick that part up. / Reach out whenever it's useful. / Artem
+  - NetConnect Digital Agency (email wave; niche home services, both services): passes every check.
+    > Subject: Google Ads and SEO for your moving clients
+    > Hi Brad, / NetConnect's case studies include moving clients like [client] and [client]. / For accounts like those, we can take on
+    > Google Ads and SEO as your behind-the-scenes team, under your name, when yours is full. / We've run Google Ads for home services
+    > businesses. / How do you handle it when a few of those accounts need more at once? / Artem
+    > (Email 2) Hi Brad, / Read that you help moving and portable storage companies get exclusive leads from Google, Maps and AI search
+    > instead of shared lead networks. / When one of those accounts needs more than your team can give it, we can take part of that work
+    > on. / We already work behind a few agencies. / We ran Google Ads for a refrigerator repair service in Orange County, California;
+    > conversions grew about 15x. / Hand us one account that needs more than your team has hours for, and we'll scope it. / Artem
+    > (+ the case line under the signature)
+    > (Email 3, subject: Your moving accounts) Hi Brad, / Coming back to NetConnect's moving and storage accounts. Whenever the search work
+    > on one of them outgrows your team's week, I'm glad to pick up a piece of it. A reply here is all it takes. / Artem
+  - AGENCY NEXT (LinkedIn wave; no email address, so no email wave; niche real estate, angle Google Ads): passes every check.
+    > (L1, built) Hi Koby, / Glad we're connected. IT Force is a Google Ads team that agencies use behind the scenes; their clients only
+    > ever see the agency.
+    > (L2) Hi Koby, / Saw that your case studies cover assisted living, a local service business and coaching. / When your team is full, we
+    > can take on Google Ads for clients like those, as your behind-the-scenes team and under your name. / We ran Google Ads for a
+    > residential complex developer; conversions grew 85%. / How do you handle it when several clients want more from search at the same
+    > time? / https://itforce.ua/en/cases/google-ads-residential-complex-kyiv/
+    > (L3) Hi Koby, / With mortgage clients like [client] on your list, we can take Google Ads for accounts like that when your team is
+    > full. / Is there one waiting right now?
+  - Alpha Efficiency: NOT written ("fewer than 2 new facts: nothing new = no message"). Its facts were its own ads, a Google profile
+    rating, a skills list, an address and its menu; none ties to the offer.
+  - Rule by rule on these chains: 1 holds (no message opens on or carries their own ads, badges, ratings or a profile category; Alpha
+    gets no chain instead). 2 holds (the offer words once per wave; no sentence repeated). 3 holds. 4 holds (one call to action each;
+    NetConnect's Email 2 has 5 paragraphs with the case before the ask). 5 holds ("85%", "about 15x"). 6 holds (no Email 3 opens on a
+    case; no store case linked; NetConnect's Email 3 has no case). 7 holds (ATAK: no niche, no "your real estate clients", no case).
+    8 holds (ATAK and AGENCY NEXT: the angle and the scan's gap line both say Google Ads is likely missing). 9 holds (the address is
+    L2's last line alone).
+  - Not caught by any rule: AGENCY NEXT's L2 opens on assisted living and coaching clients, then links a real-estate case (the wave's
+    niche). niches_named knows no "assisted living" or "coaching", so the one-thread check sees one niche. ATAK's Email 2 says "takes
+    their hours" (should be "your team's hours").
+- Not done / not verified:
+  - The cost of rule B1, measured on a copy (55 written agency chains): usable facts per chain fell from 4.3 to 2.8 on average;
+    9 of 55 now have fewer than 2 (no chain at all: leads 8, 22, 24, 57, 107, 133, 209, 272, 456), and 38 of 55 fewer than 4 (a connected
+    lead gets the LinkedIn wave only). Nothing was rewritten in the live database.
+  - Only these 4 leads were rewritten with the real model; the other 51 flagged chains were not.
+- Acceptance checks ("Done means"):
+  - Tests for each Part: PASSED. tests/metro/test_metro_p9.py (75 checks: B1-B9 on the four real chains, each rule firing on the old
+    text and a clean version passing, the writer end to end with a stand-in model) and tests/metro/p9-ui.test.js (Part A helpers, the
+    R key, the wiring).
+  - Scratch check on a COPY where a screen changed (the copy named above, scratch backend :8001, Vite :5190): PASSED. Review chains >
+    Flagged: the card shows "Rewrite chain" next to "Send anyway and next"; the Keys line reads "Keys: ↓ ↑ · A approve · E edit · R
+    rewrite · Esc". Clicked on ATAK: "Rewriting ..." and the status line with the seconds on the card; after the call the same card
+    showed the new chain, "written 3 touches", "Approve and next", and "no IT Force case matches their client niche". R on NetConnect
+    started the same run from the keyboard.
+- Tests: node tests/run_all.mjs --python: 96 JS suites, 0 failing; 74 Python suites, 1 failing: test_country_codes.py, "every 3-letter
+  country in the live database (25 distinct) is known (read-only check)". It reads the live job feed's countries; this task does not
+  touch that code or data, so I left it.
+  Older suites changed because their fixtures now break a P9 rule: p4a, p4b, p4c, p4d, p5_part0, p6a, p6b, p8, phase3, phase3b (a badge
+  or an age fact swapped for a bridged one; one call to action; the offer once per wave; the LinkedIn link line; Brian's Email 3 is
+  now no email wave at all).
+- Files changed: api/metro/caseid.py, chains.py, claims.py, routes_p3.py, writing.py; frontend/src/metro/components/ReviewChains.jsx,
+  lib/p4c.js, lib/p9.js (new), metro.css; tests/metro/test_metro_p9.py and p9-ui.test.js (new), the ten older suites above; DESIGN.md
+  (25, "How P9 built it"), METRO_PLAN.md (item 38), WORKLOG.md, METRO_TASK.md (the task text, as found).
+- Decisions made on my own (need Oleh's OK):
+  - The offer counts as "stated" by any of "behind-the-scenes", "white-label" or "under your name", so each may appear in one message
+    of a wave only.
+  - Bridged kinds: hiring, case study, client niche, public news, team size, founder background, a service they sell. Not bridged:
+    their own ads, badges, reviews, location, age, the likely gap.
+  - On LinkedIn the case address stands alone on the last line (no "<title>:" before it; the case sentence above already names it).
+  - Above 300% the number is "about Nx" rounded from 1 + n/100 (1405% -> 15x).
+- Questions for Oleh:
+  - B1 costs facts: 9 of 55 agencies get no chain and 38 of 55 only one wave. Keep it this strict, or let one more kind (for example
+    a partner badge with a sentence such as "Google Partner, so your clients expect Google Ads") count?
+- What Oleh must do by hand before the next task: restart the backend so the start re-checks every chain (all 55 stored agency
+  chains turn flagged); "Rewrite flagged" then rewrites them with the model (one call each).
+- Suggested next task: rewrite the 55 flagged chains on a copy and read them; teach niches_named "assisted living", "coaching" and
+  "mortgage" so the one-thread check sees AGENCY NEXT's L2.
+
