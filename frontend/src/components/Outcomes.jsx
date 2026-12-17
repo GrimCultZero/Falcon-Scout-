@@ -60,6 +60,46 @@ const FILTERS = [
   { key: 'invited',      label: 'Invited' },
 ]
 
+// Task 22.6: the owner's manual hire record on a proposal: "Hired" + contract value + type (hourly / fixed / retainer).
+// POST /proposals/{id}/hire. Nothing is scraped; the Dashboard's "hires and revenue by month" reads it.
+function HireControl({ p, onSaved }) {
+  const hired = p.status === 'hired' || !!p.hired_at
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(p.contract_value || '')
+  const [type, setType] = useState(p.contract_type || '')
+  const [busy, setBusy] = useState(false)
+  const save = async (isHired) => {
+    setBusy(true)
+    try {
+      const r = await fetch(`/proposals/${p.id}/hire`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hired: isHired, contract_value: value || null, contract_type: type || null }) })
+      if (r.ok) { onSaved(await r.json()); setOpen(false) }
+    } catch (_) { /* the control stays as it was */ } finally { setBusy(false) }
+  }
+  return (
+    <span data-testid="hire-control" onClick={(e) => e.stopPropagation()} style={{ marginLeft: 8, fontSize: 10.5 }}>
+      {hired && !open
+        ? <>
+            <b style={{ color: '#00d070' }}>Hired</b>
+            {p.contract_value ? <span> · {p.contract_value}</span> : null}{p.contract_type ? <span> · {p.contract_type}</span> : null}
+            <button data-testid="hire-edit" className="btn-ghost" onClick={() => setOpen(true)} style={{ fontSize: 10, padding: '0 6px' }}>edit</button>
+          </>
+        : !open
+          ? <button data-testid="hire-open" className="btn-ghost" onClick={() => setOpen(true)} style={{ fontSize: 10, padding: '0 6px' }}>Hired…</button>
+          : <>
+              <input data-testid="hire-value" value={value} onChange={(e) => setValue(e.target.value)} placeholder="contract value, e.g. 1200"
+                style={{ width: 120, fontSize: 10.5, padding: '0 4px' }} />
+              <select data-testid="hire-type" value={type} onChange={(e) => setType(e.target.value)} style={{ fontSize: 10.5, padding: '0 4px', marginLeft: 4 }}>
+                <option value="">type</option><option value="hourly">hourly</option><option value="fixed">fixed</option><option value="retainer">retainer</option>
+              </select>
+              <button data-testid="hire-save" className="btn-secondary" disabled={busy} onClick={() => save(true)} style={{ fontSize: 10, padding: '0 8px', marginLeft: 4 }}>Save as hired</button>
+              {hired ? <button data-testid="hire-undo" className="btn-ghost" disabled={busy} onClick={() => save(false)} style={{ fontSize: 10, padding: '0 6px' }}>not hired</button> : null}
+              <button className="btn-ghost" onClick={() => setOpen(false)} style={{ fontSize: 10, padding: '0 6px' }}>cancel</button>
+            </>}
+    </span>
+  )
+}
+
 export default function Outcomes({ active = false }) {
   const [proposals, setProposals] = useState([])
   const [loading, setLoading] = useState(false)
@@ -1003,6 +1043,10 @@ export default function Outcomes({ active = false }) {
                         <option value="polite">polite{p.reply_quality === 'polite' && p.reply_quality_source !== 'manual' ? ' (rule)' : ''}</option>
                         <option value="none">none</option>
                       </select>
+                    ) : null}
+                    {/* Task 22.6: the owner's manual hire record. Hired + contract value + type. */}
+                    {!isKb && p.id != null && (p.status === 'hired' || p.hired_at || p.client_reply_text || p.status === 'interviewing') ? (
+                      <HireControl p={p} onSaved={(u) => setProposals(ps => ps.map(x => (x.id === p.id ? { ...x, ...u } : x)))} />
                     ) : null}
                   </div>
                   {/* Client tier badge row — sourced from job_snapshot. Each

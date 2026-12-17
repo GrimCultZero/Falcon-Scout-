@@ -65,7 +65,7 @@ fn.decorator_list = []
 engine = create_engine(f"sqlite:///{Path(tempfile.mkdtemp(prefix='fs_bid_')) / 'scratch.db'}")
 Base.metadata.create_all(engine)
 ns = {"Session": Session, "engine": engine, "Job": Job, "Proposal": Proposal, "Generation": Generation, "HTTPException": HTTPException,
-      "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bs, "_letters_exp": __import__("letters_experiment"),
+      "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bs, "_fit": __import__("fit_spend"), "_letters_exp": __import__("letters_experiment"),
       "_is_invite_response": lambda t: False, "_serialize_proposal": lambda p: {"id": p.id}, "_snapshot_job": lambda j: "{}"}
 exec(compile(ast.Module(body=[fn], type_ignores=[]), "main_bid", "exec"), ns)
 submit = ns["record_proposal_submitted"]
@@ -247,7 +247,7 @@ for f in [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef)]
     for n in ast.walk(f):
         if (isinstance(n, ast.Attribute) and n.attr in names) or (isinstance(n, ast.Name) and n.id in names):
             users.add(f.name)
-check(users <= {"record_proposal_submitted", "bid_signals_card", "style_variants_card", "_ensure_job_columns"}, f"in api/main.py only the submit handler, the two cards and the migration touch them (found: {sorted(users)})")
+check(users <= {"record_proposal_submitted", "bid_signals_card", "style_variants_card", "_ensure_job_columns", "_fit_rows"}, f"in api/main.py only the submit handler, the two cards and the migration touch them (found: {sorted(users)})")
 jd = (ROOT / "frontend" / "src" / "components" / "JobDetail.jsx").read_text(encoding="utf-8")
 check(not re.search(r"boost_ladder_json|applicants_band|connects_bid|client_spend_band|title_has_audit|/bid-signals|/style-variants", jd), "JobDetail.jsx (the generator) never reads the snapshot columns or the cards' endpoints")
 sys.path.insert(0, str(ROOT / "api"))

@@ -60,12 +60,12 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   assert(plain.inserted === 'plain' && paras[paras.length - 1] === 'Artem' && /^I can audit your Google Ads account entirely by hand/.test(paras[paras.length - 2]), 'running account, no audit offer: the offer becomes the last paragraph before "Artem"');
   assert(!/\$\d/.test(plain.text) && /within 1 working day/.test(plain.text) && /attaching a sample of a recent Google Ads audit/.test(plain.text), '…price-free when the posting did not ask, with the 1-working-day turnaround and the sample');
   const priced = G.ensureRunningAccountAuditCta(letter, { postingText: post16684 + '\nThere is potential for a long-term collaboration if the initial takeover goes well.', asksRate: true });
-  assert(priced.inserted === 'priced+credit' && /\$300 flat/.test(priced.text) && /credited back if we move on to ongoing management/.test(priced.text), 'asked for a rate + ongoing signal: $300 flat and the fee credit');
+  assert(priced.inserted === 'priced+credit' && /\$150 flat/.test(priced.text) && /If we continue, the \$150 is credited, so the first month is \$550, then \$600 a month/.test(priced.text), 'asked for a rate + ongoing signal: $150 flat and the fee credit (22.1)');
   const pricedOnly = G.ensureRunningAccountAuditCta(letter, { postingText: post16684, asksRate: true });
-  assert(pricedOnly.inserted === 'priced' && !/credited back/.test(pricedOnly.text), 'no ongoing signal: no credit line');
+  assert(pricedOnly.inserted === 'priced' && !/is credited/.test(pricedOnly.text), 'no ongoing signal: no credit line');
   // the checks read the inserted paragraph as a complete offer
   const MANUAL = /\b(?:entirely|100\s?%|completely|fully|all)\s+manual(?:ly)?\b|\bmanual(?:ly)?\b[^.\n]{0,60}\bno\s+automat|\bby\s+hand\b[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\bby\s+hand\b|\bno\s+automat\w*[^.\n]{0,60}\bmanual(?:ly)?\b/i;
-  const COMPLIMENTARY = /\b(?:complimentary|credit(?:ed)?\s+(?:back|toward|against|off)|on\s+(?:me|the\s+house)|waive[d]?|no\s+charge|free)\b[^.\n]{0,70}\b(?:if|when|once|should)\b[^.\n]{0,50}\b(?:work(?:ing)?\s+together|ongoing|continu(?:e|ing)|hire|retain|management|partner)\b/i;
+  const COMPLIMENTARY = /\b(?:complimentary|credit(?:ed)?\s+(?:back|toward|against|off)|on\s+(?:me|the\s+house)|waive[d]?|no\s+charge|free)\b[^.\n]{0,70}\b(?:if|when|once|should)\b[^.\n]{0,50}\b(?:work(?:ing)?\s+together|ongoing|continu(?:e|ing)|hire|retain|management|partner)\b|\bif\s+we\s+continue\b[^.\n]{0,40}\bcredit(?:ed)?\b/i;
   const src = fs.readFileSync(SRC, 'utf8').replace(/\r\n/g, '\n');
   assert(src.includes(MANUAL.source) && MANUAL.test(plain.text) && MANUAL.test(priced.text), 'both versions satisfy _MANUAL_AUDIT_CLAIM_RE (copied here verbatim, checked against the source)');
   assert(src.includes(COMPLIMENTARY.source.slice(0, 120)) && COMPLIMENTARY.test(priced.text), 'the credit line satisfies _DRAFT_COMPLIMENTARY_RE');

@@ -65,7 +65,7 @@ def lift(name):
 engine = create_engine(f"sqlite:///{Path(tempfile.mkdtemp(prefix='fs_gen_')) / 'scratch.db'}")
 Base.metadata.create_all(engine)
 ns = {"Session": Session, "engine": engine, "Job": Job, "Proposal": Proposal, "Generation": Generation, "HTTPException": HTTPException,
-      "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bids, "_letters_exp": __import__("letters_experiment"), "_is_invite_response": lambda t: False,
+      "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bids, "_fit": __import__("fit_spend"), "_letters_exp": __import__("letters_experiment"), "_is_invite_response": lambda t: False,
       "_serialize_proposal": lambda p: {"id": p.id}, "_snapshot_job": lambda j: "{}", "_get_ai_provider": lambda: "cli"}
 exec(compile(ast.Module(body=[lift("record_generation"), lift("record_proposal_submitted"), lift("generation_stats")], type_ignores=[]), "main_gen", "exec"), ns)
 record, submit, stats = ns["record_generation"], ns["record_proposal_submitted"], ns["generation_stats"]

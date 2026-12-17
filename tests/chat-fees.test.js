@@ -24,7 +24,7 @@ const DATA = path.join(__dirname, '.letters.json');
 (async () => {
   const G = await import(pathToFileURL(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'letterGuards.js')).href);
   const P = 'Google Ads Specialist for Brand Search. Audit and optimize our existing branded search campaign. Share your estimated pricing for an audit and optimization.';
-  const audit = 'I can run a full audit of your Google Ads account within 1 working day, done entirely by hand. $300 flat, and if we end up working together, the audit fee is credited back.';
+  const audit = 'I can run a full audit of your Google Ads account within 1 working day, done entirely by hand. $150 flat, and if we end up working together, the audit fee is credited back.';
 
   // ── the note ──────────────────────────────────────────────────────────────
   const l17799 = `${audit}\n\nIf you want ongoing optimization after the audit, implementing the fixes, managing the campaigns, testing new branded queries as you scale, I work at $30/hr or $1,500/month flat retainer depending on ad spend and scope.\n\nArtem`;
@@ -38,15 +38,15 @@ const DATA = path.join(__dirname, '.letters.json');
   assert(G.findOffStandardOngoingFee(`${audit} Ongoing management: $800 - $1,200/month depending on scope.`, { postingText: P })?.figures[0] === '$800 - $1,200/month',
     'a fee quoted as a range is flagged ("never a range")');
   assert(G.findOffStandardOngoingFee('My rate for ongoing management is $35/hr, inside your posted range.', { postingText: P }) === null,
-    'no $300 audit in the letter: an hourly bid on an hourly contract is left alone');
+    'no $150 audit in the letter: an hourly bid on an hourly contract is left alone');
   assert(G.findOffStandardOngoingFee(l17799, { postingText: 'Technical SEO audit for our Shopify store.' }) === null, 'not a Google Ads posting: no note');
   assert(G.findOffStandardOngoingFee(`${audit} The SEO optimization retainer is $1,050/month.`, { postingText: P }) === null, "SEO's fixed $1,050/month passes too");
 
   // ── one statement of the fees, and it agrees with the generator ──────────
   const feesLine = (src.match(/const ARTEM_FIXED_FEES = '([^\n]+)'\n/) || [])[1] || '';
-  assert(/\$700 for the first month/.test(feesLine) && /then \$600\/month/.test(feesLine) && /never a range, and never an hourly rate unless the client asks for one/.test(feesLine)
-    && /\$300 flat/.test(feesLine) && /\$1,050\/month/.test(feesLine), 'ARTEM_FIXED_FEES: $300 audit, $700 then $600/month (never a range; hourly only when asked, Task 21.2), SEO $700 within $1,050/month');
-  assert(src.includes("const CORRECT_FEE = '$700 for the first month, then $600/month'") && /FIXED TWO-TIER MONTHLY FEE — \$700 for the first \(setup\) month, \$600\/month after that/.test(src),
+  assert(/\$550 for the first month/.test(feesLine) && /then \$600\/month/.test(feesLine) && /never a range, and never an hourly rate unless the client asks for one/.test(feesLine)
+    && /\$150 flat/.test(feesLine) && /\$550/.test(feesLine) && /\$1,050\/month/.test(feesLine), 'ARTEM_FIXED_FEES: $150 audit (22.1), $550 then $600/month (never a range; hourly only when asked, Task 21.2), SEO $700 within $1,050/month');
+  assert(src.includes("const CORRECT_FEE = '$550 for the first month (the $150 audit is credited in full), then $600/month'") && /FIXED TWO-TIER MONTHLY FEE — \$550 for the first \(setup\) month after the \$150 audit/.test(src),
     '…the same figures _forceFixOngoingFee and the generator prompt already use');
   assert(/`• FIXED FEES — exactly these when pricing is asked for \(retainers first\): \$\{ARTEM_FIXED_FEES\}`/.test(src) && !/LANDING-PAGE TURNAROUND and MONTHLY RETAINER: not fixed/.test(src),
     'facts block: the fixed fees, and no more "MONTHLY RETAINER: not fixed — roughly $800–$2,500/mo" for Google Ads');

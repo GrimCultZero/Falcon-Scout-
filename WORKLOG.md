@@ -11962,3 +11962,16 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   written (fewer than 2 bridged facts).
 - Owner decision after the report: keep the bridge rule strict (no badge or other weak kind counts as a fact), accepting
   that 9 of 55 agencies get no chain and 38 of 55 only one wave. Recorded in DESIGN.md 25, "How P9 built it".
+
+## 2026-12-16/17 - Task 22: fit and spend (branch feature/fit-and-spend)
+- Built in two sessions (the first hit the usage limit with everything uncommitted; the second finished it). Design: DESIGN.md 28.
+- Audit price $150 (credited, $550 then $600) everywhere the old $300 was a live price; `audit_price` recorded per letter.
+- Fit warning panel (Crowded / Must-have / Execution-only) with "Write anyway"; analyser cap 4 on a missing must-have. Warnings fire on
+  48 of 219 recent proposals, 1 of them with a reply (crowded). Auditor answers: Hear4U keeps the principled intent rule (the real
+  faults there are caught by lectureOpener, verified); Google+Meta together / non-English team warn; "proven SEO" next to GEO does not.
+- Connects chip, per-job Connects and planned bid, weekly Connects table. Time-to-apply and boosted backfilled into the LIVE DB
+  (491 proposals) after a fresh backup; applicants <50 vs 50+ reply rates 8-15% vs 2.4%; boosted 9.5% vs not boosted 2.4%.
+- Gotchas: tests grep source text, so keep `ARTEM_FIXED_FEES` one string literal and avoid apostrophes in single-quoted prompt
+  strings; Python tests lift handlers from main.py and need `_fit` / `_scrub_stale_facts` in their namespaces; `test_country_codes`
+  fails on live data (25 unknown 3-letter countries), unrelated to this task.
+- Proof on a scratch copy through the CLI bridge: 14 `/claude` calls for 7 letters plus classifications. The live dist was not rebuilt.

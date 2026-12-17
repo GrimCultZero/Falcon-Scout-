@@ -12,7 +12,7 @@
 // functions: JobDetail.jsx wraps them to record telemetry.
 
 import { casesMentioned, CASE_BY_ID } from './caseLedger.js'
-import { postingIsBuildNoAudit } from './lettersV2.js'
+import { postingIsBuildNoAudit, intentBlocksAudit } from './lettersV2.js'
 
 // ── call offers ──────────────────────────────────────────────────────────────
 // Offer shapes only. A bare "call" is nearly always a phone-call CONVERSION in
@@ -271,7 +271,8 @@ const _SEO_PLAN_RE = /\b(?:seo\s+(?:promotion\s+)?plan|seo\s+roadmap|promotion\s
 // The audit being OFFERED: its fixed price and the word "audit" in the same
 // sentence. "$300/month" is an ad budget and "$700 first month" is the
 // retainer, so neither counts.
-const _PPC_AUDIT_OFFER_RE = /\$300\b(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)))[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\$300\b(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)))/i
+// 22.1: $150 since 2026-12-16 ($300 before; an old letter is still read)
+const _PPC_AUDIT_OFFER_RE = /\$(?:150|300)\b(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)))[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\$(?:150|300)\b(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)))/i
 const _SEO_AUDIT_OFFER_RE = /\$700\b(?!\s*(?:\/|per\b|a\s+(?:mo|month))|[^.\n]{0,30}\b(?:first|1st|setup|set-up)\s+month)[^.\n]{0,60}\baudit\b|\b(?:seo|technical|site)\s+audit\b[^.\n]{0,60}\$700\b/i
 // Artem's own wording — the most-used sample sentences in his sent letters
 // (33 and 9 uses respectively).
@@ -500,6 +501,8 @@ export function ensureAuditSampleMention(text, { postingLower = '' } = {}) {
   if (postingLower && ALREADY_AUDITED_RE.test(postingLower)) return none
   // Task 20.3: a build posting that does not ask for an audit never gets an audit sample line added
   if (postingLower && postingIsBuildNoAudit(postingLower)) return none
+  // 22.4: a fix / launch / unasked-quote posting never gets an audit sample line added
+  if (postingLower && intentBlocksAudit(postingLower)) return none
   const paras = src.split(/\n\s*\n/)
   const ppcIdx = paras.findIndex(p => _PPC_AUDIT_OFFER_RE.test(p))
   const seoIdx = paras.findIndex(p => _SEO_AUDIT_OFFER_RE.test(p))
@@ -764,8 +767,8 @@ export const AUDIT_ONLY_NO_ONGOING_RE = /\b(?:one[\s-]?time|one[\s-]?off|single|
 // where it sits is auditOfferNotClosingCta's business, not a rewrite.
 export const RUNNING_ACCOUNT_AUDIT_CTA = {
   plain: 'I can audit your Google Ads account entirely by hand, with no automated tools or templated reports, delivered within 1 working day.',
-  priced: 'I can audit your Google Ads account for $300 flat, entirely by hand with no automated tools or templated reports, delivered within 1 working day.',
-  credit: 'The audit fee is credited back if we move on to ongoing management.',
+  priced: 'I can audit your Google Ads account for $150 flat, entirely by hand with no automated tools or templated reports, delivered within 1 working day.',
+  credit: 'If we continue, the $150 is credited, so the first month is $550, then $600 a month.',
 }
 const _PPC_POSTING_RE = /\b(?:google\s+ads?|adwords|ppc|pmax|performance\s+max|google\s+shopping|paid\s+search)\b/i
 // An audit OFFER in the letter, any wording — each shape from a letter Artem sent
@@ -780,6 +783,7 @@ export function ensureRunningAccountAuditCta(text, { postingText = '', asksRate 
   const post = String(postingText || '')
   if (!src.trim() || !_PPC_POSTING_RE.test(post) || !postingHasRunningAccount(post)) return none
   if (postingIsBuildNoAudit(post)) return none   // Task 20.3: no audit added to a build posting
+  if (intentBlocksAudit(post)) return none       // 22.4: the client buys fixes / a launch / a quote, not an audit
   if (ALREADY_AUDITED_RE.test(post.toLowerCase()) || _LETTER_OFFERS_AUDIT_RE.test(src) || _SAMPLE_MENTION_RE.test(src)) return none
   const ongoing = ONGOING_SIGNAL_RE.test(post) && !AUDIT_ONLY_NO_ONGOING_RE.test(post)
   const para = asksRate
@@ -809,7 +813,7 @@ export const AUDIT_OFFER_LEAD = 'I can run a full audit of your Google Ads accou
 // audit", "can have a full review of your account back to you", and a labelled
 // offer ("Google Ads audit (1 working day, $300 flat): …").
 const _AUDIT_OFFER_SENTENCE_RE = /\b(?:i\s+(?:can|could|will|would)|i['’](?:d|ll)|happy\s+to|ready\s+to|glad\s+to)\b[^.!?\n]{0,60}\b(?:audit|review\s+of\s+your\s+(?:google\s+ads\s+)?account)\b|\b(?:i\s+(?:can|could|will|would)|i['’](?:d|ll))\s+(?:do|deliver|complete|run|have|get|turn\s+around)\s+(?:it|this|that|one)\b|\b(?:starting|start)\s+(?:on|with)\s+(?:a|an|the)\s+(?:[\w-]+\s+){0,2}audit\b|\bcan\s+have\s+(?:a|an|the)\s+(?:[\w-]+\s+){0,2}(?:audit|review)\b|^[ \t]*(?:(?:google\s+ads|ppc|account|full)\s+)*audit\s*(?:\([^)\n]{0,60}\))?\s*:/im
-const _PPC_AUDIT_PARA_RE = /\$300\b|\bgoogle\s+ads\s+audit|\bppc\s+audit|\b1\s+working\s+day\b/i
+const _PPC_AUDIT_PARA_RE = /\$(?:150|300)\b|\bgoogle\s+ads\s+audit|\bppc\s+audit|\b1\s+working\s+day\b/i
 const _SEO_AUDIT_RE = /\b(?:seo|technical)\s+(?:site\s+)?audit/i
 export function ensureAuditOfferLeads(text, { postingText = '' } = {}) {
   const src = String(text || '')
@@ -817,6 +821,7 @@ export function ensureAuditOfferLeads(text, { postingText = '' } = {}) {
   if (!src.trim() || _AUDIT_OFFER_SENTENCE_RE.test(src)) return none
   if (_LAUNCH_ONLY_RE.test(blankNegatedLaunch(String(postingText || '')))) return none
   if (postingText && postingIsBuildNoAudit(postingText)) return none   // Task 20.3
+  if (postingText && intentBlocksAudit(postingText)) return none       // 22.4
   const paras = src.split(/\n\s*\n/)
   let idx = -1
   for (let i = paras.length - 1; i >= 0; i--) {
@@ -981,7 +986,7 @@ const _BUDGET_BEFORE_RE = /\b(?:budgets?|spend(?:ing)?|spent|managed|from|revenu
 export function findOffStandardOngoingFee(letter, { postingText = '' } = {}) {
   const t = String(letter || '')
   if (!/\b(?:google\s+ads|adwords|ppc|pmax|performance\s+max|search\s+campaigns?|shopping\s+(?:ads|campaigns?))\b/i.test(postingText)) return null
-  if (!/\$300\b/.test(t) || !/\baudit\b/i.test(t)) return null
+  if (!/\$(?:150|300)\b/.test(t) || !/\baudit\b/i.test(t)) return null   // 22.1: $150 since 2026-12-16
   for (const line of t.split('\n')) {
     for (const { text: s } of _sentencePieces(line)) {
       if (!_ONGOING_FEE_CTX_RE.test(s)) continue
@@ -991,7 +996,7 @@ export function findOffStandardOngoingFee(letter, { postingText = '' } = {}) {
         if (_BUDGET_AFTER_RE.test(after) || _BUDGET_BEFORE_RE.test(before)) continue
         const n = parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1)
         // hourly: never; a range: never ("never a range"); otherwise the fixed figures
-        if (m[4] || m[3] || (n !== 600 && n !== 700 && n !== 1050)) off.push(m[0].trim())
+        if (m[4] || m[3] || (n !== 550 && n !== 600 && n !== 700 && n !== 1050)) off.push(m[0].trim())   // 22.1: $550 = first month after the $150 audit
       }
       if (off.length) return { sentence: s.trim(), figures: off }
     }
