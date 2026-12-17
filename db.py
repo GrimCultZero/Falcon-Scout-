@@ -314,6 +314,13 @@ class Proposal(Base):
     reply_quality        = Column(String, nullable=True)    # "qualified" | "polite" | "none"
     reply_quality_source = Column(String, nullable=True)    # "auto" | "manual"
     reply_first_sentence = Column(Text, nullable=True)      # first substantive sentence of the first reply
+    # Task 22 (record-only, api/fit_spend.py): the Google Ads audit price the letter offered (150 / 300), whether the
+    # owner wrote it past a fit warning ("Write anyway") and which warnings showed; the owner's manual hire record
+    audit_price          = Column(Integer, nullable=True)
+    fit_override         = Column(Boolean, nullable=True)
+    fit_warnings         = Column(String, nullable=True)    # comma-joined codes: crowded, must_have, exec_below_floor, connects_over
+    contract_type        = Column(String, nullable=True)    # "hourly" | "fixed" | "retainer" (with contract_value)
+    hired_at             = Column(DateTime, nullable=True)  # when the owner marked it Hired
     created_at         = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at         = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -369,6 +376,9 @@ class Generation(Base):
     variant_reason     = Column(String, nullable=True)   # Task 19.2: "alternation" | "multi_part"
     observation_source = Column(String, nullable=True)
     first_line_rule    = Column(Integer, nullable=True)
+    audit_price        = Column(Integer, nullable=True)  # Task 22: the Google Ads audit price the letter offers (150 / 300)
+    fit_override       = Column(Boolean, nullable=True)  # Task 22: written past a fit warning ("Write anyway")
+    fit_warnings       = Column(String, nullable=True)   # Task 22: the warning codes the panel showed
     proposal_id     = Column(Integer, nullable=True, index=True)
     edit_ratio      = Column(Float, nullable=True)
 

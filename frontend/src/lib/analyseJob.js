@@ -13,10 +13,11 @@
 //   rulesForAnalyser   (allRules) -> the analyser-scoped rules (JobDetail.jsx); required
 import { testWeekActive, priceEvidence, testWeekRateLine, testWeekFlags, testWeekPromptBlock, testWeekGuard } from './priceEvidence.js'
 import { geoVerdict, geoPromptValue } from './geoEvidence.js'
-import { scrubRetiredCases } from './caseLedger.js'
+import { scrubStaleFacts } from './caseLedger.js'
 import { SONNET_MODEL } from './models.js'
 import { paymentFlag, paymentRisk, competitionFlags, applyClientRiskGuards, cleanKeyPoints, highRiskCountriesLabel } from './clientRisk.js'
 import { applyLiveSessionGuard } from './liveSession.js'
+import { mustHaveMisses, MUST_HAVE_SCORE_CAP } from './fitWarnings.js'
 import { postingAsksChatbot, CHATBOT_ANALYSER_FLAG, postingLane, PPC_RATE_FLOOR, SEO_RATE_FLOOR, WEB_DEV_RATE_FLOOR } from './lettersV2.js'
 
 export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, deps = {} } = {}) {
@@ -77,7 +78,7 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
     }
   } catch {}
   // 21.4 (owner, 2026-12-16): a retired case (Casa Eleganza) still sits in the live KB; the analyser never sees it
-  rulesText = scrubRetiredCases(rulesText); coreContextText = scrubRetiredCases(coreContextText); examplesText = scrubRetiredCases(examplesText)
+  rulesText = scrubStaleFacts(rulesText); coreContextText = scrubStaleFacts(coreContextText); examplesText = scrubStaleFacts(examplesText)   // 22.1 / 22.5: + stale facts
 
   // Prefer the full description scraped by the enricher; the Telegram bot's
   // posting often truncates with "..." so description_snippet is unreliable.
@@ -120,7 +121,7 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   const _testWeek = testWeekActive(_twCfg)
   const _twUntil = _twCfg && _twCfg.test_week ? _twCfg.test_week.until : null
   const _twEv = _testWeek ? priceEvidence(job, _rateFloor) : null
-  // PPC / GOOGLE ADS ACCOUNT AUDIT jobs are sold as a FIXED $300 / 1-working-day
+  // PPC / GOOGLE ADS ACCOUNT AUDIT jobs are sold as a FIXED $150 (22.1, was $300) / 1-working-day
   // deliverable — NOT an hourly engagement. So the hourly floor is irrelevant here and
   // a low posted ceiling or low client avg must NOT count against the job, and
   // "short-term / part-time / one-off" is the NATURE of an audit, not a risk.
@@ -136,9 +137,9 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   // ongoing MANAGEMENT job that merely lists "audit" as one bullet among
   // many initial deliverables (e.g. "Audit of Google Ads, GA4..." inside
   // an 8-item deliverables list) false-positives as if the WHOLE job were
-  // Artem's fixed $300/1-day audit product. Confirmed on job 10312 — the
+  // Artem's fixed $150/1-day audit product. Confirmed on job 10312 — the
   // model itself flagged the contradiction ("the mandatory audit flag
-  // fired incorrectly... this is a MANAGEMENT ENGAGEMENT, not the $300
+  // fired incorrectly... this is a MANAGEMENT ENGAGEMENT, not the $150
   // fixed 1-day audit deliverable") but the mandatory-flag text still
   // got forced into the reasons, and the verdict-override fix from job
   // 9522 still fired, overriding a verdict that should have weighed the
@@ -169,8 +170,12 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   const _isPpcAuditJob = _PPC_AUDIT_JOB_RE.test([job.title || '', job.category || '', job.keywords || '', fullDescription].join('\n'))
     && !(_ONGOING_MGMT_NOT_AUDIT_RE.test(fullDescription) && !/\baudit\b/i.test(job.title || ''))
   const mandatoryFlags = []
+  // Task 22.2: a must-have the posting REQUIRES that Artem does not offer (the fit panel's phrase table).
+  // The flag leads; the score is capped at 4 in code after the model answers (applyMustHaveGuard).
+  const _mustHave = mustHaveMisses([job.title, job.description_full || job.description_snippet || job.raw_message || ''].join('\n'), job)
+  if (_mustHave.length) mandatoryFlags.push(`${mustHaveFlag(_mustHave)} — the posting requires it and Artem does not offer it. Put this flag FIRST in "flags", and the score is AT MOST ${MUST_HAVE_SCORE_CAP} (verdict SKIP or MAYBE, never APPLY).`)
   if (_isPpcAuditJob) {
-    mandatoryFlags.push(`PPC / GOOGLE ADS ACCOUNT AUDIT — this is Artem's STANDARD productised deliverable: FIXED $300, delivered in 1 working day, with his Google Ads audit samples attached. Because it is a FIXED-FEE deliverable and NOT an hourly engagement, the hourly rate floor DOES NOT APPLY: do NOT deduct points for a low posted hourly ceiling or a low client historical avg rate, and do NOT raise any rate-floor-risk flag. "Short-term", "part-time", "small project" and "one-off" describe the NATURE of an audit — treat them as EXPECTED and NEUTRAL, never as negatives or scope-creep risk. This job type is always worth applying to: verdict APPLY and score 7-9 unless one of the four HARD disqualifiers genuinely applies.`)
+    mandatoryFlags.push(`PPC / GOOGLE ADS ACCOUNT AUDIT — this is Artem's STANDARD productised deliverable: FIXED $150 (owner price test since 2026-12-16, credited in full if management follows), delivered in 1 working day, with his Google Ads audit samples attached. Because it is a FIXED-FEE deliverable and NOT an hourly engagement, the hourly rate floor DOES NOT APPLY: do NOT deduct points for a low posted hourly ceiling or a low client historical avg rate, and do NOT raise any rate-floor-risk flag. "Short-term", "part-time", "small project" and "one-off" describe the NATURE of an audit — treat them as EXPECTED and NEUTRAL, never as negatives or scope-creep risk. This job type is always worth applying to: verdict APPLY and score 7-9 unless one of the four HARD disqualifiers genuinely applies.`)
   } else if (_avgRate > 0 && _avgRate < _rateFloor && (Number(job.hourly_rate_max) || 0) >= _rateFloor) {
     // POSTED RATE CLEARS THE FLOOR (owner correction, 2026-08-28, job 13621):
     // the avg-rate rule below treats client payment history as a stronger
@@ -323,7 +328,7 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
 
 ARTEM'S UPWORK PROFILE (real, verified data — use this to assess fit):
 - Location: Kharkiv, Ukraine (UTC+3). Ukraine IS in Europe — "Location: Europe" or "Location: Eastern Europe" preferred qualifications are NOT a mismatch. Not US, not India. Cannot work under US-only geo restrictions.
-- Job Success Score: 95% — Top Rated badge. This is a strong trust signal; raises his competitiveness in crowded pools.
+- Job Success Score: 100% — Top Rated Plus badge (owner, 2026-12-16). This is a strong trust signal; raises his competitiveness in crowded pools.
 - Total earnings: $100K+. Completed 68 jobs, 2,509 hours logged.
 - Associated agency ITForce: 97% JSS, 3,102 hours — additional credibility signal for agency/team jobs.
 - Rate: $30/hr floor for Google Ads / PPC work; $35/hr floor for SEO work; $40/hr floor for WEB-DEVELOPMENT work (WordPress/Shopify/OpenCart/custom modules — his developer rate is higher). Retainers come first for Ads and SEO (Google Ads $700 then $600/month, SEO $1,050/month); web development has no retainer. The job-specific floor for THIS posting is stated in the rate line above — use that number. Recent contracts ran at $35-40/hr; one at $50/hr. For strategy/audit-only work he has charged $700-1,645 fixed. He is NOT a $10-20/hr generalist — price him accordingly.
@@ -341,7 +346,7 @@ CORE EXPERTISE (strong fit — score these 7-10 if scope matches):
 - Web Development (ecommerce platforms): Shopify store setup, theme customization, app integration, SEO-optimized builds. WordPress/WooCommerce site development, plugin/theme work, performance optimization. OpenCart store builds with CRM integration (KeepinCRM bidirectional sync), bilingual SEO, analytics setup. Full-scope delivery: architecture → development → GA4/GTM → technical SEO. Proven cases — OpenCart: GKit (branded fashion store, KeepinCRM + dual-language SEO), SMASH (streetwear — custom theme + Lucky Box gamification module, +217% revenue), Game-X (PC-hardware store — custom Configurator + Compatibility Engine + Smart Cart modules, +34% conversion); Shopify: no Shopify case with figures on record (live Shopify stores casaeleganza.com and paramusmegafurniture.com only, as plain links). Game-X is proof only for a computer / electronics / tech store. Game-X proves complex custom-module/backend work, not just theming; Casa Eleganza is DIRECT Shopify proof for US ecommerce/furniture/luxury builds. Score 7-10 when scope is ecommerce platform work on Shopify / WordPress / WooCommerce / OpenCart.
 
 PROVEN RESULTS (use these to judge vertical fit — if the job is in one of these verticals, it's a stronger match):
-- Medical/YMYL SEO: +1,861% organic traffic, +14,342% conversions (Derma Solution case study — attached in profile).
+- Medical/YMYL SEO: +1,861% organic search users (357 → 7,001, Sep–Oct 2022 vs 2023) and +14,342% conversions from organic channels (Derma Solution case study, attached as PDF).
 - Local service ads: -92% Cost-Per-Lead, +1,405% conversions.
 - Ecommerce: +693% revenue via Technical SEO + PMax.
 - Shopify / ecommerce store builds: no Shopify case with figures on record. SMASH (streetwear / fashion) and GKit (branded store, bilingual SEO, CRM) are OpenCart builds whose skills transfer; Game-X only for a computer / electronics store.
@@ -356,19 +361,19 @@ WEAK FIT / SCORE LOWER for:
 - Custom software engineering (React SPA, Node.js API, mobile app, SaaS platform, blockchain) — IT Force scope is CMS/ecommerce platforms, not custom application development. Score 2-4, not 0.
 
 COMPETITIVE POSITIONING:
-- In pools of 20-50 applicants for generic SEO/PPC work, Artem's Top Rated + Premier Partner + $100K+ profile stands out — don't over-penalise for applicant count unless the scope is clearly misaligned.
-- For audit-first or one-off deliverable jobs, his $700 fixed SEO audit and $300 fixed Google Ads / PPC account audit (1 working day) price points are competitive and proven.
+- In pools of 20-50 applicants for generic SEO/PPC work, Artem's Top Rated Plus + 100% JSS + Premier Partner + $100K+ profile stands out — don't over-penalise for applicant count unless the scope is clearly misaligned.
+- For audit-first or one-off deliverable jobs, his $700 fixed SEO audit and $150 fixed Google Ads / PPC account audit (1 working day, credited in full if management follows) price points are competitive and proven.
 
 PPC / GOOGLE ADS ACCOUNT AUDIT JOBS — ALWAYS APPLICABLE (mandatory; overrides the rate rules):
-When the core ask is a Google Ads / PPC account AUDIT, REVIEW, assessment, health check or "analyse our campaigns", this is Artem's productised flagship deliverable: a FIXED $300 audit delivered in 1 working day, with real Google Ads audit samples attached. Treat it as follows:
-- THE HOURLY RATE FLOOR DOES NOT APPLY. It is a fixed-fee deliverable, not an hourly engagement. A low posted hourly range (even $10-25/hr) and a low client historical avg rate are NOT reasons to deduct points, cap the verdict, or raise rate-floor risk. Do not compute an effective hourly against the posted range — the price is $300 flat regardless of what the posting advertises hourly.
+When the core ask is a Google Ads / PPC account AUDIT, REVIEW, assessment, health check or "analyse our campaigns", this is Artem's productised flagship deliverable: a FIXED $150 audit delivered in 1 working day, with real Google Ads audit samples attached. Treat it as follows:
+- THE HOURLY RATE FLOOR DOES NOT APPLY. It is a fixed-fee deliverable, not an hourly engagement. A low posted hourly range (even $10-25/hr) and a low client historical avg rate are NOT reasons to deduct points, cap the verdict, or raise rate-floor risk. Do not compute an effective hourly against the posted range — the price is $150 flat regardless of what the posting advertises hourly.
 - "SHORT-TERM" / "PART-TIME" / "ONE-OFF" / "SMALL PROJECT" IS THE NATURE OF AN AUDIT — it is exactly what Artem wants here. Never treat those words as a negative, as "scope-creep risk", or as evidence the client wants cheap ongoing hourly support. An audit IS a short, bounded, one-off deliverable.
 - These jobs are cheap to win, fast to deliver, and frequently convert into ongoing management afterwards — the audit is the door-opener. Applying is nearly always correct.
 - VERDICT: APPLY, score 7-9. Only a genuine HARD disqualifier (US-only geo lock, already-hired, unverified payment from a high-risk country) may pull it below that. ONE exception: if the posting REQUIRES a live session (call, screen-share, training session, "present in a call"), the verdict is MAYBE, score at most 6 — never APPLY (owner policy 2026-11-25). Client quality concerns (few reviews, modest spend) are a flag at most, never a SKIP on their own — the downside is capped at one small fixed fee.
 - For web development BUILD jobs (Shopify/WordPress/OpenCart, from-scratch/new site), the differentiator is full-scope delivery: most web devs hand off to a separate SEO person; IT Force delivers build + SEO architecture + analytics in one engagement — cite this as the edge. BUT for MAINTENANCE / CHANGES / FIX jobs on an EXISTING store (theme tweaks, adjustments, fixing issues), the client hired a developer, not an SEO — the edge is dev RELIABILITY (careful theme work, test-before-deploy, doesn't break existing functionality/tracking), NOT an SEO/ranking pitch. Don't force the SEO angle where it wasn't asked for.
 
 AGENCY / WHITE-LABEL REQUIREMENT (mandatory — an explicit "agency" ask is NOT a disqualifier):
-Artem is a Top Rated individual freelancer BUT delivers through his associated agency IT Force (97% JSS, 3,102 hours — a ~20-person web-development team). So when a posting explicitly requires an AGENCY, a "white-label partner", "Talent Type: Agency", a named account owner, ongoing delivery capacity, or subcontracting structure, that is NOT a structure mismatch and NOT a reason to skip — IT Force IS that agency and is presented as the delivery partner. Judge these jobs on SCOPE + RATE like any other job, never on "Artem is solo":
+Artem is a Top Rated Plus (100% Job Success) individual freelancer BUT delivers through his associated agency IT Force (97% JSS, 3,102 hours — a ~20-person web-development team). So when a posting explicitly requires an AGENCY, a "white-label partner", "Talent Type: Agency", a named account owner, ongoing delivery capacity, or subcontracting structure, that is NOT a structure mismatch and NOT a reason to skip — IT Force IS that agency and is presented as the delivery partner. Judge these jobs on SCOPE + RATE like any other job, never on "Artem is solo":
 - If the agency/white-label work sits in Artem's core delivery lane (WordPress / WooCommerce / Shopify / OpenCart build & development, ecommerce, technical SEO, Google Ads), score it on scope strength — it can be MAYBE or APPLY (5-8), NOT a 2/10. His web-dev cases (SMASH, Game-X, GKit) ARE exactly the white-label proof these clients ask for. Bias toward applying when the core scope matches.
 - Screening questions about agency track record, white-label client count, weekly capacity, or a named point of contact are ANSWERABLE via IT Force — they do NOT trigger the EXPLICIT PROOF REQUIREMENT skip below, and they do NOT force a 2-4. Do not call the agency structure an "unbridgeable gap".
 - Only down-score for reasons that apply to ANY job: a genuine rate problem (judge by the ceiling/avg per the rate rules — soft flag + −1, not a skip unless it truly computes below floor) or a genuine SCOPE-BREADTH gap where the PRIMARY need is work Artem/IT Force does not do (native mobile apps, custom enterprise API/ERP integration, React SPA / SaaS engineering). Those are the real signals — the agency label itself is not.
@@ -417,7 +422,7 @@ A flat fixed-price budget is a DOLLAR AMOUNT, not a rate. NEVER directly compare
 - CHECK THE HOURS ESTIMATE BEFORE TRUSTING IT (mandatory; job 21650, 2026-11-02: a $250 Wix job asking for a full technical audit, Wix SEO setup, redirect/canonical/schema review, image and script review, Core Web Vitals work, implementation of fixes and a launch checklist was scored "about 6-8h, so $31-42/hr, at or above his floor"; the 6-8h was a guess, and the real scope is 12-20h, about $12-20/hr):
     • The bands above are for ONE deliverable. Count the distinct workstreams the posting lists and ADD them. A posting that lists five or more workstreams, or says "implementation of fixes" / "implement" on a platform with limited control, belongs at the top of the range or above it, never in the smallest band that fits one line of the list.
     • State the estimate as a RANGE and compute the effective rate at BOTH ends. Say "at or above his floor" only when the HIGH-hours end clears it. If only the low end clears it, write that the job clears the floor "only if the scope stays at the low end", and that is a flag, not a reason.
-    • Cross-check against Artem's own price. His technical SEO audit alone is a $700 flat price (KB). If an SEO fixed budget is below $700 and the scope contains that audit plus anything else, say so in one flag: "Budget $X is below Artem's own $700 price for the audit alone, and the scope adds ...". Do not invent a PPC equivalent: his $300 flat price is for a Google Ads account audit only.
+    • Cross-check against Artem's own price. His technical SEO audit alone is a $700 flat price (KB). If an SEO fixed budget is below $700 and the scope contains that audit plus anything else, say so in one flag: "Budget $X is below Artem's own $700 price for the audit alone, and the scope adds ...". Do not invent a PPC equivalent: his $150 flat price is for a Google Ads account audit only.
     • The hours are an ESTIMATE from the posting text. Label them "~" and "estimated"; never present them as known, and never use them to claim a rate is acceptable when you cannot back the number with the scope list.
 
 ANOMALOUS / IMPLAUSIBLE BUDGET RULE (mandatory — data-quality, not disqualifier): A budget figure that is implausibly large for the scope (e.g. tens of thousands of dollars for an SEO/PPC engagement), or a fixed lump-sum attached to an "ongoing" role, is almost always a CAPTURE ERROR or a placeholder — not a real client term. NEVER treat such a number as a fact, and NEVER let it drive the verdict. Specifically: do NOT call the job "unbiddable", "structurally incoherent", or skip it because the budget "doesn't make sense"; do NOT compute an effective rate from a clearly-bogus number; do NOT deduct points for it. A large budget, if anything, is a POSITIVE signal (well-funded, serious client). When the budget looks anomalous, add exactly ONE flag ("Budget figure $X looks anomalous — verify before bidding") and then score the job on SCOPE FIT, CLIENT QUALITY, and the client's historical hourly rate, treating the budget as effectively unspecified. A weird budget number is a reason to VERIFY, never a reason to SKIP a job whose scope and client otherwise fit.
@@ -488,7 +493,7 @@ SCORING RULE (mandatory):
 Respond ONLY with a JSON object. No markdown, no explanation, just the JSON:
 {"verdict":"APPLY","score":8,"summary":"brief fit summary","key_points":[{"text":"most important thing, 12 words or fewer","tone":"good"}],"reasons":["reason 1","reason 2","reason 3"],"flags":["flag 1"]}
 Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
-"key_points" is 2 to 4 items: the things that MOST decide this verdict, most important first, each one short and concrete with the real number or fact in it (for example "Interviewing 3 already, funnel filling", "$300 audit, his flagship deliverable", "Client spent $45K, 5.0 rating", "Pool of 50+ applicants"). tone is "good" for something that helps, "bad" for something that hurts or blocks, "warn" for a risk or a thing to verify. Do not repeat the summary; do not include minor details.`,
+"key_points" is 2 to 4 items: the things that MOST decide this verdict, most important first, each one short and concrete with the real number or fact in it (for example "Interviewing 3 already, funnel filling", "$150 audit, his flagship deliverable", "Client spent $45K, 5.0 rating", "Pool of 50+ applicants"). tone is "good" for something that helps, "bad" for something that hurts or blocks, "warn" for a risk or a thing to verify. Do not repeat the summary; do not include minor details.`,
       messages: [{ role: 'user', content: `Analyze this job:\n\n${jobSummary}` }],
     }),
   })
@@ -539,7 +544,7 @@ Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
       const _rateNoiseRe = /rate.?floor|budget.?tier|rate.?reject|rate.?pressure|historical avg rate|client'?s? avg(?:erage)? (?:hourly )?rate|avg rate \$?\d/i
       parsed.reasons = (Array.isArray(parsed.reasons) ? parsed.reasons : []).filter(r => !_rateNoiseRe.test(String(r)))
       parsed.flags = (Array.isArray(parsed.flags) ? parsed.flags : []).filter(f => !_rateNoiseRe.test(String(f)))
-      parsed.reasons.unshift("PPC/Google Ads account audit — Artem's fixed $300/1-working-day flagship deliverable; the hourly rate floor does not apply, and this job type is always worth applying to per standing policy.")
+      parsed.reasons.unshift("PPC/Google Ads account audit — Artem's fixed $150/1-working-day flagship deliverable; the hourly rate floor does not apply, and this job type is always worth applying to per standing policy.")
       parsed.flags.push('Verdict auto-corrected: analyser produced a rate-floor-based SKIP on a PPC/Google Ads audit job, which policy exempts from the rate floor entirely — overridden to APPLY.')
       parsed.verdict = 'APPLY'
       parsed.score = Math.max(Number(parsed.score) || 0, 7)
@@ -563,7 +568,33 @@ Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
     parsed = _lsg.parsed
     if (_lsg.events.length) _recordViolations('analyser', job?.id, _lsg.events)
   }
+  // Task 22.2: MUST-HAVE MISSING leads the flags and caps the score at 4. Runs after every other guard, so the
+  // PPC-audit override cannot lift it back.
+  if (_mustHave.length) {
+    const _mh = applyMustHaveGuard(parsed, _mustHave)
+    parsed = _mh.parsed
+    if (_mh.events.length) _recordViolations('analyser', job?.id, _mh.events)
+  }
   return { parsed, isPpcAuditJob: _isPpcAuditJob, durationMs: Date.now() - _t0 }
+}
+
+/** Task 22.2: "MUST-HAVE MISSING: <item>; <item>" */
+export function mustHaveFlag(misses) {
+  return `MUST-HAVE MISSING: ${(misses || []).map((m) => m.item).join('; ')}`
+}
+
+/** Task 22.2: the must-have line goes to the top of the flags (once) and the score is capped at 4; an APPLY becomes
+ *  MAYBE. Never raises a score; a lower verdict stays. */
+export function applyMustHaveGuard(parsed, misses) {
+  if (!misses || !misses.length || !parsed) return { parsed, events: [] }
+  const line = mustHaveFlag(misses)
+  const flags = (Array.isArray(parsed.flags) ? parsed.flags : []).filter((f) => !/^\s*MUST-HAVE MISSING\b/i.test(String(f)))
+  const score = Number(parsed.score)
+  const capped = Number.isFinite(score) && score > MUST_HAVE_SCORE_CAP
+  const verdict = String(parsed.verdict || '').toUpperCase() === 'APPLY' ? 'MAYBE' : parsed.verdict
+  const events = [`mustHaveMissing:${misses.map((m) => m.code).join('+')}`]
+  if (capped) events.push('mustHaveScoreCapped')
+  return { parsed: { ...parsed, flags: [line, ...flags], score: capped ? MUST_HAVE_SCORE_CAP : parsed.score, verdict }, events }
 }
 
 /** The body POST /jobs/{id}/analysis stores. The manual analyse and the catch-up scan both build it here, so a

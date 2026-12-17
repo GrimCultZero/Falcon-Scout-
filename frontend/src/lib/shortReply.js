@@ -21,7 +21,7 @@
 //
 // Every check here is RECORD-ONLY. The only text-changing steps on a Short reply are the ones every letter already
 // has (markdown / dash cleanup, the never-state-what-Artem-lacks strip, the placeholder gate) plus A.3.
-import { postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote, vaguePostingNote, postingIsVague, scopeItemsNote, shortMaxWords, buildPostingNote } from './lettersV2.js'
+import { classifyAdsIntent, adsIntentNote, postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote, vaguePostingNote, postingIsVague, scopeItemsNote, shortMaxWords, buildPostingNote } from './lettersV2.js'
 
 export const SHORT_MIN_WORDS = 60
 export const SHORT_MAX_WORDS = 110
@@ -129,7 +129,9 @@ const RULE_TEXT = {
  * The Short reply prompt. facts = buildArtemFactsBlock(...) + renderCaseFactsBlock() text from JobDetail (the same
  * facts the standard letter uses). screeningBlock = shortScreeningBlock(sq) or ''.
  */
-export function buildShortReplyPrompt({ title = '', postingText = '', rule, observation = '', instr = null, facts = '', kbRules = '', screeningBlock = '', hourlyMax = null }) {
+export function buildShortReplyPrompt({ title = '', postingText = '', rule, observation = '', instr = null, facts = '', kbRules = '', screeningBlock = '', hourlyMax = null, intentFallback = null }) {
+  // 22.4: the offer matches what the client is buying (review / fix / manage / launch / quote)
+  const intent = adsIntentNote(classifyAdsIntent(`${title}\n${postingText}`, { fallback: intentFallback }))
   // 17.1: a posting that pays under Artem's floor gets no hourly figure, a fixed price instead
   const subFloor = subFloorRateNote(hourlyMax, `${title}\n${postingText}`)
   const dq = directQuestions(postingText)
@@ -166,6 +168,8 @@ ${subFloor}` : ''}
 ${scope ? `${scope}
 
 ` : ''}${build ? `${build}
+
+` : ''}${intent ? `${intent}
 
 ` : ''}LENGTH CHECK: count the words of the reply before you answer; over ${maxWords}, cut (drop the proof line before anything else).${obs && rule === 1 ? ' With a price answer AND Artem\'s observation, leave the proof line out.' : ''}
 

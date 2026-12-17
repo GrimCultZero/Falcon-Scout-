@@ -66,8 +66,9 @@ assert(/GEO\/AEO \(AI SEARCH\) — APPROACH ONLY, NEVER A RESULT \(owner rule, 2
   'GEO/AEO has its own absolute system-prompt rule');
 assert(/There is NO measured result and NO confirmed case on record for GEO\/AEO/.test(src),
   'GEO/AEO: no measured result, no confirmed case, stated plainly');
-assert(/describe the APPROACH only: entity clarity, structured data\/schema markup, E-E-A-T signals/.test(src),
-  'GEO/AEO: approach described as entity clarity, schema, E-E-A-T, measurement method');
+assert(/describe the APPROACH only, in this order: crawl access .*OAI-SearchBot.*indexing, entity and business-fact consistency, answer-ready content, and a measured baseline/.test(src)
+  && /never imply that schema or FAQ markup alone gets a business cited/.test(src),
+  'GEO/AEO (22.7): approach = crawl access (OAI-SearchBot), indexing, entity consistency, answer-ready content, measured baseline; no schema-alone claim');
 assert(/If the posting asks directly for a GEO\/AEO result or example, say NOTHING about results: no apology, no "we're still gathering data", no disclaimer, no placeholder/.test(src),
   'GEO/AEO: if asked directly for a result, say nothing about results — no apology, no placeholder');
 
@@ -79,13 +80,13 @@ assert(/we take on a limited number of projects at a time, as a boutique, handcr
 
 // ── pricing ─────────────────────────────────────────────────────────────
 const feesLine = (src.match(/const ARTEM_FIXED_FEES = '([^\n]+)'\n/) || [])[1] || '';
-assert(/\$700 for the first month \(full setup, delivered within 5 working days/.test(feesLine), 'pricing: Google Ads $700 full setup, 5 working days');
+assert(/\$700 with no audit first; full setup, delivered within 5 working days/.test(feesLine), 'pricing: Google Ads $700 full setup, 5 working days');
 assert(/then a 3-week included support window, then \$600\/month/.test(feesLine), 'pricing: 3 weeks of support, then $600/month');
 assert(/Technical SEO: \$1,050\/month, all inclusive/.test(feesLine), 'pricing: SEO $1,050/month, all inclusive');
 assert(/White-label pricing is the SAME as direct pricing — never a markup or a discount for white-label work/.test(feesLine),
   'pricing: white-label price equals direct price');
 // unchanged from the prior commit — still passes with the new wording around it
-assert(/never a range, and never an hourly rate unless the client asks for one/.test(feesLine) && /\$300 flat/.test(feesLine), 'pricing: $300 audit kept, never a range, hourly only when the client asks (Task 21.2)');
+assert(/never a range, and never an hourly rate unless the client asks for one/.test(feesLine) && /\$150 flat/.test(feesLine) && /\$550/.test(feesLine) && /old price/.test(feesLine), 'pricing: $150 audit (22.1), $550 after it, never a range, hourly only when the client asks (Task 21.2)');
 
 console.log(bad ? `\n${bad} FAILURES` : '\nall pass');
 process.exit(bad ? 1 : 0);

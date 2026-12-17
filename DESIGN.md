@@ -3143,3 +3143,38 @@ The owner answered the eight Task 20 decisions. What they decided, and where it 
 - **Not touched on purpose:** the live DB. KB entries #477, #518, #521 and the sent-proposal entries #525, #545, #585, #749, and the
   `jobs.last_analysis_json` / `proposals` JSON, still name Casa Eleganza; the code scrubs it before it reaches a prompt. Editing them is an
   owner decision (a DB write, with a backup first).
+
+## 28. Fit and spend: audit price, fit warnings, Connects, ledger corrections, hires (Task 22, 2026-12-16/17)
+
+Branch `feature/fit-and-spend`. Everything here is **record-only or a warning the owner can override**; nothing blocks a letter for good.
+
+- **28.1 Audit price $150** (was $300, since 2026-12-16; credited in full on continuing: first month $550, then $600/mo). One string
+  (`ARTEM_FIXED_FEES` in `JobDetail.jsx`) plus the audit constants in `lettersV2.js`. The old price is named in the prompt as WRONG.
+  Allowed wording: "If we continue, the $150 is credited, so the first month is $550, then $600 a month." Every letter records
+  `audit_price` (150 / 300 / empty) on `generations` and `proposals` (`api/fit_spend.py: audit_price_offered`); an audit offered with no
+  figure after 2026-12-16 is recorded as 150. Dashboard "Fit and spend": "Audit $150 test since 2026-12-16: N letters, R replies".
+- **28.2 Fit warnings** (`frontend/src/lib/fitWarnings.js`, `FitPanel` in `JobDetail.jsx`): *Crowded* (50+ applicants; since Oct 1 such
+  proposals got 1 reply of 44), *Must-have you don't offer* (paid social AND Google, YouTube scaling, managed spend >= $100K, SEO
+  builder, GEO/AI-citation proof, large-site recovery, native-language, US-only), *Execution-only below the floor*. Generate, Redo,
+  Rescan & Re-write and Short reply wait for "Write anyway", which records `fit_override` + `fit_warnings` on the letter. The analyser gets
+  a mandatory "MUST-HAVE MISSING" line and its score is capped at 4 (never raised). Auditor answers applied: Google AND Meta required
+  together warns; a team with a non-English/Ukrainian language warns; "proven track record in SEO" next to GEO does NOT warn (only proven
+  GEO/AI-citation results); the managed-spend threshold stays at $100K+ until the owner gives the largest spend he can prove.
+  Patterns were swept over 3,053 jobs for false positives. On the 219 Oct-Dec proposals: crowded 43 (1 reply), must-have 6 (0 replies),
+  execution-only 1 (0), any warning 48 (1 reply of 15 total).
+- **28.3 Connects**: header chip "Connects today: X / 200" (Kyiv day; amber 150, red 200; `GET /connects/today`), "This job needs N
+  Connects" with a planned bid on the job, and a weekly Dashboard table (4 Kyiv weeks, Monday start, `GET /fit-spend/dashboard`).
+- **28.4 Intent classifier** (`classifyAdsIntent`: REVIEW / FIX / MANAGE / LAUNCH / QUOTE) and the record-only `offerIntentMismatch`
+  (auditOnFix, auditOnLaunch, manageOnReview). It does NOT fire on Hear4U (a review job answered with a review): that letter's real
+  faults (lecture opener, empty lead-ins) are caught by `lectureOpener` and the placeholder checks, which is the owner's decision.
+- **28.5 Ledger corrections** (`caseLedger.js`): Derma period Jun 2022 - Oct 2023 with no duration claim ("18-month" stays unsupported),
+  ChronoCash stale figure, Skin Reboot, FridgeFix wording, Top Rated Plus / 100% JSS; `scrubStaleFacts` (JS) and `_scrub_stale_facts`
+  (`api/main.py`) clean KB text before it reaches a prompt. The live KB rows are not edited.
+- **28.6 Time to apply, boosted, hires**: `tools/backfill_time_to_apply.py` fills `minutes_post_to_send`, `boosted`, `connects_bid` from
+  posted/captured/submitted times (dry run by default; `--apply` needs a fresh backup; `--tables` prints the report). A manual "Hired"
+  control in Outcomes (value + hourly/fixed/retainer) feeds hires and revenue by month. Timezone check: posted_date and submitted_at are
+  both UTC, so the backfill is valid.
+- **28.7 Fixes**: three false-positive checks and the GEO wording (crawl access incl. OAI-SearchBot per OpenAI's crawler docs,
+  indexing, consistent entity facts, answer-ready content, a measured baseline; never "schema/FAQ markup alone gets you cited").
+- **Not done on purpose**: no Upwork browsing; the live DB got one write, the backfill (backup first). Dashboard dist must be rebuilt
+  for the new chip / panels to show in the daily app.

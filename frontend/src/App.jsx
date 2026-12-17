@@ -911,6 +911,7 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
           <BackupChip />
           <RestartButton />
           <AiProviderChip />
+          <ConnectsChip />
           <UsageChip />
           <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:10, color:'rgba(255,255,255,0.32)', textTransform:'uppercase', letterSpacing:'0.09em' }}>
             <div style={{
@@ -1257,6 +1258,35 @@ function ShareWithClaudeButton({ job }) {
         : status === 'err' ? '✗ share failed'
         : '⤴ share with claude'}
     </button>
+  )
+}
+
+// ── Connects chip (Task 22.3) ────────────────────────────────────────────
+// "Connects today: X / 200" from connects_bid of the proposals submitted today (Kyiv day, GET /connects/today).
+// Amber from 150, red from 200. It informs, it never blocks a send.
+function ConnectsChip() {
+  const [d, setD] = useState(null)
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/connects/today')
+      if (res.ok) setD(await res.json())
+    } catch { /* keep the last value */ }
+  }, [])
+  useEffect(() => {
+    load()
+    const i = setInterval(load, 60000)
+    return () => clearInterval(i)
+  }, [load])
+  if (!d) return null
+  const level = d.level || 'ok'
+  const color = level === 'red' ? '#ef4444' : level === 'amber' ? '#f59e0b' : '#00c8d4'
+  return (
+    <div data-testid="connects-chip" data-level={level}
+      title={`Connects spent on proposals submitted today (Kyiv day): ${d.spent} on ${d.proposals} proposal${d.proposals === 1 ? '' : 's'}. Amber from ${d.amber_at}, red from ${d.limit}. A guide, never a block.`}
+      style={{ background: level === 'ok' ? 'rgba(0,200,212,0.10)' : `${color}22`, border: `1px solid ${color}66`, borderRadius: 4, padding: '4px 10px',
+        fontSize: 10, fontFamily: 'Inter, sans-serif', color: 'rgba(255,255,255,0.75)', letterSpacing: '0.04em', lineHeight: 1.1 }}>
+      <span style={{ color: 'rgba(255,255,255,0.50)' }}>Connects today:</span> <strong style={{ color }}>{d.spent} / {d.limit}</strong>
+    </div>
   )
 }
 

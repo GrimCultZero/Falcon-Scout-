@@ -92,7 +92,7 @@ def lift(name):
 engine = create_engine(f"sqlite:///{Path(tempfile.mkdtemp(prefix='fs_lx_')) / 'scratch.db'}")
 Base.metadata.create_all(engine)
 ns = {"Session": Session, "engine": engine, "Job": Job, "Proposal": Proposal, "Generation": Generation, "HTTPException": HTTPException,
-      "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bids, "_letters_exp": lx,
+      "datetime": datetime, "timezone": timezone, "_calibration": cal, "_generations": gen, "_bid_signals": bids, "_fit": __import__("fit_spend"), "_letters_exp": lx,
       "_is_invite_response": lambda t: False, "_snapshot_job": lambda j: "{}", "_get_ai_provider": lambda: "cli"}
 ns["_serialize_proposal"] = lambda p: {k: getattr(p, k) for k in ("id", "letter_variant", "variant_suggested", "variant_reason", "observation_source", "first_line_rule",
                                                                   "minutes_post_to_send", "boosted", "reply_quality", "reply_quality_source", "reply_first_sentence")}

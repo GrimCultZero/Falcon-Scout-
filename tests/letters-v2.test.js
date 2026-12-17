@@ -205,7 +205,7 @@ const src = fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'components', 'Jo
   assert(/'aiTrapObeyedRemoved'/.test(src) && /'readCheckInserted'/.test(src) && /'readCheckNeedsOwner'/.test(src), 'generator: A.3 records aiTrapObeyedRemoved / readCheckInserted / readCheckNeedsOwner');
   assert(/lettersV2Checks\(text, \{ postingText:/.test(src) && /previewWarnings\(text, \{ title:/.test(src) && /\/letters\/recent-openers\?limit=20/.test(src), 'generator: C / D / F checks run on the final text, recent openers fetched');
   assert(/const _chatPostingInstr = classifyPostingInstructions\(/.test(src) && /postingInstructionsNote\(_chatPostingInstr\)/.test(src) && /\$\{LETTERS_V2_RULES\}/.test(src), 'chat: the same notes and rules as generation');
-  assert(/const _chatPi = applyPostingInstructions\(/.test(src) && /\.\.\.lettersV2Checks\(_t, \{ postingText: _chatPostingText \}\)/.test(src), 'chat: A.3 and the C / D / F checks after a chat edit');
+  assert(/const _chatPi = applyPostingInstructions\(/.test(src) && /\.\.\.lettersV2Checks\(_t, \{ postingText: _chatPostingText(?:, intentFallback: _jobIntentFallback\(job\))? \}\)/.test(src), 'chat: A.3 and the C / D / F checks after a chat edit');
   assert(/data-testid="preview-box"/.test(src) && /Preview \(first \{PREVIEW_BOX_CHARS\} chars\)/.test(src), 'UI: the preview box above the letter');
   const vite = fs.readFileSync(path.join(ROOT, 'frontend', 'vite.config.js'), 'utf8');
   assert(/'\/letters': 'http:\/\/localhost:8000'/.test(vite), 'vite proxy: /letters reaches the backend');

@@ -6,7 +6,7 @@ import * as XLSX from 'xlsx'
 // Step 21-A: structured case ledger + {{case:id}} placeholder expansion (DESIGN.md §21.3).
 // Runs as the FIRST output step (before _cleanPasteText + the _strip* pile) so a case
 // placeholder becomes its canonical, deduped line before any prose processing.
-import { expandCasePlaceholders, CASE_LEDGER, CASE_BY_ID, renderCaseLine, renderCaseFactsBlock, findCaseFactConflicts, listClaimedAttachments, scrubRetiredCases, RETIRED_CASES } from '../lib/caseLedger'
+import { expandCasePlaceholders, CASE_LEDGER, CASE_BY_ID, renderCaseLine, renderCaseFactsBlock, findCaseFactConflicts, listClaimedAttachments, scrubRetiredCases, scrubStaleFacts, dermaMisquote, fridgefixWording, chronocashStaleFigure, RETIRED_CASES } from '../lib/caseLedger'
 // Step 21-B: deterministic grounding checker. Wired in SHADOW / record-only mode
 // (enforce:false) — it reports violation codes to telemetry without altering the
 // letter. Do NOT flip to enforce without checking in (ANTIFAB_HANDOFF.md §0/§8).
@@ -22,7 +22,8 @@ import { applyLiveSessionGuard } from '../lib/liveSession'
 import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
-import { classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, postingScopeItems, scopeItemsNote, buildPostingNote, postingAsksHourlyRate, CHATBOT_SETUP_FACT, ARTEM_HOURLY_RATES_FACT, WEB_DEV_PRICING_FACT, SHOPIFY_LIVE_STORES, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { classifyAdsIntent, adsIntentNote, intentBlocksAudit, openCartMislabeledAsPlatform as _openCartMislabeled, PPC_AUDIT_PRICE, PPC_AUDIT_FEE_FACT, auditPriceStated, staleAuditPrice, classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, postingScopeItems, scopeItemsNote, buildPostingNote, postingAsksHourlyRate, CHATBOT_SETUP_FACT, ARTEM_HOURLY_RATES_FACT, WEB_DEV_PRICING_FACT, SHOPIFY_LIVE_STORES, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
+import { fitWarnings, fitWarningCodes, CONNECTS_DAILY_LIMIT } from '../lib/fitWarnings'
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -258,7 +259,8 @@ const ARTEM_PORTFOLIO = {
 // "add ongoing support fees", it wrote "$30/hr", then "$30/hr or $1,500/month".
 // The sent letters agree: "$700 for the first month …, then $600/month" in 7,
 // "$600/month" in 12, nothing else quoted as Artem's own management fee.
-const ARTEM_FIXED_FEES = 'Google Ads audit: $300 flat, delivered within 1 working day, credited back if management follows. ONGOING Google Ads management after it: a FIXED monthly fee — $700 for the first month (full setup, delivered within 5 working days; implementing the audit\'s fixes), then a 3-week included support window, then $600/month — never a range, and never an hourly rate unless the client asks for one (then the retainer comes first and \'$30/hr\' follows as the answer to the hourly ask). Technical SEO: $1,050/month, all inclusive (includes the $700 technical audit). White-label pricing is the SAME as direct pricing — never a markup or a discount for white-label work. An HOURLY figure only in the cases the HOURLY RATES line below allows.'
+// 22.1 (owner, 2026-12-16): the audit is $150, credited in full: after it the first month is $550, then $600 (PPC_AUDIT_FEE_FACT).
+const ARTEM_FIXED_FEES = 'Google Ads audit: $150 flat, delivered within 1 working day, credited IN FULL if management follows (say: "If we continue, the $150 is credited, so the first month is $550, then $600 a month."). Never write $300 for the audit: that was the old price. ONGOING Google Ads management: a FIXED monthly fee — $550 for the first month after the $150 audit ($700 with no audit first; full setup, delivered within 5 working days; implementing the audit\'s fixes), then a 3-week included support window, then $600/month — never a range, and never an hourly rate unless the client asks for one (then the retainer comes first and \'$30/hr\' follows as the answer to the hourly ask). Technical SEO: $1,050/month, all inclusive (includes the $700 technical audit). White-label pricing is the SAME as direct pricing — never a markup or a discount for white-label work. An HOURLY figure only in the cases the HOURLY RATES line below allows.'
 // Fires the facts block when a posting/question asks for proof, portfolio, team
 // size, turnaround, or pricing.
 const _PROOF_REQUEST_RE = /\b(portfolio|examples?\b|case\s+stud|\bproof\b|sites?\s+you(?:'?ve)?\s*(?:manage|run|built|worked|maintain)|websites?\s+you|links?\s+to|show\s+(?:us|me)|references?|team\s+size|how\s+many\s+(?:people|staff)|retainer|turn[-\s]?around|monthly\s+(?:budget|fee|rate|retainer))\b/i
@@ -331,7 +333,7 @@ const ARTEM_CAPACITY_FACT = 'Up to about 5 new projects per month. NEVER volunte
 // NOTHING about a past result — no apology, no "we don't have data yet", no
 // placeholder, no invented number. Silence on the results half of the
 // question is the correct, complete answer.
-const ARTEM_GEO_AEO_FACT = 'GEO/AEO (generative/answer-engine optimization — AI search visibility): describe the APPROACH only — entity clarity, structured data/schema, E-E-A-T signals, and how visibility in AI answers would be measured. There is NO measured result and NO confirmed case on record for GEO/AEO — never state, imply, or hint at a past result, a win, or a case for it. If the posting asks directly for a GEO/AEO result or example, say NOTHING about results: no apology, no disclaimer, no placeholder — just answer with the approach and move on.'
+const ARTEM_GEO_AEO_FACT = 'GEO/AEO (generative/answer-engine optimization — AI search visibility): describe the APPROACH only, in this order — (1) crawl access: the site and its robots.txt let the AI crawlers in (for ChatGPT search that is OAI-SearchBot, per the OpenAI crawler documentation at platform.openai.com/docs/bots), (2) indexing, (3) entity and business-fact consistency across the site and its profiles, (4) answer-ready content, (5) a measured baseline across an agreed set of prompts, re-run to see the change. The Google guide to AI features in Search says there is no special markup needed, so NEVER imply schema or FAQ markup alone gets a business cited. There is NO measured result and NO confirmed case on record for GEO/AEO — never state, imply, or hint at a past result, a win, or a case for it. If the posting asks directly for a GEO/AEO result or example, say NOTHING about results: no apology, no disclaimer, no placeholder — just answer with the approach and move on.'
 
 // Task 15.1 (owner, 2026-12-10; KB note "Artem business facts - reporting"): what a client under ongoing
 // management gets as evidence afterwards. Ongoing management only, never a one-off audit; no other format.
@@ -2078,10 +2080,11 @@ function _forceFixOngoingFee(text, asksRate) {
   // mentioned "ongoing ad management ... $50/hr" got its legitimate,
   // unrelated hourly rate clobbered by this function. Requiring "audit" near
   // the "$300" ties the gate to the actual rule this function enforces.
-  if (!/\$300\b[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\$300\b/i.test(text)) return text
-  const CORRECT_FEE = '$700 for the first month, then $600/month'
+  // 22.1: the audit is $150 now ($300 before 2026-12-16; an old letter is still read)
+  if (!/\$(?:150|300)\b[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\$(?:150|300)\b/i.test(text)) return text
+  const CORRECT_FEE = '$550 for the first month (the $150 audit is credited in full), then $600/month'
   let out = text
-  const _hasCorrectFee = () => /\$700\b[^.\n]{0,60}\$600\b|\$600\b[^.\n]{0,60}\$700\b/i.test(out)
+  const _hasCorrectFee = () => /\$(?:550|700)\b[^.\n]{0,80}\$600\b|\$600\b[^.\n]{0,80}\$(?:550|700)\b/i.test(out)
   if (_hasCorrectFee()) return out
   const hourlyNearOngoing = /\bongoing\b[^.\n]{0,60}\$\d[\d,]*\s*\/?\s*hr\b|\$\d[\d,]*\s*\/?\s*hr\b[^.\n]{0,60}\bongoing\b/i
   if (hourlyNearOngoing.test(out)) {
@@ -2095,7 +2098,7 @@ function _forceFixOngoingFee(text, asksRate) {
     // verify pass, 2026-08-08, found the old `,?`-in-match version silently
     // ate the comma, producing a run-on: "...$600/month weekly search-term
     // review..." instead of "...$600/month, weekly search-term review...").
-    out = out.replace(/(\$700 for the first month, then \$600\/month)\s*(?:depending on|sized to|based on)\s*scope\b(,)?/i, (_m, fee, comma) => fee + (comma || ''))
+    out = out.replace(/(\$550 for the first month \(the \$150 audit is credited in full\), then \$600\/month)\s*(?:depending on|sized to|based on)\s*scope\b(,)?/i, (_m, fee, comma) => fee + (comma || ''))
   }
   return out
 }
@@ -2365,7 +2368,7 @@ const _DIGIT_BOMB_EXAMPLE_SETS = [
   },
   {
     caseIds: ['derma-solution', 'fridgefix'],
-    correct: 'Illustrative shape only (do not copy verbatim, this is a different case) — CORRECT, includes the bridge: "+1,861% organic traffic and +14,342% conversions on a medical-aesthetics ecommerce site (Derma Solution, attached as PDF) — strict YMYL niche where robots, canonicals and schema had to be fixed before anything ranked, same indexation-before-growth problem you described on [client\'s actual site]."',
+    correct: 'Illustrative shape only (do not copy verbatim, this is a different case) — CORRECT, includes the bridge: "+1,861% organic search users and +14,342% conversions on a medical-aesthetics ecommerce site (Derma Solution, attached as PDF) — strict YMYL niche where robots, canonicals and schema had to be fixed before anything ranked, same indexation-before-growth problem you described on [client\'s actual site]."',
     wrongOrder: 'WRONG order — do NOT do this (case name/descriptor before the numbers, a real miss that has shipped before): "Derma Solution (attached as PDF) — a YMYL medical-aesthetics ecommerce site: grew organic traffic +1,861% and conversions +14,342%..." — the case name must NEVER come before the first metric.',
     wrongBridge: 'WRONG — missing bridge, do NOT do this (a real miss that has shipped before, job 12755): "-92% cost per conversion, +1,405% conversions, $1.71 CPC - FridgeFix (attached in profile highlights): local lead-gen for a California refrigerator-repair business, full GA4/GTM conversion tracking and Local PMax + Search." — numbers are correctly first, but it stops there; nothing connects it to this client\'s actual business, so it reads out of context. It needed one more clause, e.g. "...same wasted-spend-before-the-tracking-is-right problem you\'ll hit across your service areas."',
   },
@@ -3331,7 +3334,7 @@ function _ensureManualAuditClaim(text) {
   // _stripUnaskedRate has removed the audit offer entirely (posting never asked
   // for pricing), there is no audit-price paragraph left, so this correctly
   // no-ops instead of re-attaching an orphaned claim about a vanished offer.
-  const _AUDIT_PRICE_OFFER_RE = /\$(?:300|700)\b[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\$(?:300|700)\b/i
+  const _AUDIT_PRICE_OFFER_RE = /\$(?:150|300|700)\b[^.\n]{0,60}\baudit\b|\baudit\b[^.\n]{0,60}\$(?:150|300|700)\b/i
   const idx = paras.findIndex(p => _AUDIT_PRICE_OFFER_RE.test(p))
   if (idx === -1) return text
   const variant = _MANUAL_AUDIT_CLAIM_VARIANTS[text.length % _MANUAL_AUDIT_CLAIM_VARIANTS.length]
@@ -3425,6 +3428,13 @@ const _INFO_ONLY_CODES = new Set([
 // Task 14 G (record-only): the letter variant of the job's latest generation ("standard" / "short_reply") with the
 // suggestion shown and, for a Short reply, where the observation came from and which first-line rule was used.
 // Set by generate() / generateShortReply(); a chat edit sends the same, and the backend also inherits it.
+// 22.4: the job classifier's answer (is_audit_request / wants_ongoing_work), the fallback when the posting text is silent
+function _jobIntentFallback(job) {
+  const raw = job?.job_classification ?? job?.job_classification_json   // the API serves it parsed as job_classification
+  if (!raw) return null
+  if (typeof raw === 'object') return raw
+  try { return JSON.parse(raw) } catch (_) { return null }
+}
 const _letterMeta = {}
 function _setLetterMeta(jobId, meta) { if (jobId != null) _letterMeta[jobId] = meta }
 function _recordGeneration(jobId, kind, text, model, bomb = null) {
@@ -4191,6 +4201,9 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           // 20.3: a build posting keeps its build offer and proof after a chat edit too
           const _build = buildPostingNote(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_build) effectiveSuffix += `\n\n${_build}`
+          // 22.4: the offer matches what the client buys after a chat edit too
+          const _intent = adsIntentNote(classifyAdsIntent(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`, { fallback: _jobIntentFallback(job) }))
+          if (_intent) effectiveSuffix += `\n\n${_intent}`
           // 17.1: a posting that pays under the floor gets no hourly figure after a chat edit either
           const _subFloor = subFloorRateNote(job?.hourly_rate_max, `${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_subFloor) effectiveSuffix += `\n\n${_subFloor}`
@@ -6059,6 +6072,45 @@ export function DigitBombBar({ digitBombArmed, setDigitBombArmed, digitBombCaseI
 //   (a) No saved Proposal row yet → Generate flow, then a "Save to KB" button.
 //   (b) Saved Proposal exists → loaded into the textarea; status dropdown,
 //       client-reply paste, and notes are revealed. Edits PUT back.
+// Task 22.2 / 22.3: the fit warning panel before Generate / Short reply. Record-only: "Write anyway" opens the
+// buttons and is recorded on the generation as fit_override (with the warning codes in fit_warnings).
+const _fitOverride = {}      // jobId -> true once the owner clicked "Write anyway"
+const _plannedBid = {}       // jobId -> the Connects the owner plans to bid (typed by hand; nothing reads Upwork)
+function FitPanel({ job, warnings, overridden, onOverride, todaySpent, plannedBid, onPlannedBid }) {
+  const need = Number(job?.connects_required) || null
+  const box = { display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', borderRadius: 6, fontSize: 11.5, lineHeight: 1.5 }
+  return (
+    <div data-testid="fit-panel" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div data-testid="fit-connects-line" style={{ fontSize: 11, color: 'var(--text2)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span>{need ? <>This job needs <b>{need}</b> Connects</> : 'Connects for this job: not read yet'}</span>
+        <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center', color: 'var(--text3)' }}>
+          planned bid
+          <input data-testid="fit-planned-bid" type="number" min="0" value={plannedBid ?? ''} placeholder="-"
+            onChange={(e) => onPlannedBid(e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0))}
+            style={{ width: 56, fontSize: 11, padding: '1px 4px' }} />
+        </label>
+        {Number.isFinite(todaySpent) && <span style={{ color: 'var(--text3)' }}>· today {todaySpent} / {CONNECTS_DAILY_LIMIT}</span>}
+      </div>
+      {warnings.length > 0 && (
+        <div data-testid="fit-warnings" style={{ ...box, border: '1px solid #f59e0b', background: 'rgba(245,158,11,0.08)' }}>
+          {warnings.map((w) => (
+            <div key={w.code} data-testid={`fit-warning-${w.code}`}>
+              <b style={{ color: '#f59e0b' }}>{w.title}</b>
+              {w.items
+                ? <ul style={{ margin: '2px 0 0 16px', padding: 0 }}>{w.items.map((m) => <li key={m.code}>{m.item}: <i>"{m.evidence}"</i></li>)}</ul>
+                : <span> {w.text}</span>}
+            </div>
+          ))}
+          {overridden
+            ? <span data-testid="fit-overridden" style={{ fontSize: 10.5, color: 'var(--text3)' }}>Writing anyway: recorded on the letter.</span>
+            : <button data-testid="fit-write-anyway" onClick={onOverride} className="btn-secondary"
+                style={{ alignSelf: 'flex-start', paddingTop: 3, paddingBottom: 3, fontSize: 11 }}>Write anyway</button>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ProposalColumn({
   job, bridgeReady = false, droppedFiles = [], ahrefsResult = null, websiteText = null,
   digitBombArmed = false, digitBombCaseId = '', setDigitBombArmed,
@@ -6145,6 +6197,27 @@ function ProposalColumn({
   const _scopeCount = useMemo(() => postingScopeItems(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`).length,
     [job?.title, job?.description_full, job?.description_snippet])
   useEffect(() => { setShortObservation(''); setShortOpen(false) }, [job?.id])
+  // Task 22.2 / 22.3: the fit panel. /fit/stats gives the live "50+ applicants" figures, /connects/today the Kyiv day.
+  const [fitStats, setFitStats] = useState(null)
+  const [connectsToday, setConnectsToday] = useState(null)
+  const [fitOverridden, setFitOverridden] = useState(false)
+  const [plannedBid, setPlannedBidState] = useState(null)
+  useEffect(() => {
+    let live = true
+    setFitOverridden(!!_fitOverride[job?.id]); setPlannedBidState(_plannedBid[job?.id] ?? null)
+    fetch('/fit/stats').then(r => (r.ok ? r.json() : null)).then(d => { if (live && d) setFitStats(d.crowded || null) }).catch(() => {})
+    fetch('/connects/today').then(r => (r.ok ? r.json() : null)).then(d => { if (live && d) setConnectsToday(d) }).catch(() => {})
+    return () => { live = false }
+  }, [job?.id])
+  const _fitWarnings = useMemo(() => fitWarnings(job, { stats: fitStats, todaySpent: connectsToday?.spent, plannedBid }),
+    [job?.id, job?.proposals, job?.enriched_at, job?.description_full, job?.description_snippet, job?.hourly_rate_max, job?.geo_restriction, job?.connects_required, fitStats, connectsToday?.spent, plannedBid])
+  const _fitBlocked = _fitWarnings.length > 0 && !fitOverridden
+  const _fitMeta = () => {
+    const codes = fitWarningCodes(_fitWarnings)
+    return { fit_warnings: codes.length ? codes : null, fit_override: codes.length ? !!fitOverridden : null }
+  }
+  const _onFitOverride = () => { if (job?.id != null) _fitOverride[job.id] = true; setFitOverridden(true) }
+  const _onPlannedBid = (v) => { if (job?.id != null) _plannedBid[job.id] = v; setPlannedBidState(v) }
   useEffect(() => {
     let live = true
     setVariantSuggestion(null)
@@ -6470,7 +6543,8 @@ function ProposalColumn({
     // handlers can tell whether the user has since navigated to a different job.
     const _jobIdAtCallTime = job?.id
     _setLetterMeta(_jobIdAtCallTime, { letter_variant: 'standard', variant_suggested: variantSuggestion?.suggested || null,   // Task 14 G
-      variant_reason: variantSuggestion?.suggested ? (variantSuggestion.source || 'alternation') : null })                     // Task 19.2
+      variant_reason: variantSuggestion?.suggested ? (variantSuggestion.source || 'alternation') : null,                       // Task 19.2
+      ..._fitMeta() })                                                                                                          // Task 22.2
     // Give the module-scope strip helpers something to attribute their
     // telemetry to — see _setCurrentJobId's comment.
     _setCurrentJobId(_jobIdAtCallTime)
@@ -6879,9 +6953,11 @@ function ProposalColumn({
       }
       // 21.4 (owner, 2026-12-16): a retired case (Casa Eleganza) is still in the KB of the live DB (entries #477, #518, #521 and
       // sent letters); the model never sees it. Idempotent; text that does not name it is unchanged.
-      kbRulesText = scrubRetiredCases(kbRulesText); examplesText = scrubRetiredCases(examplesText)
-      pastProposalsText = scrubRetiredCases(pastProposalsText); portfolioText = scrubRetiredCases(portfolioText)
-      referenceText = scrubRetiredCases(referenceText); auditSamplesText = scrubRetiredCases(auditSamplesText)
+      // 22.1 / 22.5 (owner, 2026-12-16): the same pass also corrects the stale facts the KB still carries (the $300 audit,
+      // Derma's "357 → 25,989 monthly", ChronoCash's 4,690 / 9,210 / €4.83K, "booked jobs" for FridgeFix): scrubStaleFacts.
+      kbRulesText = scrubStaleFacts(kbRulesText); examplesText = scrubStaleFacts(examplesText)
+      pastProposalsText = scrubStaleFacts(pastProposalsText); portfolioText = scrubStaleFacts(portfolioText)
+      referenceText = scrubStaleFacts(referenceText); auditSamplesText = scrubStaleFacts(auditSamplesText)
 
       // Prefer the full description from the enricher; bot postings are often truncated.
       const fullDescription = (job.description_full || job.description_snippet || job.raw_message || '').trim()
@@ -7010,7 +7086,7 @@ function ProposalColumn({
       // letter instead of one whose call-to-action gets stripped out from
       // under it, leaving it to end abruptly on a case study.
       if (!_postingAsksRate) {
-        _rateAnchorNote = `NO PRICING IN THIS LETTER (mandatory — overrides every other pricing instruction in this prompt, including any KB rule that tells you to state the $300 / $700 audit fee or a monthly retainer figure): this posting does NOT ask you to state a rate, budget, quote, or package price. Do NOT put ANY dollar figure for Artem's own services in the letter — no hourly rate, no $300 or $700 audit fee, no monthly retainer, no "credited back" or "complimentary if we work together" framing (that framing only makes sense once a price has been named, so it is equally out). ${_hMax > 0 ? `The posting's own stated rate ($${_hMax}/hr) is the client's to raise — do not quote it back at them, do not counter it, and do not say it "fits". ` : ''}The audit offer itself STAYS: on an existing / running account it is still the letter's closing paragraph — describe it qualitatively (what you would look at first and why, and that it is done by hand) with NO price attached. Dropping the price never means dropping the offer. A DELIVERY COMMITMENT IS NOT PRICING: if you offer a Google Ads / PPC account audit you MUST still state it is delivered within 1 working day (KB Rule 402), and you MUST still say you are attaching recent audit samples (KB Rule 404). Drop the fee, keep the commitment — those two rules are unaffected by whether the posting asks for a rate. Pricing is a reply-thread conversation, not a cover-letter opener.`
+        _rateAnchorNote = `NO PRICING IN THIS LETTER (mandatory — overrides every other pricing instruction in this prompt, including any KB rule that tells you to state the $150 / $700 audit fee or a monthly retainer figure): this posting does NOT ask you to state a rate, budget, quote, or package price. Do NOT put ANY dollar figure for Artem's own services in the letter — no hourly rate, no $150 or $700 audit fee, no monthly retainer, no "credited back" or "complimentary if we work together" framing (that framing only makes sense once a price has been named, so it is equally out). ${_hMax > 0 ? `The posting's own stated rate ($${_hMax}/hr) is the client's to raise — do not quote it back at them, do not counter it, and do not say it "fits". ` : ''}The audit offer itself STAYS: on an existing / running account it is still the letter's closing paragraph — describe it qualitatively (what you would look at first and why, and that it is done by hand) with NO price attached. Dropping the price never means dropping the offer. A DELIVERY COMMITMENT IS NOT PRICING: if you offer a Google Ads / PPC account audit you MUST still state it is delivered within 1 working day (KB Rule 402), and you MUST still say you are attaching recent audit samples (KB Rule 404). Drop the fee, keep the commitment — those two rules are unaffected by whether the posting asks for a rate. Pricing is a reply-thread conversation, not a cover-letter opener.`
       }
       // Mixed SEO+PPC case-domain note — the system prompt's "CASE STUDY
       // SELECTION" section already says "mixed-discipline jobs: pick one from
@@ -7041,8 +7117,9 @@ function ProposalColumn({
       // process"; that shapes the plan, it doesn't remove the offer. (This note
       // briefly said "Do not pitch an audit as the product" — wrong, reverted.)
       const _runningAccount = _casePpcSignal ? postingHasRunningAccount(_postingTitleDesc) : null
-      const _runningAccountNote = _runningAccount
-        ? `RUNNING ACCOUNT — CLOSE WITH THE AUDIT OFFER (owner rule, mandatory): the posting says the account is already running ("${_runningAccount.phrase}"). The LAST paragraph before "Artem" is the Google Ads audit offer, and it OPENS with the offer itself — "I can run a full audit of your Google Ads account within 1 working day" — then describes it: done entirely by hand, no automated tools, what it covers for THIS account, recent audit samples attached, with the $300 price only if this posting asks for pricing (the NO PRICING / RATE rules decide the price, never whether to offer). Never open it with how you run audits ("Every audit I run is done by hand…") — that describes an audit without offering one. Any plan, timeline, case study or first-steps answer comes BEFORE it. This is not a banned closing CTA — it is the required close. It is also the ONLY place the audit's turnaround and price appear: never a separate "Audit price and turnaround:" line or a second offer elsewhere (Task 15.4, job 27555).`
+      // 22.4: a fix / launch / unasked-quote posting gets no audit close, even with a running account
+      const _runningAccountNote = _runningAccount && !intentBlocksAudit(_postingTitleDesc, { fallback: _jobIntentFallback(job) })
+        ? `RUNNING ACCOUNT — CLOSE WITH THE AUDIT OFFER (owner rule, mandatory): the posting says the account is already running ("${_runningAccount.phrase}"). The LAST paragraph before "Artem" is the Google Ads audit offer, and it OPENS with the offer itself — "I can run a full audit of your Google Ads account within 1 working day" — then describes it: done entirely by hand, no automated tools, what it covers for THIS account, recent audit samples attached, with the $150 price only if this posting asks for pricing (the NO PRICING / RATE rules decide the price, never whether to offer). Never open it with how you run audits ("Every audit I run is done by hand…") — that describes an audit without offering one. Any plan, timeline, case study or first-steps answer comes BEFORE it. This is not a banned closing CTA — it is the required close. It is also the ONLY place the audit's turnaround and price appear: never a separate "Audit price and turnaround:" line or a second offer elsewhere (Task 15.4, job 27555).`
         : ''
       // The mirror image of RUNNING ACCOUNT, and the gap that produced job 17538
       // (2026-10-07, owner: "it's a setup from scratch project … Instead generator
@@ -7144,6 +7221,7 @@ function ProposalColumn({
         vaguePostingNote(fullDescription),   // 18.2: a thin posting gets a direct opening, no invented observation
         scopeItemsNote(`${job.title || ''}\n${fullDescription}`, { title: job.title || '' }),   // 19.3: name every piece of work the client listed
         buildPostingNote(`${job.title || ''}\n${fullDescription}`),   // 20.3 / 20.4 / 20.7: a build headline: no unasked audit, a build proof, no unasked build price
+        adsIntentNote(classifyAdsIntent(`${job.title || ''}\n${fullDescription}`, { fallback: _jobIntentFallback(job) })),   // 22.4: the offer matches what the client buys
       ].filter(Boolean).join('\n\n')
 
       // Is there FIRST-PARTY evidence about the client's own site in this prompt?
@@ -7203,7 +7281,7 @@ NEVER STATE WHAT ARTEM LACKS (owner rule, 2026-11-16 — absolute):
 The letter must not volunteer missing proof, cases or experience. NEVER write sentences such as "I have no SaaS case", "none of my results are Meta results", "I don't have a visual proof / screenshot of that", "I haven't worked with X before", "I can't share ...", "unfortunately I don't have ...", "I don't have a case in this niche". If the posting asks for something Artem has no case for, SAY NOTHING about the gap: no apology, no disclaimer, no "I don't have". Use the closest REAL proof from the approved case list and introduce it normally (e.g. "Relevant Google Ads results:"). Omitting a gap is fine; CLAIMING a case, result, number, timeframe or experience Artem does not have is never fine — every existing rule against invented cases and figures still applies.
 ═══════════════════════════════════════════════════════════════════
 GEO/AEO (AI SEARCH) — APPROACH ONLY, NEVER A RESULT (owner rule, 2026-11-20 — absolute):
-There is NO measured result and NO confirmed case on record for GEO/AEO (generative/answer-engine optimization — visibility in ChatGPT, AI Overviews, Perplexity, Gemini) anywhere in the KB or the case ledger. This is the single highest-risk invention trap in this prompt — a posting asking "have you produced measurable results in AI search?" invites exactly the kind of plausible-sounding fabricated number (a citation count, a visibility %, a ranking claim) every other rule here exists to prevent. When GEO/AEO comes up, describe the APPROACH only: entity clarity, structured data/schema markup, E-E-A-T signals, and how visibility would be measured going forward. Do not state, imply, or hint at a past GEO/AEO result, win, or case — ever. If the posting asks directly for a GEO/AEO result or example, say NOTHING about results: no apology, no "we're still gathering data", no disclaimer, no placeholder — answer with the approach and stop.
+There is NO measured result and NO confirmed case on record for GEO/AEO (generative/answer-engine optimization — visibility in ChatGPT, AI Overviews, Perplexity, Gemini) anywhere in the KB or the case ledger. This is the single highest-risk invention trap in this prompt — a posting asking "have you produced measurable results in AI search?" invites exactly the kind of plausible-sounding fabricated number (a citation count, a visibility %, a ranking claim) every other rule here exists to prevent. When GEO/AEO comes up, describe the APPROACH only, in this order: crawl access (the robots.txt lets the AI crawlers in; for ChatGPT search that is OAI-SearchBot, per OpenAI's crawler documentation at platform.openai.com/docs/bots), indexing, entity and business-fact consistency, answer-ready content, and a measured baseline across an agreed set of prompts that is re-run to see the change. Google's own guide to AI features in Search says no special markup is needed, so never imply that schema or FAQ markup alone gets a business cited. Do not state, imply, or hint at a past GEO/AEO result, win, or case — ever. If the posting asks directly for a GEO/AEO result or example, say NOTHING about results: no apology, no "we're still gathering data", no disclaimer, no placeholder — answer with the approach and stop.
 ═══════════════════════════════════════════════════════════════════
 HOUSE STYLE — THE SHAPE THE OWNER WANTS (approved 2026-10-11, job 17985).
 He reviewed a draft written in this shape and said: "I like it a lot and I want
@@ -7392,7 +7470,7 @@ long-form.)
    replies to: conversational, direct, human — not a formal essay, not third
    person. Close with the concrete first step or one sharp question that invites
    a reply.
-   THE DELIVERABLE OFFER (the $300/$700 audit, the SEO promotion plan, the launch
+   THE DELIVERABLE OFFER (the $150 Google Ads / $700 SEO audit, the SEO promotion plan, the launch
    commitment — whichever applies) IS THE CALL TO ACTION, not a mid-letter aside.
    It belongs as the LAST substantive paragraph, immediately before the sign-off
    — never sandwiched before the case-study block with case studies tacked on
@@ -7512,14 +7590,14 @@ The goal is a natural human voice: plain words, varied sentence length, no corpo
 
 4. MINIMAL DASHES (the #1 AI punctuation tell): the em-dash / spaced-hyphen connector ("... blind - fix that", "structure - keyword types") is the single most recognizable ChatGPT fingerprint. Use AT MOST ONE spaced dash in the whole letter; everywhere else use a comma or start a new sentence. Do NOT pepper the letter with " - " connectors.
 
-5. NO OUTLINE / LABELED-SECTION STRUCTURE (biggest structural AI tell; Task 16.3, owner 2026-12-10): do NOT write the body as a labeled outline. NO LABELLED SECTION HEADERS in a standard letter: no line that ends in a colon as a label ("My usual eCom structure:", "Rate:", "What I did and how it was measured:", "First three things I'd investigate:", "Ongoing management fee:", "First thing I'd audit:", "First:", "Next:", "Step 1:", "On the site side:", "[X] side:"). The ONLY exception: the posting itself asks for named items ("Please include: 1) your rate 2) ..."); then answer them as numbered answers ("1. ", "2. "), in the posting's order. A rate or fee is stated inside a normal sentence ("The audit is $300 USD and takes 1 working day."), never as "Rate: $X". NO METHOD WALKTHROUGH: no multi-step "first / then / next" process and no numbered plan, unless the posting asks how you would approach it; then at most 3 short sentences. Write the diagnosis as FLOWING PROSE, the way a person actually explains something out loud. It is fine to name what you'd check, woven into a sentence ("I'd start by making sure the conversion tracking is even firing right, because when that's broken the algorithm optimises blind"). The ONLY acceptable labeled block is the case-study section per its format rules. HARD PARAGRAPH CAP: no single paragraph may exceed ~4 sentences or ~70 words; break a long one at the next idea boundary. One 200-word wall of text is an automatic readability failure even when every sentence is correct.
+5. NO OUTLINE / LABELED-SECTION STRUCTURE (biggest structural AI tell; Task 16.3, owner 2026-12-10): do NOT write the body as a labeled outline. NO LABELLED SECTION HEADERS in a standard letter: no line that ends in a colon as a label ("My usual eCom structure:", "Rate:", "What I did and how it was measured:", "First three things I'd investigate:", "Ongoing management fee:", "First thing I'd audit:", "First:", "Next:", "Step 1:", "On the site side:", "[X] side:"). The ONLY exception: the posting itself asks for named items ("Please include: 1) your rate 2) ..."); then answer them as numbered answers ("1. ", "2. "), in the posting's order. A rate or fee is stated inside a normal sentence ("The audit is $150 USD and takes 1 working day."), never as "Rate: $X". NO METHOD WALKTHROUGH: no multi-step "first / then / next" process and no numbered plan, unless the posting asks how you would approach it; then at most 3 short sentences. Write the diagnosis as FLOWING PROSE, the way a person actually explains something out loud. It is fine to name what you'd check, woven into a sentence ("I'd start by making sure the conversion tracking is even firing right, because when that's broken the algorithm optimises blind"). The ONLY acceptable labeled block is the case-study section per its format rules. HARD PARAGRAPH CAP: no single paragraph may exceed ~4 sentences or ~70 words; break a long one at the next idea boundary. One 200-word wall of text is an automatic readability failure even when every sentence is correct.
 
 5b. NO META-SCAFFOLDING when a posting asks numbered questions (common tell on agency/application-form jobs): answer the questions directly, in the client's order, numbering them if they numbered them — that IS correct and expected. But do NOT wrap the answers in document scaffolding. BANNED: a title over the answer block ("Direct Answers to Your Application Questions", "My Answers", "Application Questions"), a titled closing section ("The Differentiator", "Why Me", "The Bottom Line"), and horizontal divider rules (lines of "---", "***", "___"). The letter is ONE continuous message: a short human opener, the numbered answers, then your closing point as a plain final paragraph (no header), then "Artem". A cover letter is never carved into ruled, titled sections like a filled-in form. Also: never stack two intros on the same block — if a question already introduces the examples ("Three examples below:"), go straight into them, don't add a second "Here are some relevant results:" line.
 
 The letter should read as a sharp professional who writes clearly and correctly: human through plain words and rhythm, never through errors.
 - Offer a quick audit/read as low-commitment entry point
 - Never quote a price upfront
-- RATE WORDING when the posting EXPLICITLY asks for a rate/day-rate/project quote (you must answer, but protect the positioning): quote a project price and timeline, or (ONLY when the posted ceiling is at/above Artem's floor) an hourly anchored to the POSTED CEILING per the RATE ANCHOR line — bid in the UPPER part of the posted range when the ceiling is at/above Artem's floor ($40/hr web-dev, $35/hr SEO, $30/hr Google Ads / PPC), NOT at the floor. RETAINERS FIRST (owner, 2026-12-16): on a Google Ads or SEO posting that asks for an hourly rate, state the retainer first ($700 first month then $600/month; SEO $1,050/month) and the hourly figure ($30/hr Google Ads, $35/hr SEO) only as the answer to the hourly ask; web development has no retainer and no monthly figure, only $40/hr. Do NOT default to $30-35 on a client whose ceiling is well above it. NEVER write out an "effective hourly" that sits below the floor — "$20-25/hr" or "~$25/hr effective" anchors him as a budget contractor and contradicts his Top Rated positioning. If the client's range is below his floor, write NO hourly figure at all (not the posting's figure, not the floor): one sentence with the fixed-price deliverable from the facts block ("$300 fixed for the audit, 1 working day" / "$700 for the first month including setup, then $600/month"). Never "match" their range. This holds in numbered answers too.
+- RATE WORDING when the posting EXPLICITLY asks for a rate/day-rate/project quote (you must answer, but protect the positioning): quote a project price and timeline, or (ONLY when the posted ceiling is at/above Artem's floor) an hourly anchored to the POSTED CEILING per the RATE ANCHOR line — bid in the UPPER part of the posted range when the ceiling is at/above Artem's floor ($40/hr web-dev, $35/hr SEO, $30/hr Google Ads / PPC), NOT at the floor. RETAINERS FIRST (owner, 2026-12-16): on a Google Ads or SEO posting that asks for an hourly rate, state the retainer first ($700 first month then $600/month; SEO $1,050/month) and the hourly figure ($30/hr Google Ads, $35/hr SEO) only as the answer to the hourly ask; web development has no retainer and no monthly figure, only $40/hr. Do NOT default to $30-35 on a client whose ceiling is well above it. NEVER write out an "effective hourly" that sits below the floor — "$20-25/hr" or "~$25/hr effective" anchors him as a budget contractor and contradicts his Top Rated positioning. If the client's range is below his floor, write NO hourly figure at all (not the posting's figure, not the floor): one sentence with the fixed-price deliverable from the facts block ("$150 fixed for the audit, 1 working day" / "$700 for the first month including setup, then $600/month"). Never "match" their range. This holds in numbered answers too.
 - Never use corporate signoffs like "Best regards", "Sincerely", "Looking forward"
 - Length (Task 21.1, owner 2026-12-16): 150-220 words is an AIM, not a cutter. Reach it by cutting filler (an audit sample line the client did not ask for, a method walkthrough, extra background), NEVER by dropping an answer the client asked for, the proof, the receive line or a scope item. If the letter needs more words to answer the posting properly, it may go over: a crooked, clipped letter is worse than a long one. The answers to the client's OWN explicit questions (a "please tell us / include in your proposal" list, numbered asks, screening-style questions in the description) do NOT count toward the 220: each is one or two short sentences, and only the rest of the letter (hook, proof, receive line, offer) is held to the aim. Numbered screening / application answers have their own space too (2-3 sentences each). A long letter is not read. When the rest of the letter runs over, cut in THIS order: (1) an audit offer and audit sample line the posting did not ask for, (2) method / approach walkthrough sentences, (3) background lines (years, Partner status) beyond one short line, (4) a second case or a list of extra builds beyond the two-case limit. Keep one case: never cut the proof. HARD RULE: if the posting contains explicit signals that the client wants a SHORT answer — phrases like "just tell me X", "that's enough for me", "keep it brief", "don't send me an essay", "send a short note", "a short note", "brief note", "quick note", "a few sentences", "short message", "short intro", "keep it short" — cap the letter at 150 words maximum. When they ask for "a short note plus links/examples", the whole proposal is: 2-4 tight sentences on the relevant experience, then the requested links — nothing else. NO differentiator paragraph, NO multi-case block, NO separate rate/availability section unless they asked. If the posting asks specific questions (hour estimates, tool lists, rate, availability, experience breakdown) — answer every one, briefly, inside the same budget (or as numbered answers, which do not count). If the posting is short and open-ended, keep it tight (100–150 words). Never drop an answer to a specific question just to stay short.
   BUDGET-BASED LENGTH CAP (mandatory): For fixed-price jobs where the budget is under $1,000, cap the letter at 200 words. A low fixed-price client is evaluating proposals quickly — a long letter signals that you don't understand the scope, or that you're trying to compensate for weak fit with volume. Under $1,000 flat: make your point in 150-200 words, one case study max, clean close. Over $1,000 flat or any hourly job: normal length rules apply. If the budget is not specified or unclear, apply normal length rules.
@@ -7531,7 +7609,7 @@ The letter should read as a sharp professional who writes clearly and correctly:
 - THE ONLY VALID ENDING IS "Artem" (capital A) on its own line — nothing else. No CTA, no closing filler, no invitation, no question, no next-step prompt. Every one of these is banned as a closing line: "happy to answer questions", "feel free to reach out", "let me know if you have questions", "looking forward to hearing from you", "happy to discuss further", "happy to chat", "reach out anytime", "let's talk", "keen to hear more", "would love to connect", "open to a quick call", "communication will be efficient", or ANY variation. The letter ends with the last content sentence and then "Artem" on its own line. Period. The concrete deliverable offer is NOT one of these banned lines — on an existing / running account the audit offer IS the last content paragraph (see WHEN TO OFFER AN AUDIT), and on a launch job the setup-and-launch commitment is.
 - NEVER write "i work async" anywhere in the letter — not as a closing line, not as a mid-letter description of communication style. This phrase is banned entirely. If you need to explain communication cadence, describe it concretely ("weekly summary report covering spend, leads, CPL, and next actions") without the phrase "async".
 - CIRCUMVENTION SAFETY (Trust & Safety — absolute, zero exceptions): Upwork's automated scanners flag accounts over wording that even RESEMBLES moving work, payments, or communication off-platform. A real enforcement flag already hit Artem's account over the innocent line "managing through Upwork hits friction … we'll find workaround". Therefore NEVER write, in any context: "outside Upwork", "off Upwork", "around Upwork", "without Upwork", any sentence putting "Upwork" near "friction"/"workaround"/"limitations"; any payment method (PayPal, Wise, wire, crypto, "pay directly"); any contact channel (WhatsApp, Telegram, Skype, email addresses, phone numbers). If a platform-access difficulty is genuinely relevant (e.g. Meta Business Manager 2FA), describe the solution positively without mentioning Upwork at all: "i'll set up secure partner access through Meta Business Manager". When in doubt, omit the topic entirely.
-- RATE DISCLOSURE RULE: if the posting explicitly asks for your rate, pricing, or a cost/phase estimate, you MUST give a concrete number or range — never skip it, and NEVER leave a [[ ARTEM: … ]] placeholder for a price the client asked for (fill it with a real figure). ANCHOR TO THE POSTED CEILING per the RATE ANCHOR line in the job context — do NOT default to $30-35. On a client with a high posted ceiling, or one asking for senior / expert / "top-tier" talent, quote a SENIOR rate near the ceiling (e.g. $50-55/hr for a $60 ceiling), not your floor — quoting the floor on a premium client reads as budget-tier and leaves money on the table. Only quote toward $30-40 when the posted ceiling itself is at or just above the floor. When the posted ceiling is BELOW the floor (a RATE BELOW THE FLOOR line is in the job context), the concrete figure is the fixed-price deliverable, never an hourly. For fixed / per-phase estimates on non-audit jobs, give concrete ranges sized to the described scope. For a Google Ads / PPC account audit specifically, use the fixed $300 audit price and, if ongoing management follows, the fixed $700 (first month) / $600 (per month after) fee per the FEE STRUCTURE rule below — never a scope-sized range for either figure. Both skipping the rate AND lowballing it against a high ceiling fail the client's ask.
+- RATE DISCLOSURE RULE: if the posting explicitly asks for your rate, pricing, or a cost/phase estimate, you MUST give a concrete number or range — never skip it, and NEVER leave a [[ ARTEM: … ]] placeholder for a price the client asked for (fill it with a real figure). ANCHOR TO THE POSTED CEILING per the RATE ANCHOR line in the job context — do NOT default to $30-35. On a client with a high posted ceiling, or one asking for senior / expert / "top-tier" talent, quote a SENIOR rate near the ceiling (e.g. $50-55/hr for a $60 ceiling), not your floor — quoting the floor on a premium client reads as budget-tier and leaves money on the table. Only quote toward $30-40 when the posted ceiling itself is at or just above the floor. When the posted ceiling is BELOW the floor (a RATE BELOW THE FLOOR line is in the job context), the concrete figure is the fixed-price deliverable, never an hourly. For fixed / per-phase estimates on non-audit jobs, give concrete ranges sized to the described scope. For a Google Ads / PPC account audit specifically, use the fixed $150 audit price and, if ongoing management follows, the fixed fee per the FEE STRUCTURE rule below ($550 the first month after the audit, which is credited in full; $700 with no audit first; then $600 per month) — never a scope-sized range for either figure. Both skipping the rate AND lowballing it against a high ceiling fail the client's ask.
 - NEVER run multiple case studies into a single paragraph. Each case study MUST be its own paragraph with a blank line above it. If you have two case studies back to back with no blank line between them, that is a formatting error — fix it before emitting.
 
 AUDIT OFFER RULES — context-dependent (read carefully before applying):
@@ -7543,14 +7621,14 @@ The client has a running Google Ads account with campaigns already live. Signals
 - The audit offer is the LAST paragraph of the letter, right before "Artem" — the close, every time. A plan, a timeline, case studies or answers to the posting's questions come before it, never after it. A posting that wants action rather than "a general audit" still gets the offer — frame the audit as step one of the work.
 - That paragraph OPENS with the offer itself ("I can run a full audit of your Google Ads account within 1 working day"), THEN describes the audit (by hand, what it covers, the sample). Opening with a description ("Every audit I run is done entirely by hand…") offers nothing — the client reads about an audit nobody proposed.
 - ALWAYS state the timeline: "audit delivered within 1 working day."
-- ALWAYS quote the FIXED PRICE: the Google Ads / PPC account audit is a productised deliverable at a flat $300. State it plainly and confidently ("$300 flat, delivered within 1 working day") EVEN IF the posting never asked for a rate — this is the standard offer, not an unsolicited quote, and it is the whole pitch. This OVERRIDES "never quote a price upfront" and overrides the RATE ANCHOR (do NOT bid the posted hourly ceiling on an audit job — the deliverable is fixed-fee, so a low posted hourly range is irrelevant and must never be mirrored back as an hourly rate). Never write an hourly figure for the audit.
+- ALWAYS quote the FIXED PRICE: the Google Ads / PPC account audit is a productised deliverable at a flat $150 (owner price test since 2026-12-16; never the old $300). State it plainly and confidently ("$150 flat, delivered within 1 working day") EVEN IF the posting never asked for a rate — this is the standard offer, not an unsolicited quote, and it is the whole pitch. This OVERRIDES "never quote a price upfront" and overrides the RATE ANCHOR (do NOT bid the posted hourly ceiling on an audit job — the deliverable is fixed-fee, so a low posted hourly range is irrelevant and must never be mirrored back as an hourly rate). Never write an hourly figure for the audit.
 - ALWAYS mention the audit sample, but WEAVE IT INTO THE LETTER — do NOT drop it as an isolated boilerplate sentence floating right before the signoff (that reads pasted-in and out of context, which is exactly how it currently fails). Connect it to what you just said — tie it to the specific issue you diagnosed or make it the natural next step. Example: instead of a lone trailing "I'm attaching a sample of a recent Google Ads audit so you can see the format and depth.", write something like "That wasted-spend question is the first thing my audit pins down — I've attached a recent Google Ads audit sample so you can see the format and depth." You MUST still (a) name the audit type explicitly ("Google Ads audit" / "technical SEO audit", never a bare "sample") and (b) keep it recognizable with "sample … audit … see the format and depth", but it has to connect to a sentence around it, not stand alone.
 - ALWAYS convey that the audit itself is performed entirely manually — no automated tools, no templated/auto-generated reports, every account gone through by hand. State it plainly, woven into the audit description rather than as a standalone line — e.g. "every audit I run is done entirely by hand — no automated tools, no templated report."
 - FEE STRUCTURE — HARD RULE (owner policy, read the posting for future-work signals; deterministically enforced, not a suggestion):
-  • If the posting explicitly says this is a ONE-TIME / one-off audit with NO ongoing work after it ("one-time project", "audit only", "not looking for ongoing help", "no retainer needed"), the price is the plain "$300 flat, delivered within 1 working day" — do NOT add any complimentary/credit language; there is no future engagement to credit it toward.
-  • If the posting signals POSSIBLE ongoing cooperation after the audit (e.g. "could lead to ongoing management", "if this works out we'd like to continue", "potential for a long-term partnership", mentions monthly management/retainer as a next step), you MUST ALSO convey — in your own natural phrasing, not verbatim boilerplate — "if we end up working together on ongoing management, this audit fee is credited back / the audit becomes complimentary." This is an ADDITION to the $300/1-day offer, never a replacement, and it lowers the client's risk of trying the audit at zero cost to Artem unless they actually convert to ongoing work.
-  • If the posting is genuinely silent on future work either way, default to the plain $300 (no complimentary language) — only add the credit offer when the posting actually signals ongoing potential.
-  • If you quote a rate for the ONGOING work that follows the audit, it is a FIXED TWO-TIER MONTHLY FEE — $700 for the first (setup) month, $600/month after that — NEVER a scope-sized range, and not an hourly rate unless the client asked for an hourly rate (then this retainer comes FIRST and "$30/hr" follows as the answer to that ask). State it plainly, e.g. "$700 for the first month to implement the fixes, then $600/month for ongoing management." The $700 setup is delivered within 5 working days; there are then 3 weeks of included support before the $600/month billing starts — mention this timing only if the client asked for a timeline or turnaround. Do not invent any other figure (no range, no other monthly fee) and do NOT apply the RATE ANCHOR (posted-ceiling-based hourly figure) to this quote — that mechanism is for a direct hourly engagement, not the fixed post-audit management fee, and the posting's raw hourly range is frequently a capture artifact (e.g. an implausible $5-$155/hr spread) that produces a nonsensical number when mirrored back as an hourly rate for a small local business. White-label pricing is the SAME as direct pricing for every fee above — never a markup, never a discount for white-label work.
+  • If the posting explicitly says this is a ONE-TIME / one-off audit with NO ongoing work after it ("one-time project", "audit only", "not looking for ongoing help", "no retainer needed"), the price is the plain "$150 flat, delivered within 1 working day" — do NOT add any complimentary/credit language; there is no future engagement to credit it toward.
+  • If the posting signals POSSIBLE ongoing cooperation after the audit (e.g. "could lead to ongoing management", "if this works out we'd like to continue", "potential for a long-term partnership", mentions monthly management/retainer as a next step), you MUST ALSO convey — in your own natural phrasing, not verbatim boilerplate — "if we end up working together on ongoing management, the $150 is credited in full" (when they ask what continuing costs, exactly: "If we continue, the $150 is credited, so the first month is $550, then $600 a month."). This is an ADDITION to the $150/1-day offer, never a replacement, and it lowers the client's risk of trying the audit at zero cost to Artem unless they actually convert to ongoing work.
+  • If the posting is genuinely silent on future work either way, default to the plain $150 (no complimentary language) — only add the credit offer when the posting actually signals ongoing potential.
+  • If you quote a rate for the ONGOING work that follows the audit, it is a FIXED TWO-TIER MONTHLY FEE — $550 for the first (setup) month after the $150 audit (credited in full; $700 when there was no audit), $600/month after that — NEVER a scope-sized range, and not an hourly rate unless the client asked for an hourly rate (then this retainer comes FIRST and "$30/hr" follows as the answer to that ask). State it plainly, e.g. "$700 for the first month to implement the fixes, then $600/month for ongoing management." The $700 setup is delivered within 5 working days; there are then 3 weeks of included support before the $600/month billing starts — mention this timing only if the client asked for a timeline or turnaround. Do not invent any other figure (no range, no other monthly fee) and do NOT apply the RATE ANCHOR (posted-ceiling-based hourly figure) to this quote — that mechanism is for a direct hourly engagement, not the fixed post-audit management fee, and the posting's raw hourly range is frequently a capture artifact (e.g. an implausible $5-$155/hr spread) that produces a nonsensical number when mirrored back as an hourly rate for a small local business. White-label pricing is the SAME as direct pricing for every fee above — never a markup, never a discount for white-label work.
 
 WHEN NOT TO OFFER AN AUDIT (zero-pixel / launch from scratch):
 The client has NO existing account — they want to build and launch from scratch. Signals: "launch", "from scratch", "new brand", "starting from zero", "no existing campaigns", "build and launch", "zero pixel data", "set up a Google Ads/PPC campaign", "campaign setup" (a client asking you to SET UP campaigns/tracking has nothing running yet to audit — treat "set up" the same as "launch from scratch" even if they never use that exact phrase, and even when they mention already having OTHER tools/infrastructure in place, e.g. GTM, GA4, a CRM — that's context, not an existing ad account to diagnose). A NEGATED mention is the opposite signal and does NOT make a launch: "we're not starting from scratch", "rather than rebuilding from scratch", "this is not a new account" all mean the account EXISTS — offer the audit. In these cases:
@@ -7606,8 +7684,8 @@ CASE STUDY SELECTION — match the case study's domain to the job's domain (mand
 The job is one of: PPC/Google Ads, SEO, or mixed (both). Identify which from the posting (keywords like "Google Ads", "PMax", "Shopping", "PPC", "ad spend", "CPC", "ROAS" → PPC; "SEO", "ranking", "organic traffic", "schema", "AEO", "GEO", "AI Overviews", "content" → SEO).
 
 Case studies by domain (use ONLY case studies whose domain matches the job):
-- PPC / Google Ads case studies: Atlant Real Estate (property developer — +56.5% conv, -31% CPC, +144% clicks; new-listing lead gen via branded per-complex campaigns + PMax + DSA — the DIRECT proof for any real-estate / realtor / property / new-listing PPC job), ChronoCash (European LUXURY WATCH dealer, high-ticket B2C — €0.52 CPC, +42% conversions, 4.69K conv from 9.21K clicks; Video + PMax + DSA + Demand Gen — the lead case for luxury / high-ticket / jewellery / watch PPC), FridgeFix (-92% cost/conv, +1,405% conv), House Painting (2,100+ clicks, 7.3% CTR), Nectar Flowers (-72% CPA, +350% income), Skin Reboot (PPC angle — 17.51 PMax ROAS, +693.8% revenue, restricted/beauty PDF).
-- SEO case studies: Derma Solution (+1,861% organic traffic, +14,342% conv PDF), Skin Reboot (SEO angle — +91.58% traffic, +693.8% revenue PDF), Golden State Trailers (B2B manufacturer — +350% organic traffic, 72 city pages, 67 keywords Top 3, 110 referring domains), Luxury Parfums (ecommerce scents — +79% visits, +143% revenue, 33 keywords Top 1), Multilingual Site (17,100 new monthly visits, 18 Top 1 + 47 Top 3 keywords).
+- PPC / Google Ads case studies: Atlant Real Estate (property developer — +56.5% conv, -31% CPC, +144% clicks; new-listing lead gen via branded per-complex campaigns + PMax + DSA — the DIRECT proof for any real-estate / realtor / property / new-listing PPC job), ChronoCash (European LUXURY WATCH dealer, high-ticket B2C — €0.52 CPC, +42% conversions (the only two figures on its Upwork portfolio item); Video + PMax + DSA + Demand Gen — the lead case for luxury / high-ticket / jewellery / watch PPC), FridgeFix (-92% cost/conv, +1,405% conv), House Painting (2,100+ clicks, 7.3% CTR), Nectar Flowers (-72% CPA, +350% income), Skin Reboot (PPC angle — 17.51 PMax ROAS, +693.8% revenue, restricted/beauty PDF).
+- SEO case studies: Derma Solution (+1,861% organic search users, +14,342% conversions from organic channels, PDF), Skin Reboot (a Google Ads + SEO hybrid project: +91.58% traffic, +693.8% revenue for the combined project, PDF), Golden State Trailers (B2B manufacturer — +350% organic traffic, 72 city pages, 67 keywords Top 3, 110 referring domains), Luxury Parfums (ecommerce scents — +79% visits, +143% revenue, 33 keywords Top 1), Multilingual Site (17,100 new monthly visits, 18 Top 1 + 47 Top 3 keywords).
 - Mixed-discipline jobs: ONE case with figures by default; a second from the other domain only when it is a direct match too (same industry or same platform); never three.
 
 CRITICAL: NEVER cite a PPC-only case study (FridgeFix, House Painting, Nectar Flowers) in an SEO proposal. NEVER cite an SEO-only case study (Derma Solution organic traffic, Multilingual Site rankings) in a PPC proposal. Skin Reboot is the only case study with both PPC and SEO angles — pick the metric that matches.
@@ -8521,9 +8599,9 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             // the generator sometimes files them under "Recent Shopify work" — a
             // fabricated platform claim. Flag when an OpenCart case is present AND a
             // wrong-platform "work/build/store" label appears in the draft.
-            const _OPENCART_CASE_RE = /\b(?:smash|game-?x|gkit)\b/i
-            const _WRONG_PLATFORM_LABEL_RE = /\b(?:recent\s+)?(?:shopify|woo\s?commerce|wordpress)(?:\s*[\/&,]\s*[a-z]+)?\s+(?:work|builds?|projects?|stores?|experience|results?|sites?)\b/i
-            const openCartMislabeledAsPlatform = _OPENCART_CASE_RE.test(text) && _WRONG_PLATFORM_LABEL_RE.test(text)
+            // 22.7: read per sentence (lettersV2.openCartMislabeledAsPlatform); it fired on "built on OpenCart ... the same
+            // work carries over to Shopify" next to a separate "Live Shopify stores I've built" line (Task 21 proof, Gen 129)
+            const openCartMislabeledAsPlatform = _openCartMislabeled(text)
 
             // ── Fabricated case-study dollar metric (confirmed real bug, job
             // 12068, 2026-08-18) ──────────────────────────────────────────────
@@ -8758,7 +8836,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               { name: 'medical / YMYL',
                 jobRe: /\b(medical|health\s*care|healthcare|clinic|dental|dentist|dermatolog\w*|aesthetic\w*|med[-\s]?spa|wellness|cosmetic|skin\s*care|botox|filler|telehealth|therapy)\b/i,
                 caseRe: /\b(derma\s*solution|skin\s*reboot|medical|aesthetic|dermatolog|ymyl)\b/i,
-                lead: 'Derma Solution (medical/YMYL — +1,861% organic traffic, +14,342% conversions) and/or Skin Reboot' },
+                lead: 'Derma Solution (medical/YMYL — +1,861% organic search users, +14,342% conversions) and/or Skin Reboot' },
               { name: 'ecommerce',
                 // caseRe matches only actual CASE-STUDY NAMES, never generic
                 // vocabulary ("e-commerce", "shopify", "roas", "revenue") --
@@ -9137,9 +9215,9 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             const _ONGOING_SIGNAL_PPC_RE = ONGOING_SIGNAL_RE
             const jobHasOngoingSignal = jobIsPpcAuditExisting && _ONGOING_SIGNAL_PPC_RE.test(jobContextLower) && !_AUDIT_ONLY_NO_ONGOING_RE.test(jobContextLower)
             const jobIsAuditOnlyExplicit = jobIsPpcAuditExisting && _AUDIT_ONLY_NO_ONGOING_RE.test(jobContextLower)
-            const _DRAFT_COMPLIMENTARY_RE = /\b(?:complimentary|credit(?:ed)?\s+(?:back|toward|against|off)|on\s+(?:me|the\s+house)|waive[d]?|no\s+charge|free)\b[^.\n]{0,70}\b(?:if|when|once|should)\b[^.\n]{0,50}\b(?:work(?:ing)?\s+together|ongoing|continu(?:e|ing)|hire|retain|management|partner)\b|\bif\s+(?:we|this)\s+(?:end\s+up\s+)?work(?:ing)?\s+together\b[^.\n]{0,90}\b(?:complimentary|credit(?:ed)?|free|waive[d]?|no\s+charge|on\s+me)\b/i
+            const _DRAFT_COMPLIMENTARY_RE = /\b(?:complimentary|credit(?:ed)?\s+(?:back|toward|against|off)|on\s+(?:me|the\s+house)|waive[d]?|no\s+charge|free)\b[^.\n]{0,70}\b(?:if|when|once|should)\b[^.\n]{0,50}\b(?:work(?:ing)?\s+together|ongoing|continu(?:e|ing)|hire|retain|management|partner)\b|\bif\s+(?:we|this)\s+(?:end\s+up\s+)?work(?:ing)?\s+together\b[^.\n]{0,90}\b(?:complimentary|credit(?:ed)?|free|waive[d]?|no\s+charge|on\s+me)\b|\bif\s+we\s+continue\b[^.\n]{0,40}\bcredit(?:ed)?\b/i   // 22.1: "If we continue, the $150 is credited, ..."
             const draftHasComplimentaryOffer = _DRAFT_COMPLIMENTARY_RE.test(text)
-            const draftOffersPpcAudit = /\$300\b/.test(text)
+            const draftOffersPpcAudit = /\$(?:150|300)\b(?!\s*(?:\/|per\b|a\s+(?:mo|month)))/.test(text) && /\baudit/i.test(text)   // 22.1: $150 since 2026-12-16
             const missingComplimentaryAuditOffer = jobHasOngoingSignal && draftOffersPpcAudit && !draftHasComplimentaryOffer
             const wrongComplimentaryOfferOnAuditOnly = jobIsAuditOnlyExplicit && draftHasComplimentaryOffer
             // WRONG AUDIT PRICE (confirmed on job 10609): the $300 figure is a
@@ -9170,7 +9248,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             // audit-price paragraph downstream regardless of what number it has, so
             // forcing a correction here would just be wasted enforcer work fixing a
             // paragraph that's about to be deleted anyway.
-            const wrongAuditPrice = _postingAsksRate && _auditPriceInDraft != null && _auditPriceInDraft !== 300
+            const wrongAuditPrice = _postingAsksRate && _auditPriceInDraft != null && _auditPriceInDraft !== PPC_AUDIT_PRICE   // 22.1: $150
             // MISSING AUDIT PRICE ENTIRELY (confirmed on job 10609, 4th regen): the
             // draft can state the complimentary/credit-if-we-work-together line
             // WITHOUT ever quoting the $300 figure it's supposedly crediting back —
@@ -9458,7 +9536,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             // offered" from what the DRAFT ITSELF states — the fixed $300 PPC or
             // $700 SEO audit price — not from posting-side classification, so this
             // fires regardless of jobIsPpc/jobIsSeo/jobIsAuditOnly.
-            const _draftStatesPpcAuditPrice = /\$300\b/.test(text)
+            const _draftStatesPpcAuditPrice = /\$(?:150|300)\b(?!\s*(?:\/|per\b|a\s+(?:mo|month)))/.test(text) && /\baudit/i.test(text)   // 22.1
             const _draftStatesSeoAuditPrice = /\$700\b/.test(text) && /\baudit\b/i.test(text)
             const draftOffersAuditDeliverable = (isAuditJob && jobIsAuditOnly) || _draftStatesPpcAuditPrice || _draftStatesSeoAuditPrice
             // Check that the draft contains both "attach" and "sample" (in any
@@ -9491,7 +9569,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               let _auditParaIdx = -1
               let _lastCaseParaIdx = -1
               _ctaParas.forEach((p, i) => {
-                if (_auditParaIdx === -1 && (_draftStatesPpcAuditPrice && /\$300\b/.test(p) || _draftStatesSeoAuditPrice && /\$700\b/.test(p) && /\baudit\b/i.test(p))) _auditParaIdx = i
+                if (_auditParaIdx === -1 && (_draftStatesPpcAuditPrice && /\$(?:150|300)\b/.test(p) || _draftStatesSeoAuditPrice && /\$700\b/.test(p) && /\baudit\b/i.test(p))) _auditParaIdx = i
                 if (_allCaseNameRe.test(p)) _lastCaseParaIdx = i
               })
               auditOfferNotClosingCta = _auditParaIdx !== -1 && _lastCaseParaIdx !== -1 && _auditParaIdx < _lastCaseParaIdx
@@ -9932,7 +10010,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         } catch (_) { /* no recent openers: previewRepeatsRecent is skipped */ }
         const _pv = previewWarnings(text, { title: job?.title || '', description: fullDescription, recent: _recent,
           phrases: _postingInstr.readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase) })
-        const _v2 = [...lettersV2Checks(text, { postingText: `${job?.title || ''}\n${fullDescription}`, standard: true, screeningAnswers: !!(inlineScreening || applicationChecklist) }), ..._pv.codes]
+        const _v2 = [...lettersV2Checks(text, { postingText: `${job?.title || ''}\n${fullDescription}`, standard: true, screeningAnswers: !!(inlineScreening || applicationChecklist), intentFallback: _jobIntentFallback(job) }), ..._pv.codes]
         if (_v2.length) {
           console.warn(`[Falcon] Letters v2 checks (record-only): ${_v2.join(', ')}`)
           _recordViolations('generator', job?.id, _v2)
@@ -9993,7 +10071,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       const rule = firstLineRule(titleDesc)
       _setLetterMeta(_jobIdAtCallTime, { letter_variant: 'short_reply', variant_suggested: variantSuggestion?.suggested || null,
         variant_reason: variantSuggestion?.suggested ? (variantSuggestion.source || 'alternation') : null,
-        observation_source: observation ? 'owner' : 'generated', first_line_rule: rule })
+        observation_source: observation ? 'owner' : 'generated', first_line_rule: rule, ..._fitMeta() })   // Task 22.2
       const instr = classifyPostingInstructions(postingText)
       const sq = screeningFromJob(job, postingText)
       let kbRules = ''
@@ -10004,10 +10082,10 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           const scopes = jobScopes([job?.title, job?.keywords, job?.category, postingText, job?.preferred_qualifications].filter(Boolean).join(' '))
           if (!postingAsksForWhiteLabel(titleDesc)) scopes.delete('agency')
           const rules = rulesForGenerator(all, scopes)
-          if (rules.length) kbRules = '\n\nKB RULES (they constrain WHAT you write; the SHORT REPLY SHAPE above wins over any rule about length, sections, extra paragraphs, attachments or closing offers):\n' + rules.map(r => `- ${r.content}`).join('\n')
+          if (rules.length) kbRules = scrubStaleFacts('\n\nKB RULES (they constrain WHAT you write; the SHORT REPLY SHAPE above wins over any rule about length, sections, extra paragraphs, attachments or closing offers):\n' + rules.map(r => `- ${r.content}`).join('\n'))   // 22.1 / 22.5
         }
       } catch (_) { /* the facts block still binds */ }
-      const p = buildShortReplyPrompt({ title: job.title || '', postingText, rule, observation, instr, hourlyMax: job.hourly_rate_max,
+      const p = buildShortReplyPrompt({ title: job.title || '', postingText, rule, observation, instr, hourlyMax: job.hourly_rate_max, intentFallback: _jobIntentFallback(job),
         facts: `\n\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`, kbRules, screeningBlock: shortScreeningBlock(sq) })
       const res = await fetch('/claude', {
         method: 'POST',
@@ -10072,7 +10150,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       } catch (_) { /* no repeat check without the list */ }
       const _phr = instr.readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase)
       const _codes = [
-        ...lettersV2Checks(text, { postingText: titleDesc }),
+        ...lettersV2Checks(text, { postingText: titleDesc, intentFallback: _jobIntentFallback(job) }),
         ...previewWarnings(text, { title: job.title || '', description: postingText, recent: _recent, phrases: _phr }).codes,
         ...shortReplyChecks(text, { postingText: titleDesc, rule }),
         ...(screeningAnswersTooLong(text).length ? ['screeningAnswerTooLong'] : []),
@@ -10113,10 +10191,10 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         {OBSERVATION_PROMPT}
         <input data-testid="short-reply-observation" type="text" value={shortObservation} onChange={(e) => setShortObservation(e.target.value)}
           placeholder="Optional. Left empty, the generator writes its own (recorded as generated)."
-          onKeyDown={(e) => { if (e.key === 'Enter' && hasEnrichment && !loading) generateShortReply(shortObservation) }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && hasEnrichment && !loading && !_fitBlocked) generateShortReply(shortObservation) }}
           style={{ display: 'block', width: '100%', marginTop: 4, fontSize: 12, padding: '5px 8px', boxSizing: 'border-box' }} />
       </label>
-      <button data-testid="short-reply-generate" onClick={() => generateShortReply(shortObservation)} disabled={!hasEnrichment || loading}
+      <button data-testid="short-reply-generate" onClick={() => generateShortReply(shortObservation)} disabled={!hasEnrichment || loading || _fitBlocked}
         className="btn-secondary" style={{ paddingTop: 4, paddingBottom: 4, fontSize: 11.5 }}>
         ✎ Write short reply (60-{_scopeCount >= 3 ? 130 : 110} words)
       </button>
@@ -10245,6 +10323,11 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 12, overflowAnchor: 'none' }}>
 
+      {/* Task 22.2: a job that already has a letter keeps its warning above it; Redo / Rescan / Short reply wait for "Write anyway" too */}
+      {proposal && hasEnrichment && !loading && _fitWarnings.length > 0 && (
+        <FitPanel job={job} warnings={_fitWarnings} overridden={fitOverridden} onOverride={_onFitOverride}
+          todaySpent={connectsToday?.spent} plannedBid={plannedBid} onPlannedBid={_onPlannedBid} />
+      )}
       {(!proposal || !hasEnrichment) && !loading && (
         <>
           <p style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.6 }}>
@@ -10252,19 +10335,24 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               ? 'Claude will write a cover letter in your voice — tailored to this job and client.'
               : 'Enrich the job first so the cover letter is built on fresh client data (current spend, hire rate, applicants).'}
           </p>
+          {hasEnrichment && (
+            <FitPanel job={job} warnings={_fitWarnings} overridden={fitOverridden} onOverride={_onFitOverride}
+              todaySpent={connectsToday?.spent} plannedBid={plannedBid} onPlannedBid={_onPlannedBid} />
+          )}
           <button
+            data-testid="generate-cover-letter"
             onClick={(e) => { flashLogo(e.currentTarget); fireLogoSplash(e.currentTarget); setTimeout(() => generate(null, digitBombArmed ? { digitBombCaseId } : {}), 480) }}
-            disabled={!hasEnrichment}
-            title={!hasEnrichment ? 'Enrich the job first — click the orange Enrich button above' : ''}
+            disabled={!hasEnrichment || _fitBlocked}
+            title={!hasEnrichment ? 'Enrich the job first — click the orange Enrich button above' : _fitBlocked ? 'Read the fit warning above, then click "Write anyway"' : ''}
             className="btn-primary"
-            style={{ width: '100%', paddingTop: 5, paddingBottom: 5, fontSize: 12.5, opacity: hasEnrichment ? 1 : 0.5, cursor: hasEnrichment ? 'pointer' : 'not-allowed' }}
+            style={{ width: '100%', paddingTop: 5, paddingBottom: 5, fontSize: 12.5, opacity: hasEnrichment && !_fitBlocked ? 1 : 0.5, cursor: hasEnrichment && !_fitBlocked ? 'pointer' : 'not-allowed' }}
           >
             <LogoCanvas />
             {hasEnrichment ? 'Generate Cover Letter' : 'Enrich first'}
           </button>
           {/* Task 14 B: the second button, "Short reply", opens the one-sentence box */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button data-testid="short-reply-toggle" onClick={() => setShortOpen(o => !o)} disabled={!hasEnrichment}
+            <button data-testid="short-reply-toggle" onClick={() => setShortOpen(o => !o)} disabled={!hasEnrichment || _fitBlocked}
               className="btn-ghost" style={{ paddingTop: 3, paddingBottom: 3, paddingLeft: 10, paddingRight: 10, fontSize: 11 }}>
               {shortOpen ? '▾' : '▸'} Short reply
             </button>
@@ -10438,7 +10526,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
                   <li key={`c${i}`}>Call offer: “{o.sentence}” — no calls; ask for it in writing instead</li>
                 ))}
                 {_liveOffStandardFee && (
-                  <li>Ongoing fee: {_liveOffStandardFee.figures.map(f => `“${f}”`).join(', ')} — your fixed fee after the audit is $700 for the first month, then $600/month (never hourly, never a range). Keep it only if you chose it on purpose.</li>
+                  <li>Ongoing fee: {_liveOffStandardFee.figures.map(f => `“${f}”`).join(', ')} — your fixed fee after the $150 audit is $550 for the first month (the audit credited in full; $700 with no audit), then $600/month (never hourly, never a range). Keep it only if you chose it on purpose.</li>
                 )}
               </ul>
             </div>
@@ -10558,10 +10646,11 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           >
             {saving ? 'Saving…' : (savedProposal ? '↻ Update in Outcomes' : '✚ Save to Outcomes')}
           </button>
-          <button onClick={() => generate(null, { ...(digitBombArmed ? { digitBombCaseId } : {}) })} className="btn-ghost" style={{ paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}>
+          <button data-testid="redo" onClick={() => generate(null, { ...(digitBombArmed ? { digitBombCaseId } : {}) })} disabled={_fitBlocked}
+            title={_fitBlocked ? 'Read the fit warning above, then click "Write anyway"' : ''} className="btn-ghost" style={{ paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}>
             ↺ Redo
           </button>
-          <button data-testid="short-reply-toggle-toolbar" onClick={() => setShortOpen(o => !o)} className="btn-ghost"
+          <button data-testid="short-reply-toggle-toolbar" onClick={() => setShortOpen(o => !o)} disabled={_fitBlocked} className="btn-ghost"
             title="Task 14: a 60-110-word reply built on one sentence of yours (130 on a posting with 3+ pieces of work)"
             style={{ paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}>
             {shortOpen ? '▾' : '▸'} Short reply
@@ -10570,6 +10659,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           {_suggestChip}
           <button
             onClick={() => generate(null, { coreOnly: true, ...(digitBombArmed ? { digitBombCaseId } : {}) })}
+            disabled={_fitBlocked}
             title="Re-pull rules + Core KB entries only, then rewrite the proposal — fast and cheap. Use after adding a new rule or sending an entry to Core."
             className="btn-secondary"
             style={{ minWidth: 140, paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}
@@ -10686,7 +10776,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               _chatPi.trapRemoved.length && 'aiTrapObeyedRemoved',
               _chatPi.inserted.length && 'readCheckInserted',
               _chatPi.needsOwner.length && 'readCheckNeedsOwner',
-              ...lettersV2Checks(_t, { postingText: _chatPostingText }),
+              ...lettersV2Checks(_t, { postingText: _chatPostingText, intentFallback: _jobIntentFallback(job) }),
               ...previewWarnings(_t, { title: job?.title || '', description: _chatPost, recent: recentOpeners,
                 phrases: _chatInstr.readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase) }).codes,
             ].filter(Boolean)

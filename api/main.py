@@ -43,6 +43,7 @@ from fastapi.responses import JSONResponse as _AdminJSON  # noqa: E402
 import generations as _generations  # noqa: E402  (T10: record-only drafts + edit ratio)
 import bid_signals as _bid_signals  # noqa: E402  (T12: record-only bid snapshots)
 import letters_experiment as _letters_exp  # noqa: E402  (Task 14 G: record-only Short reply experiment)
+import fit_spend as _fit  # noqa: E402  (Task 22: record-only fit warnings, audit price test, Connects, hires)
 _letters_exp.install_reply_listener(Proposal)   # every write of client_reply_text sets reply_quality / reply_first_sentence
 import json as _json_mod
 
@@ -149,14 +150,17 @@ def _ensure_job_columns():
                             ("letter_variant", "TEXT"), ("variant_suggested", "TEXT"), ("observation_source", "TEXT"),
                             ("first_line_rule", "INTEGER"), ("minutes_post_to_send", "INTEGER"), ("boosted", "BOOLEAN"),
                             ("reply_quality", "TEXT"), ("reply_quality_source", "TEXT"), ("reply_first_sentence", "TEXT"),  # Task 14 G
-                            ("variant_reason", "TEXT")):                     # Task 19.2
+                            ("variant_reason", "TEXT"),                      # Task 19.2
+                            ("audit_price", "INTEGER"), ("fit_override", "BOOLEAN"), ("fit_warnings", "TEXT"),
+                            ("contract_type", "TEXT"), ("hired_at", "DATETIME")):   # Task 22
             if _col not in proposals_cols:
                 conn.exec_driver_sql(f"ALTER TABLE proposals ADD COLUMN {_col} {_type}")
         gen_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(generations)").fetchall()}
         if gen_cols and "digit_bomb_score" not in gen_cols:        # T22: the table predates the auto-bomb score
             conn.exec_driver_sql("ALTER TABLE generations ADD COLUMN digit_bomb_score INTEGER")
         for _col, _type in (("letter_variant", "TEXT"), ("variant_suggested", "TEXT"), ("observation_source", "TEXT"),
-                            ("first_line_rule", "INTEGER"), ("variant_reason", "TEXT")):   # Task 14 G, 19.2
+                            ("first_line_rule", "INTEGER"), ("variant_reason", "TEXT"),    # Task 14 G, 19.2
+                            ("audit_price", "INTEGER"), ("fit_override", "BOOLEAN"), ("fit_warnings", "TEXT")):  # Task 22
             if gen_cols and _col not in gen_cols:
                 conn.exec_driver_sql(f"ALTER TABLE generations ADD COLUMN {_col} {_type}")
         if "first_reply_at" not in proposals_cols:
@@ -3475,6 +3479,59 @@ def _scrub_retired_cases(text):
     return _re_mod.sub(r"\n{3,}", "\n\n", t)
 
 
+# ── Stale facts (Task 22.1 / 22.5, owner 2026-12-16) ──────────────────────────
+# Mirrors scrubStaleFacts in frontend/src/lib/caseLedger.js: the KB of the live DB still carries the $300 audit, Derma's
+# "357 -> 25,989 monthly users", ChronoCash's 4,690 / 9,210 / EUR 4.83K and "booked jobs" for FridgeFix. The DB is not
+# edited; the text is corrected before the model sees it. Idempotent.
+DERMA_REAL_USERS_LINE = "357 \u2192 7,001 organic search users (Sep 19-Oct 20, 2022 vs Sep 18-Oct 19, 2023)"
+_DERMA_MISQUOTE_RE = _re_mod.compile(
+    r"(?:from\s+)?(?:about\s+|around\s+|roughly\s+|~\s*)?3[45]\d(?:\s*(?:/\s*mo(?:nth)?|users?\s*/\s*month|(?:organic\s+)?users?(?:\s+a\s+month)?))?"
+    r"\s*(?:\u2192|->|\u2013>|to)\s*(?:about\s+|around\s+)?25,?989"
+    r"(?:\s*/\s*mo(?:nth)?|\s+(?:monthly\s+)?(?:organic\s+)?(?:users?|visitors?|visits)(?:\s*/\s*month|\s+(?:a|per|each)\s+month|\s+monthly)?"
+    r"|\s+(?:a|per)\s+month|\s+monthly(?:\s+(?:organic\s+)?(?:users?|visitors?))?)?", _re_mod.I)
+_CHRONO_STALE_RES = [
+    _re_mod.compile(r"^[ \t]*[-*\u2022][ \t]*(?:conversions\s+generated|clicks|monthly\s+ad\s+spend)[ \t]*:[ \t]*(?:4,?690|9,?210|\u20ac\s?4[.,]?83\d?k?)[^\n]*\n?", _re_mod.I | _re_mod.M),
+    _re_mod.compile(r",?\s*4[.,]?69k?\s*(?:k\s+)?conversions\s+from\s+9[.,]?21k?\s*(?:k\s+)?clicks(?:\s+on\s+(?:EUR|\u20ac)\s?4[.,]?83\s?k\s+monthly(?:\s+ad)?\s+spend)?(?:\s*\(Feb(?:ruary)?\s+2025\))?", _re_mod.I),
+    _re_mod.compile(r",?\s*4,?690\s+conversions\s+from\s+9,?210\s+clicks", _re_mod.I),
+    _re_mod.compile(r",?\s*(?:on\s+)?(?:EUR|\u20ac)\s?4[.,]?83\s?k\s+(?:a\s+month\s+in\s+ad\s+spend|monthly(?:\s+ad)?\s+spend|(?:in\s+)?(?:monthly\s+)?ad\s+spend(?:\s+a\s+month)?)", _re_mod.I),
+]
+_NOT_FEE_AFTER = r"(?!\s*(?:/|per\b|a\s+(?:mo|month|day|week)\b|monthly|(?:in\s+)?(?:ad\s+)?(?:spend|budget)))"
+
+
+def _audit300_to_150(t):
+    def fix(m):
+        sent = m.group(0)
+        if not _re_mod.search(r"\baudit", sent, _re_mod.I):
+            return sent
+        out, last = [], 0
+        for mm in _re_mod.finditer(r"\$\s?300\b" + _NOT_FEE_AFTER, sent):
+            near = sent[max(0, mm.start() - 60):mm.end() + 60]
+            if _re_mod.search(r"\baudit", near, _re_mod.I):
+                out.append(sent[last:mm.start()] + "$150")
+                last = mm.end()
+        out.append(sent[last:])
+        return "".join(out)
+    return _re_mod.sub(r"[^.\n]+", fix, t)
+
+
+def _scrub_stale_facts(text):
+    t = _scrub_retired_cases(text)
+    if not t:
+        return t
+    t = _DERMA_MISQUOTE_RE.sub(DERMA_REAL_USERS_LINE, t)
+    for rx in _CHRONO_STALE_RES:
+        t = rx.sub("", t)
+    t = _audit300_to_150(t)
+
+    def ff(m):
+        s2 = m.group(0)
+        for a, b in ((r"\bbooked\s+jobs\b", "conversions"), (r"\bbooked\s+job\b", "conversion"),
+                     (r"\bqualified\s+leads\b", "conversions"), (r"\bqualified\s+lead\b", "conversion")):
+            s2 = _re_mod.sub(a, b, s2, flags=_re_mod.I)
+        return s2
+    return _re_mod.sub(r"[^.!?\n]*\bfridge\s*fix\b[^.!?\n]*", ff, t, flags=_re_mod.I)
+
+
 
 @app.post("/chat")
 async def chat(request: dict):
@@ -3574,7 +3631,7 @@ async def chat(request: dict):
             out.append(f"## {e.title}")
             if e.tags:
                 out.append(f"_tags: {e.tags}_")
-            content = _scrub_retired_cases((e.content or "").strip())
+            content = _scrub_stale_facts((e.content or "").strip())   # 21.4 + 22.1 / 22.5
             if per_item_cap and len(content) > per_item_cap:
                 content = content[:per_item_cap].rstrip() + "\n\n… [truncated]"
             out.append(content)
@@ -3628,7 +3685,7 @@ async def chat(request: dict):
         )
         out.append("")
         for i, r in enumerate(rules, 1):
-            out.append(f"Rule {i}. {_scrub_retired_cases((r.content or '').strip())}")
+            out.append(f"Rule {i}. {_scrub_stale_facts((r.content or '').strip())}")
         out.append("")
         kb_sections.append("\n".join(out))
 
@@ -4073,6 +4130,12 @@ def _serialize_proposal(p: Proposal) -> dict:
         "reply_quality": p.reply_quality,
         "reply_quality_source": p.reply_quality_source,
         "reply_first_sentence": p.reply_first_sentence,
+        # Task 22 (record-only)
+        "audit_price": p.audit_price,
+        "fit_override": p.fit_override,
+        "fit_warnings": p.fit_warnings,
+        "contract_type": p.contract_type,
+        "hired_at": p.hired_at.isoformat() if p.hired_at else None,
     }
 
 
@@ -4390,8 +4453,11 @@ def update_proposal(proposal_id: int, data: dict):
                     status_code=400,
                     detail=f"status must be one of {sorted(PROPOSAL_VALID_STATUSES)}",
                 )
+            _changed_at = datetime.now(timezone.utc)
             p.status = new_status
-            p.status_updated_at = datetime.now(timezone.utc)
+            p.status_updated_at = _changed_at
+            if new_status == "hired" and p.hired_at is None:     # Task 22: the hire month for "hires and revenue"
+                p.hired_at = _changed_at
         if "sent_text" in data:
             txt = (data["sent_text"] or "").strip()
             if not txt:
@@ -4406,6 +4472,8 @@ def update_proposal(proposal_id: int, data: dict):
                 p.status_updated_at = datetime.now(timezone.utc)
         if "contract_value" in data:
             p.contract_value = (data["contract_value"] or None)
+        if "contract_type" in data:                                # Task 22
+            p.contract_type = _fit.clean_hire({"contract_type": data["contract_type"]})["contract_type"]
         if "notes" in data:
             p.notes = (data["notes"] or None)
         if "bid_amount" in data:
@@ -4490,6 +4558,7 @@ def record_proposal_submitted(data: dict):
             _linked = _generations.link_latest(session, Generation, existing, submitted_at)   # T10, record-only (also carries the T13 style variant)
             _bid_signals.fill_snapshot(existing, job, submitted_at)                  # T12, record-only
             _letters_exp.fill_snapshot(existing, job, _linked, submitted_at)        # Task 14 G, record-only (after T12: needs connects_bid)
+            _fit.fill_snapshot(existing, _linked, submitted_at)                     # Task 22, record-only
             session.commit()
             session.refresh(existing)
             return _serialize_proposal(existing)
@@ -4517,6 +4586,7 @@ def record_proposal_submitted(data: dict):
         _linked = _generations.link_latest(session, Generation, p, submitted_at)   # T10, record-only (also carries the T13 style variant)
         _bid_signals.fill_snapshot(p, job, submitted_at)                  # T12, record-only
         _letters_exp.fill_snapshot(p, job, _linked, submitted_at)        # Task 14 G, record-only
+        _fit.fill_snapshot(p, _linked, submitted_at)                     # Task 22, record-only
         session.commit()
         return _serialize_proposal(p)
 
@@ -6828,6 +6898,8 @@ def record_generation(data: dict):
         meta = _letters_exp.clean_meta(data)                     # Task 14 G: short_reply / standard, record-only
         if kind == "chat":
             meta = _letters_exp.inherit_for_chat(session, Generation, job_id, meta)
+        meta.update(_fit.clean_fit(data))                         # Task 22: fit_override / fit_warnings, record-only
+        meta["audit_price"] = _fit.audit_price_offered(text, datetime.now(timezone.utc))   # Task 22: the $150 test
         g = Generation(job_id=job_id, kind=kind,
                        model=(str(data.get("model") or "").strip() or None), provider=_get_ai_provider(),
                        text=text, fired_checks=_generations.clean_checks(data.get("fired_checks")),
@@ -6888,6 +6960,56 @@ def set_reply_quality(proposal_id: int, data: dict):
         if not p:
             raise HTTPException(status_code=404, detail="Proposal not found")
         _letters_exp.set_manual_quality(p, (data or {}).get("reply_quality"))
+        session.commit()
+        session.refresh(p)
+        return _serialize_proposal(p)
+
+
+# ── Task 22: fit and spend (record-only; api/fit_spend.py) ───────────────────
+def _fit_rows(session):
+    return [{"status": p.status, "first_reply_at": p.first_reply_at, "submitted_at": p.submitted_at, "sent_at": p.sent_at,
+             "connects_bid": p.connects_bid, "bid_amount": p.bid_amount, "bid_currency": p.bid_currency,
+             "applicants_band": p.applicants_band, "audit_price": p.audit_price, "sent_text": p.sent_text,
+             "minutes_post_to_send": p.minutes_post_to_send, "boosted": p.boosted, "hired_at": p.hired_at,
+             "status_updated_at": p.status_updated_at, "contract_value": p.contract_value, "contract_type": p.contract_type,
+             "auto_captured": p.auto_captured}
+            for p in session.query(Proposal).all()]
+
+
+@app.get("/fit/stats")
+def fit_stats():
+    """Task 22.2: the live figures the fit warning quotes ("50+ applicants: since October, N proposals got R replies")."""
+    with Session(engine) as session:
+        rows = _fit_rows(session)
+    return {"crowded": _fit.crowded(rows)}
+
+
+@app.get("/connects/today")
+def connects_today():
+    """Task 22.3: the header chip "Connects today: X / 200" (Kyiv day, connects_bid of proposals submitted today)."""
+    with Session(engine) as session:
+        rows = _fit_rows(session)
+    return _fit.connects_today(rows)
+
+
+@app.get("/fit-spend/dashboard")
+def fit_spend_dashboard():
+    """Task 22: the Dashboard lines: the audit price test, Connects by week (last 4), hires and revenue by month."""
+    with Session(engine) as session:
+        rows = _fit_rows(session)
+    return {"audit_test": _fit.audit_price_test(rows), "connects_weekly": _fit.connects_weekly(rows),
+            "hires": _fit.hires_by_month(rows), "today": _fit.connects_today(rows)}
+
+
+@app.post("/proposals/{proposal_id}/hire")
+def set_proposal_hire(proposal_id: int, data: dict):
+    """Task 22.6: the owner's manual control. Body {hired: bool, contract_value: str, contract_type: hourly|fixed|retainer}.
+    Nothing is scraped."""
+    with Session(engine) as session:
+        p = session.get(Proposal, proposal_id)
+        if not p:
+            raise HTTPException(status_code=404, detail="Proposal not found")
+        _fit.apply_hire(p, data)
         session.commit()
         session.refresh(p)
         return _serialize_proposal(p)

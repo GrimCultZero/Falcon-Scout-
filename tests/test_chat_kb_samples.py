@@ -45,7 +45,8 @@ def bundle(entries, provider):
         if not hasattr(e, "is_core"):
             e.is_core = e.type == "case_study"   # the chat now picks its case studies by this flag
     ns = {"kb_entries": entries, "_re": re, "_get_ai_provider": lambda: provider,
-          "_RETIRED_CASE_RE": _scrub_ns["_RETIRED_CASE_RE"], "_scrub_retired_cases": _scrub_ns["_scrub_retired_cases"]}
+          "_RETIRED_CASE_RE": _scrub_ns["_RETIRED_CASE_RE"], "_scrub_retired_cases": _scrub_ns["_scrub_retired_cases"],
+          "_scrub_stale_facts": _scrub_ns["_scrub_stale_facts"]}
     exec(textwrap.dedent(body), ns)
     return ns["kb_text"]
 

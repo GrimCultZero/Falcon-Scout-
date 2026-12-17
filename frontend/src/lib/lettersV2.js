@@ -9,7 +9,7 @@
 //   D  one checkable proof line: caseWithoutSpecificMetric (record-only)
 //   F  the preview (first 200 characters): previewBoxText + previewWarnings (record-only)
 // Design and decisions: DESIGN.md §27. Tests: tests/letters-v2.test.js.
-import { CASE_LEDGER, casesMentioned, retiredCasesMentioned } from './caseLedger.js'
+import { CASE_LEDGER, casesMentioned, retiredCasesMentioned, dermaMisquote, fridgefixWording, chronocashStaleFigure } from './caseLedger.js'
 
 const _esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -471,6 +471,37 @@ export const CORRECT_WRITING_RULE = 'Spelling, grammar and punctuation are corre
 // ones the analyser and the generator already use: $30/hr Google Ads / PPC, $40/hr web development.
 // 21.2 (owner, 2026-12-16): SEO is its own lane, $35/hr (was $30). Hourly figures appear ONLY when the client asks for an
 // hourly rate or the job is hourly and a rate must be stated; retainers come first (ARTEM_HOURLY_RATES_FACT).
+// 22.1 (owner, 2026-12-16): the Google Ads audit price test. ONE statement of the audit and management fees for every
+// prompt, guard and insert. The audit is $150 USD, 1 working day, credited IN FULL if management follows: the first month
+// is then $700 - $150 = $550, then $600/month (unchanged). Before 2026-12-16 the audit was $300 (credited back).
+export const PPC_AUDIT_PRICE = 150
+export const PPC_AUDIT_PRICE_OLD = 300
+export const AUDIT_PRICE_TEST_SINCE = '2026-12-16'
+export const PPC_FIRST_MONTH = 700
+export const PPC_MONTHLY = 600
+export const PPC_FIRST_MONTH_AFTER_AUDIT = PPC_FIRST_MONTH - PPC_AUDIT_PRICE
+export const AUDIT_CREDIT_SENTENCE = `If we continue, the $${PPC_AUDIT_PRICE} is credited, so the first month is $${PPC_FIRST_MONTH_AFTER_AUDIT}, then $${PPC_MONTHLY} a month.`
+export const PPC_AUDIT_FEE_FACT = `Google Ads account audit: $${PPC_AUDIT_PRICE} USD flat, done entirely by hand, delivered within 1 working day, credited IN FULL if management follows. When the client asks what continuing costs, say exactly this: "${AUDIT_CREDIT_SENTENCE}" Ongoing Google Ads management with no audit first: $${PPC_FIRST_MONTH} for the first month (full setup within 5 working days), then $${PPC_MONTHLY}/month. Never write $${PPC_AUDIT_PRICE_OLD} for the audit: that was the old price.`
+// a Google Ads audit price stated in a letter: "$150 flat ... audit" / "audit ... $300" (never a monthly figure or ad spend)
+const _NOT_FEE_AFTER_SRC = String.raw`(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)\b|monthly|(?:in\s+)?(?:ad\s+)?(?:spend|budget)))`
+export function auditPriceStated(letter) {
+  const t = String(letter || '')
+  const re = new RegExp(String.raw`\$\s?(150|300)\b${_NOT_FEE_AFTER_SRC}`, 'g')
+  for (const m of t.matchAll(re)) {
+    const near = t.slice(Math.max(0, m.index - 70), m.index + m[0].length + 70)
+    const sent = near.split(/(?<=[.!?])\s+|\n/).find(x => x.includes(m[0])) || near
+    if (/\baudit/i.test(sent) && !/\b(?:seo|technical|site)\s+audit/i.test(sent)) return Number(m[1])
+    // "I can run a full audit of your Google Ads account ... . $150 flat, delivered ...": the price opens its own sentence
+    const before = t.slice(Math.max(0, m.index - 200), m.index)
+    if (/(?:^|[.!?]\s+|\n\s*)$/.test(before) && /\baudit/i.test(before) && !/\b(?:seo|technical|site)\s+audit\b[^.!?]*$/i.test(before)) return Number(m[1])
+  }
+  return null
+}
+/** 22.1 (record-only): the old $300 audit price quoted in a letter. */
+export function staleAuditPrice(letter) {
+  return auditPriceStated(letter) === PPC_AUDIT_PRICE_OLD
+}
+
 export const PPC_RATE_FLOOR = 30
 export const SEO_RATE_FLOOR = 35
 export const WEB_DEV_RATE_FLOOR = 40
@@ -504,7 +535,7 @@ export const SUB_FLOOR_RATE_RULE = `HOURLY RATE FLOOR: never write an hourly fig
 export function subFloorRateNote(hourlyMax, postingText) {
   if (!postingRateBelowFloor(hourlyMax, postingText)) return ''
   const floor = rateFloorFor(postingText)
-  return `RATE BELOW THE FLOOR (mandatory, overrides every other rate instruction): this posting pays up to $${Number(hourlyMax)}/hr, below Artem's $${floor}/hr floor. If it asks for a rate, do NOT state any hourly figure at all, not $${Number(hourlyMax)}/hr, not $${floor}/hr, not an "effective" hourly. Answer in ONE sentence with the fixed-price deliverable from the facts block, e.g. "$300 fixed for the audit, delivered within 1 working day" or "$700 for the first month including setup, then $600/month". Never "match" the posting's range.`
+  return `RATE BELOW THE FLOOR (mandatory, overrides every other rate instruction): this posting pays up to $${Number(hourlyMax)}/hr, below Artem's $${floor}/hr floor. If it asks for a rate, do NOT state any hourly figure at all, not $${Number(hourlyMax)}/hr, not $${floor}/hr, not an "effective" hourly. Answer in ONE sentence with the fixed-price deliverable from the facts block, e.g. "$${PPC_AUDIT_PRICE} fixed for the audit, delivered within 1 working day" or "$${PPC_FIRST_MONTH} for the first month including setup, then $${PPC_MONTHLY}/month". Never "match" the posting's range.`
 }
 // 21.2: the client asks for an HOURLY rate ("your hourly rate", "if you work hourly", "rate per hour"). Then, and for an
 // hourly job whose rate must be stated, an hourly figure is allowed (after the retainer).
@@ -513,7 +544,7 @@ export function postingAsksHourlyRate(postingText) {
   return _HOURLY_ASK_RE.test(String(postingText || ''))
 }
 // 21.2: ONE statement of the rates, for the facts block and (in short) every prompt that writes letter text.
-export const ARTEM_HOURLY_RATES_FACT = `Retainers first, always preferred: Google Ads $700 USD for the first month (setup within 5 working days, then 3 weeks of support), then $600 USD per month; SEO $1,050 USD per month. State an HOURLY figure ONLY when the client asks for an hourly rate, or the job is hourly and a rate must be stated: Google Ads $${PPC_RATE_FLOOR}/hr, SEO $${SEO_RATE_FLOOR}/hr, web development $${WEB_DEV_RATE_FLOOR}/hr. When the client asks for an hourly rate for Google Ads or SEO, state the retainer first and the hourly figure as the answer to the hourly ask.`
+export const ARTEM_HOURLY_RATES_FACT = `Retainers first, always preferred: Google Ads $${PPC_FIRST_MONTH} USD for the first month (setup within 5 working days, then 3 weeks of support), then $${PPC_MONTHLY} USD per month (after the $${PPC_AUDIT_PRICE} audit, which is credited in full, the first month is $${PPC_FIRST_MONTH_AFTER_AUDIT}); SEO $1,050 USD per month. State an HOURLY figure ONLY when the client asks for an hourly rate, or the job is hourly and a rate must be stated: Google Ads $${PPC_RATE_FLOOR}/hr, SEO $${SEO_RATE_FLOOR}/hr, web development $${WEB_DEV_RATE_FLOOR}/hr. When the client asks for an hourly rate for Google Ads or SEO, state the retainer first and the hourly figure as the answer to the hourly ask.`
 export const WEB_DEV_PRICING_FACT = `Web development is billed by the hour at $${WEB_DEV_RATE_FLOOR}/hr. There is NO web-development retainer and NO monthly maintenance or support figure ("it always depends on the volume"): never write one. A build price ONLY when the posting asks for a cost, quote or budget, and then as an hours RANGE at $${WEB_DEV_RATE_FLOOR}/hr with the basis stated and "firm once I've reviewed the full scope" (shape only: "about 80-100 hours, so about $3,200-4,000, firm once I've reviewed the full scope"), never a single unexplained figure. When the client asks about maintenance or support after launch: it is billed by the hour at $${WEB_DEV_RATE_FLOOR}/hr, according to the volume, with no monthly figure.`
 // an hourly figure: "$10/hr", "$25 per hour", "$20-25/hr", "$15 an hour", "30 USD/hr", "$20 hourly"
 const _HOURLY_FIG_RE = /(?:\$\s?(\d{1,3}(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\$?\s?(\d{1,3}(?:\.\d+)?))?|\b(\d{1,3}(?:\.\d+)?)\s*(?:USD|usd|dollars))\s*(?:USD\s*)?(?:\/\s*(?:hr|hour|h)\b|per\s+hour\b|an\s+hour\b|hourly\b|p\/?h\b)/g
@@ -740,7 +771,7 @@ export function postingForeignCurrency(postingText) {
 }
 export function usdCurrencyNote(postingText) {
   const cur = postingForeignCurrency(postingText)
-  return cur ? `CURRENCY: this posting states money in ${cur}. Artem's fees are in US dollars: whenever you quote one of his fees, write "USD" right next to the figure (e.g. "$300 USD", "$700 USD for the first month"). Never convert a fee into ${cur}.` : ''
+  return cur ? `CURRENCY: this posting states money in ${cur}. Artem's fees are in US dollars: whenever you quote one of his fees, write "USD" right next to the figure (e.g. "$${PPC_AUDIT_PRICE} USD", "$${PPC_FIRST_MONTH_AFTER_AUDIT} USD for the first month after the audit"). Never convert a fee into ${cur}.` : ''
 }
 const _FEE_RE = /\$\s?\d{1,3}(?:,\d{3})*(?:\.\d+)?(?![\d,]*\d)(?!\s*(?:k\b|[kK]\s|\/\s*(?:hr|hour)))/g
 /** 15.1 (record-only): Artem's fee figures quoted without "USD" next to them, on a posting in another currency. */
@@ -752,6 +783,8 @@ export function priceWithoutUsd(letter, postingText) {
     const before = t.slice(Math.max(0, m.index - 6), m.index)
     const after = t.slice(m.index + m[0].length, m.index + m[0].length + 6)
     if (/\bUS\s*$|USD\s*$/i.test(before) || /^\s*USD\b/i.test(after)) continue
+    // 22.7: a range is one price: "$600-800 USD" carries its USD at the end, for both numbers
+    if (/^\s*(?:-|–|to)\s*\$?\s?\d[\d,]*(?:\.\d+)?\s*USD\b/i.test(t.slice(m.index + m[0].length, m.index + m[0].length + 24))) continue
     // ad spend / budgets are not Artem's fees ("$12,500 in monthly spend", "$5k budget")
     if (/^\s*(?:\/\s*mo(?:nth)?\s+|a\s+month\s+|per\s+month\s+|monthly\s+)?(?:in\s+)?(?:(?:monthly|ad|ads)\s+)?(?:spend|budget|revenue|sales)\b/i.test(t.slice(m.index + m[0].length, m.index + m[0].length + 40))) continue
     // a figure the posting itself states is the client's, not a fee ("your $5,000 budget")
@@ -885,7 +918,9 @@ export function standardLetterTooLong(letter, opts = {}) {
 // $300 fixed, 1 working day." and later "I can run a full audit … within 1 working day"). One sentence per figure;
 // the credit-back sentence ("the $300 audit fee is credited back") is not a second statement of the price.
 const _OFFER_FIGURES = [
+  ['$150', /\$\s?150\b/],
   ['$300', /\$\s?300\b/],
+  ['$550', /\$\s?550\b/],
   ['$700', /\$\s?700\b/],
   ['$600', /\$\s?600\b/],
   ['$1,050', /\$\s?1,?050\b/],
@@ -897,11 +932,32 @@ const _OFFER_FIGURES = [
 export function offerStatedTwice(letter) {
   const sents = _sentences(String(letter || '').replace(/\r\n?/g, '\n'))
     .filter(s => !/\bcredit(?:ed)?\b|\bdeducted\b|\bcounts?\s+(?:toward|towards|against)\b/i.test(s))
+  // 22.7: a price range ("$600-800 USD", "$3,600-4,800") is one figure of its own, never the fixed $600 / $700 fee
+  const noRanges = sents.map(s => s.replace(/\$\s?\d[\d,]*(?:\.\d+)?\s*(?:-|–|to)\s*\$?\s?\d[\d,]*(?:\.\d+)?/g, ' '))
   const out = []
   for (const [label, re] of _OFFER_FIGURES) {
-    if (sents.filter(s => re.test(s)).length > 1) out.push(label)
+    if (noRanges.filter(s => re.test(s)).length > 1) out.push(label)
   }
   return out
+}
+
+// 22.7 (was inline in JobDetail): an OpenCart case (SMASH, Game-X, GKit) labelled as Shopify / WooCommerce / WordPress
+// work. Read per sentence: the case and a wrong platform label in the SAME sentence (and the sentence does not itself say
+// OpenCart), or a label line ("Recent Shopify work:") right before a line that names the case. "built on OpenCart ... the
+// same work carries over to Shopify" and a separate "Live Shopify stores I've built: ..." line are not a mislabel.
+const _OPENCART_CASE_RE = /\b(?:smash|game-?x|gkit)\b/i
+const _WRONG_PLATFORM_LABEL_RE = /\b(?:recent\s+)?(?:shopify|woo\s?commerce|wordpress)(?:\s*[\/&,]\s*[a-z]+)?\s+(?:work|builds?|projects?|stores?|experience|results?|sites?)\b/i
+export function openCartMislabeledAsPlatform(letter) {
+  const t = String(letter || '')
+  if (!_OPENCART_CASE_RE.test(t)) return false
+  const lines = t.split('\n').map(l => l.trim()).filter(Boolean)
+  for (let i = 0; i < lines.length; i++) {
+    if (/:\s*$/.test(lines[i]) && _WRONG_PLATFORM_LABEL_RE.test(lines[i]) && i + 1 < lines.length && _OPENCART_CASE_RE.test(lines[i + 1])) return true
+    for (const s of _sentences(lines[i])) {
+      if (_OPENCART_CASE_RE.test(s) && _WRONG_PLATFORM_LABEL_RE.test(s) && !/\bopencart\b/i.test(s)) return true
+    }
+  }
+  return false
 }
 
 // 15.1 The client's own requested phrases ("i'm not ai", "imnotbot") are their code words, never our disclaimer:
@@ -1096,7 +1152,7 @@ ${launch ? `"Yes, I can help with Google Ads for your clothing brand. What budge
 I'll set up Search, Shopping and Performance Max with purchase tracking from day one, live within 5 working days.
 Closest example: Skin Reboot, an ecommerce store where feed-based PMax reached a 17.51 ROAS (attached as PDF).
 Artem"` : `"Google Ads for your electrical company is work I take on. Before I'd quote anything: are ads already running, and which US cities do your crews cover?
-If an account exists, I'll audit it by hand within 1 working day and show you where money is being wasted, $300 fixed, credited back if we continue. If you're starting from zero, I'll set up Search, Local Services Ads and call tracking, live within 5 working days.
+If an account exists, I'll audit it by hand within 1 working day and show you where money is being wasted, $${PPC_AUDIT_PRICE} fixed, credited in full if we continue. If you're starting from zero, I'll set up Search, Local Services Ads and call tracking, live within 5 working days.
 Closest example: FridgeFix, a local repair company in Orange County. Cost per conversion fell 92% once calls and forms were tracked properly (in my profile highlights).
 Artem"`}`
 }
@@ -1530,6 +1586,84 @@ export function postingAsksAudit(postingText) {
   }
   return false
 }
+// ── 22.4 The Google Ads offer matches what the client is buying (owner, 2026-12-16) ───────────────────────────────
+// Evidence (ChatGPT audit, verified): "Google Ads Account Cleanup" (22733) wanted errors fixed and got an audit pitch;
+// both were ghosted. The buying intent is read from the posting, deterministic first; `fallback` (the job classifier's
+// is_audit_request / wants_ongoing_work) decides only when the posting text is silent. Only for Google Ads postings.
+//   review  an audit / second opinion / review, may implement himself  -> the $150 audit, its deliverable, turnaround
+//   fix     cleanup, fix errors, implement changes, restructure         -> the fixes at $30/hr or a fixed scope, no audit
+//   manage  ongoing management, take over                               -> audit first ($150 credited, $550, then $600)
+//   launch  a new account / setup                                       -> setup only (Task 18)
+//   quote   an itemised / fixed-price quote is asked                    -> answer the quote; audit only when they ask one
+export const ADS_INTENTS = ['review', 'fix', 'manage', 'launch', 'quote']
+const _QUOTE_ASK_RE = /\bfixed[\s-]price\s+(?:proposals?|quotes?|bids?)\b|\bitemi[sz]ed\s+(?:costs?|quotes?|pric\w*|breakdown|proposal|estimates?)\b|\b(?:cost|price|pricing)\s+breakdown\b|\bbreak\s*down\s+(?:of\s+)?(?:the\s+|your\s+)?(?:costs?|pric\w*)\b|\bquote\s+(?:for|per)\s+each\b|\bper[\s-](?:item|deliverable|phase)\s+(?:costs?|pric\w*)\b/i
+const _NO_MANAGE_RE = /\bnot\s+(?:looking\s+for|seeking|hiring|interested\s+in)\s+(?:someone\s+|anyone\s+|a\s+\w+\s+)?(?:to\s+)?manag\w*|\b(?:make|implement|do|complete)\s+(?:the\s+)?(?:changes|tasks|fixes|it)\s+(?:my|our)sel(?:f|ves)\b|\b(?:i|we)\s+will\s+(?:make|implement|complete|do)\s+(?:the\s+)?(?:changes|tasks|fixes)(?:\s+on\s+(?:my|our)\s+own)?\b|\bon\s+(?:my|our)\s+own\b[^.\n]{0,30}\b(?:implement|changes|tasks|fix)|\btell\s+(?:me|us)\s+what\s+to\s+fix\b/i
+const _REVIEW_ASK_RE = /\b(?:review|audit|second\s+opinion|look\s+over|health[\s-]check|assess(?:ment)?|evaluat\w+|analy[sz]e|diagnos\w+)\b[^.\n]{0,50}\b(?:account|campaigns?|ads|setup|set-up|performance)\b|\b(?:account|campaigns?|google\s+ads|ppc)\s+(?:audit|review|assessment|health[\s-]check|evaluation)\b|\bsecond\s+opinion\b|\bwhat\s+(?:is|'s)\s+(?:working|wasting)\b/i
+const _FIX_ASK_RE = /\bclean(?:[\s-]?up|ing\s+up)\b|\bfix(?:es|ing)?\s+(?:the\s+|our\s+|my\s+|some\s+|all\s+)?(?:errors?|issues?|problems?|settings|tracking|disapprov\w+|campaigns?|account|conversion)\b|\bcorrect(?:ing)?\s+(?:the\s+)?(?:errors?|settings|issues?)\b|\brestructur\w*\b|\bimplement(?:ing)?\s+(?:the\s+)?(?:changes|fixes|recommendations|improvements)\b|\btroubleshoot\w*\b|\bresolve\s+(?:the\s+)?(?:issues?|errors?|problems?)\b|\b(?:disapproved|suspended|limited)\s+(?:ads?|campaigns?|account)\b/i
+const _MANAGE_ASK_RE = /\bongoing\s+(?:management|optimi[sz]ation|support|work|basis)\b|\bmanag(?:e|ing)\s+(?:our|my|the)\s+(?:google\s+ads|ppc|ads?|campaigns?|account)\b|\b(?:google\s+ads|ppc|campaign|account)\s+manager\b|\btake\s+over\b|\bmonthly\s+(?:management|retainer|fee|basis)\b|\bretainer\b|\blong[\s-]term\b|\bday[\s-]to[\s-]day\b|\bcontinu(?:e|ous)\s+(?:to\s+)?optimi[sz]\w*\b/i
+const _SHORT_TERM_RE = /\bshort[\s-]term\b|\bone[\s-]?(?:time|off)\b|\bquick\s+(?:fix|turnaround|project)\b|\burgent\b/i
+export function classifyAdsIntent(postingText, { fallback = null } = {}) {
+  const t = String(postingText || '')
+  if (!_ADS_LANE_RE.test(t)) return null
+  if (_QUOTE_ASK_RE.test(t)) return 'quote'
+  const noManage = _NO_MANAGE_RE.test(t)
+  const review = _REVIEW_ASK_RE.test(t) || postingAsksAudit(t)
+  const fix = _FIX_ASK_RE.test(t)
+  const manage = !noManage && _MANAGE_ASK_RE.test(t)
+  if (noManage && review) return 'review'
+  // the title (first line) names a setup / launch and no review: a launch, whatever the body adds ("then manage it")
+  const title = t.split('\n')[0]
+  if ((postingSaysLaunch(title) || /\bset[\s-]?up\b/i.test(title)) && !_REVIEW_ASK_RE.test(title) && !/\baudit|\breview/i.test(title)) return 'launch'
+  if (manage && !(_SHORT_TERM_RE.test(t) && fix)) return 'manage'
+  if (fix && !(/\b(?:review|audit)\b/i.test(t.slice(0, 160)) && !_FIX_ASK_RE.test(t.slice(0, 160)))) return 'fix'
+  if (review) return 'review'
+  if (postingSaysLaunch(t)) return 'launch'
+  if (fallback && typeof fallback === 'object') {
+    if (fallback.wants_ongoing_work) return 'manage'
+    if (fallback.is_audit_request) return 'review'
+  }
+  return null
+}
+const _INTENT_NOTES = {
+  review: `THE CLIENT IS BUYING A REVIEW (22.4, owner, mandatory): they want an audit / second opinion / review and may make the changes themselves. Offer the Google Ads audit: $${PPC_AUDIT_PRICE} USD (when pricing is asked), done by hand, what they receive (a prioritized list of fixes they can act on) and the turnaround (1 working day). NO management upsell: no monthly fee, no "if we continue", no "I'd then manage it", unless the posting itself asks about ongoing work.`,
+  fix: `THE CLIENT IS BUYING FIXES (22.4, owner, mandatory): they want an existing account cleaned up / errors fixed / changes implemented. Offer to do the fixes directly: Artem does the work himself at $${PPC_RATE_FLOOR}/hr or for a fixed scope (state a price only when pricing is asked). NO audit pitch: no audit offer, no audit sample, no "audit first"; say which fixes come first, tied to what they wrote.`,
+  manage: `THE CLIENT IS BUYING ONGOING MANAGEMENT (22.4): the audit-first path. The $${PPC_AUDIT_PRICE} audit first (1 working day, credited in full), then management: when pricing is asked, "${AUDIT_CREDIT_SENTENCE}"`,
+  launch: `THE CLIENT IS BUYING A LAUNCH (22.4): setup only, as the launch rules say. No audit offer, no audit sample.`,
+  quote: `THE CLIENT ASKED FOR A QUOTE (22.4, owner, mandatory): answer the quote they asked for, item by item, with prices from the facts block. NO audit paragraph and no audit sample unless the posting itself asks for an audit or review.`,
+}
+/**
+ * 22.4: true when the posting's buying intent rules out an audit pitch: a fix job, a launch, or a quote request that
+ * does not itself ask for an audit / review. The inserts that add audit text (the closing audit CTA, the audit offer lead,
+ * the audit sample sentence) and the generator's RUNNING ACCOUNT note stand down then.
+ */
+export function intentBlocksAudit(postingText, { fallback = null } = {}) {
+  const it = classifyAdsIntent(postingText, { fallback })
+  if (it === 'fix' || it === 'launch') return true
+  if (it === 'quote') return !(postingAsksAudit(postingText) || _REVIEW_ASK_RE.test(String(postingText || '')))
+  return false
+}
+/** 22.4: the prompt note for the posting's Google Ads buying intent ('' when there is none). */
+export function adsIntentNote(intent) {
+  const n = _INTENT_NOTES[intent]
+  return n || ''
+}
+const _LETTER_AUDIT_PITCH_RE = /\b(?:i\s+(?:can|could|would|will)|i['’](?:d|ll)|happy\s+to|ready\s+to)\b[^.!?\n]{0,60}\baudit\b|\baudit\b[^.!?\n]{0,50}\b(?:within|in)\s+(?:1|one)\s+working\s+day\b|\$\s?(?:150|300)\b[^.!?\n]{0,60}\baudit\b|\baudit\b[^.!?\n]{0,60}\$\s?(?:150|300)\b|\battach\w*\b[^.!?\n]{0,60}\baudit\s+sample\b|\bsample\b[^.!?\n]{0,40}\baudit\b/i
+const _LETTER_MANAGE_PITCH_RE = /\$\s?(?:550|600|700)\b(?:\s*(?:USD\s*)?(?:\/\s*mo(?:nth)?|(?:a|per)\s+month|for\s+the\s+first\s+month|monthly))|\bfirst\s+month\b[^.!?\n]{0,40}\$\s?\d|\bongoing\s+management\b|\bif\s+we\s+(?:continue|work\s+together|move\s+(?:on|forward))\b|\bmanage\s+(?:it|the\s+account|your\s+(?:account|ads|campaigns))\b[^.!?\n]{0,30}\b(?:after|ongoing|monthly|going\s+forward)\b|\bcredited\b[^.!?\n]{0,60}\b(?:continue|management|ongoing|work\s+together)\b/i
+/**
+ * 22.4 (record-only): the letter's offer does not match what the client is buying. Returns the reason ('' = fine):
+ * 'auditOnFix' / 'auditOnLaunch' / 'auditOnQuote' (an audit pitch the posting did not ask for), 'manageOnReview'
+ * (a management upsell on a review posting that does not ask about ongoing work).
+ */
+export function offerIntentMismatch(letter, postingText, { intent = undefined, fallback = null } = {}) {
+  const t = String(letter || '')
+  const it = intent === undefined ? classifyAdsIntent(postingText, { fallback }) : intent
+  if (!it || !t.trim()) return ''
+  const asksAudit = postingAsksAudit(postingText) || _REVIEW_ASK_RE.test(String(postingText || ''))
+  if ((it === 'fix' || it === 'launch') && _LETTER_AUDIT_PITCH_RE.test(t)) return it === 'fix' ? 'auditOnFix' : 'auditOnLaunch'
+  if (it === 'quote' && !asksAudit && _LETTER_AUDIT_PITCH_RE.test(t)) return 'auditOnQuote'
+  if (it === 'review' && (!_MANAGE_ASK_RE.test(String(postingText || '')) || _NO_MANAGE_RE.test(String(postingText || ''))) && _LETTER_MANAGE_PITCH_RE.test(t)) return 'manageOnReview'
+  return ''
+}
 /** 20.3: a build-headline posting that does not ask for an audit: no audit offer, no audit sample, a build proof. */
 export function postingIsBuildNoAudit(postingText) {
   return !!postingBuildHeadline(postingText) && !postingAsksAudit(postingText)
@@ -1626,7 +1760,7 @@ export function buildPostingNonBuildProof(letter, postingText) {
 }
 
 // ── record-only: unaskedBuildPrice (and buildPriceWithoutBasis) ──
-const _ON_RECORD_FEE_RE = /\$\s?(?:300|700|600|1,?050)\b/
+const _ON_RECORD_FEE_RE = /\$\s?(?:150|300|550|700|600|1,?050)\b/
 const _BUILD_PRICE_SENT_RE = /\b(?:build|store|site|website|project|development|design|theme|package|launch|the\s+whole\s+thing|it\s+all|full\s+build)\b/i
 const _MONEY_RE = /\$\s?\d[\d,]*(?:\.\d+)?\s*(?:k\b)?|\b\d[\d,]*\s*(?:USD|usd)\b/g
 const _TIMELINE_RE = /\b(?:takes?|taking|within|in|about|around|roughly|over|delivered\s+in|ready\s+in|live\s+in|done\s+in|complete(?:d)?\s+in)\s+(?:about\s+|around\s+|roughly\s+)?(?:\d+(?:\s*(?:-|–|to)\s*\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:weeks?|months?)\b|\b\d+(?:\s*(?:-|–|to)\s*\d+)?[\s-]weeks?\s+(?:build|project|timeline|turnaround)\b/i
@@ -1678,7 +1812,7 @@ export function webDevRetainerQuoted(letter, postingText) {
 
 // The checks for Part 1 (and Tasks 15-16), in one place, for the generator, the chat path and Short reply
 // (record-only codes). `standard` adds the standard-letter length and header checks (the generator path only).
-export function lettersV2Checks(letter, { postingText = '', standard = false, screeningAnswers = false } = {}) {
+export function lettersV2Checks(letter, { postingText = '', standard = false, screeningAnswers = false, intentFallback = null } = {}) {
   const codes = []
   if (missingDeliverableLine(letter)) codes.push('missingDeliverableLine')
   if (agencyTakeoverMissingKeep(letter, postingText)) codes.push('agencyTakeoverMissingKeep')
@@ -1704,6 +1838,13 @@ export function lettersV2Checks(letter, { postingText = '', standard = false, sc
   // 21.2 / 21.4 (record-only): a web-development monthly figure; a retired case named
   if (postingText && webDevRetainerQuoted(letter, postingText).length) codes.push('webDevRetainerQuoted')
   if (retiredCasesMentioned(letter).length) codes.push('retiredCaseCited')
+  // 22.1 / 22.4 / 22.5 (record-only): the old audit price, the offer vs the buying intent, the corrected case figures
+  if (staleAuditPrice(letter)) codes.push('staleAuditPrice')
+  const _intentMiss = postingText ? offerIntentMismatch(letter, postingText, { fallback: intentFallback }) : ''
+  if (_intentMiss) codes.push(`offerIntentMismatch: ${_intentMiss}`)
+  if (dermaMisquote(letter)) codes.push('dermaMisquote')
+  if (fridgefixWording(letter)) codes.push('fridgefixWording')
+  if (chronocashStaleFigure(letter)) codes.push('chronocashStaleFigure')
   if (standard && standardLetterTooLong(letter, { screeningAnswers, postingText })) codes.push('standardLetterTooLong')
   if (standard && standardLetterHeaders(letter, postingText).length) codes.push('standardLetterHasHeader')
   return codes

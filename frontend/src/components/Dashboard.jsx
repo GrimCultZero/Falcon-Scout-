@@ -3,6 +3,7 @@ import CalibrationCard from './CalibrationCard'
 import EditRatioCard from './EditRatioCard'
 import RateDimensionsCard from './RateDimensionsCard'
 import LettersExperimentCard from './LettersExperimentCard'
+import FitSpendCard from './FitSpendCard'
 
 const STATUS_COLOR = {
   sent: '#3b82f6', viewed: '#8b5cf6', replied: '#00c8d4',
@@ -365,6 +366,13 @@ export default function Dashboard({ active = false }) {
       <div style={{ marginTop: 20 }}>
         <Section title="Letters v2 experiment" hint="Short reply vs Standard · per variant, n always shown · not enough data under n = 30">
           <LettersExperimentCard active={active} />
+        </Section>
+      </div>
+
+      {/* Fit and spend (Task 22, record-only): the audit price test, Connects per week, hires and revenue by month. */}
+      <div style={{ marginTop: 20 }}>
+        <Section title="Fit and spend" hint="audit price test · Connects by week · hires and revenue by month · record-only">
+          <FitSpendCard active={active} />
         </Section>
       </div>
     </div>

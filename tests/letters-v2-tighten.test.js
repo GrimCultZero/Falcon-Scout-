@@ -68,8 +68,8 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
   }
   // the three call sites pass the letter through lettersV2Checks (generator standard, Short reply, chat)
   assert(/lettersV2Checks\(text, \{ postingText: `\$\{job\?\.title \|\| ''\}\\n\$\{fullDescription\}`, standard: true/.test(SRC), '16.1 generator records lettersV2Checks')
-  assert(/\.\.\.lettersV2Checks\(text, \{ postingText: titleDesc \}\)/.test(SRC), '16.1 Short reply records lettersV2Checks')
-  assert(/\.\.\.lettersV2Checks\(_t, \{ postingText: _chatPostingText \}\)/.test(SRC), '16.1 chat records lettersV2Checks')
+  assert(/\.\.\.lettersV2Checks\(text, \{ postingText: titleDesc(?:, intentFallback: _jobIntentFallback\(job\))? \}\)/.test(SRC), '16.1 Short reply records lettersV2Checks')
+  assert(/\.\.\.lettersV2Checks\(_t, \{ postingText: _chatPostingText(?:, intentFallback: _jobIntentFallback\(job\))? \}\)/.test(SRC), '16.1 chat records lettersV2Checks')
   // no post-processing step adds or removes a typo: a correct letter passes the real chains unchanged
   const CLEAN = "Your feed is where the budget leaks, and that's the first thing I'd check. Something in the search terms usually explains a lot of it, and with 12 years running Google Ads I've seen it often.\n\nYou get a prioritized list of fixes with the URLs.\n\nArtem"
   const ctx = { _postingAsksRate: false, _hMaxForRateCheck: NaN, _protectedProperNouns: [], jobIsRegulatedForStrip: false,

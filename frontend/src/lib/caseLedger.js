@@ -68,6 +68,16 @@ export const CASE_LEDGER = [
               '15.04 overall ROAS', '+55% spend scaled', '-33% cost per acquisition',
               '50,036 clicks', '3.62% conversion rate'],
     one_liner: 'Scaled a Korean medical-aesthetic (restricted-niche) ecommerce brand with SEO + feed-based Performance Max — feed optimization, enhanced conversions, and wasted-spend pruning',
+    // 22.5 (owner, 2026-12-16): the service is Google Ads + SEO (hybrid), never "SEO only". The +693.8% revenue is the
+    // COMBINED project; PMax ROAS 17.51 and overall ROAS 15.04 stay two separate figures.
+    services: ['ppc', 'seo'], service_label: 'Google Ads + SEO (hybrid)',
+    metric_meta: {
+      '+693.8% revenue': { scope: 'total revenue, the combined Google Ads + SEO project', period: 'Sep 2024 – Oct 2025' },
+      '17.51 PMax ROAS': { scope: 'Performance Max campaigns only', period: 'Sep 2024 – Oct 2025' },
+      '15.04 overall ROAS': { scope: 'the whole Google Ads account (a separate figure from the PMax ROAS)', period: 'Sep 2024 – Oct 2025' },
+      '+91.58% traffic': { scope: 'site traffic, the combined project', period: 'Sep 2024 – Oct 2025' },
+      '+134.12% conversions': { scope: 'conversions, the combined project', period: 'Sep 2024 – Oct 2025' },
+    },
     geo: ['us', 'north-america', 'korea'],
     location: 'USA (the products are Korean medical-aesthetic skincare)',
     periods: [{ from: '2024-09', to: '2025-10' }],
@@ -76,13 +86,29 @@ export const CASE_LEDGER = [
   {
     id: 'derma-solution', name: 'Derma Solution', vertical: 'ecom-health', service: 'seo',
     attachment: 'pdf', is_real: true,
-    metrics: ['+1,861% organic traffic', '+14,342% conversions', '357 → 25,989 monthly users', '155 referring domains (DR 19)', '35.26% of revenue from Organic Search'],
+    // 22.5 (owner's PDF case study, 2026-12-16). The old "357 → 25,989 monthly users" was a misquote: 357 → 7,001 is the
+    // organic search users of Sep 19-Oct 20, 2022 vs Sep 18-Oct 19, 2023; 25,989 is the TOTAL organic users over
+    // Aug 2022-Oct 2023, never a monthly figure (`dermaMisquote`, record-only, flags it in a letter).
+    metrics: ['+1,861% organic search users', '357 → 7,001 organic search users', '+14,342% conversions', '+1,270% users across all organic channels',
+              '56 keywords at #1', '261 keywords in the top 10', '155 referring domains (DR 19)', '35.26% of revenue from organic search',
+              '25,989 organic users in total'],
+    metric_meta: {
+      '+1,861% organic search users': { scope: 'organic search users (357 → 7,001)', period: 'Sep 18-Oct 19, 2023 vs Sep 19-Oct 20, 2022' },
+      '357 → 7,001 organic search users': { scope: 'organic search users', period: 'Sep 19-Oct 20, 2022 → Sep 18-Oct 19, 2023' },
+      '+14,342% conversions': { scope: 'conversions from organic channels', period: 'Sep 18-Oct 19, 2023 vs Sep 19-Oct 20, 2022' },
+      '+1,270% users across all organic channels': { scope: 'users, all organic channels', period: 'Sep 18-Oct 19, 2023 vs Sep 19-Oct 20, 2022' },
+      '56 keywords at #1': { scope: 'organic rankings', period: '' },
+      '261 keywords in the top 10': { scope: 'organic rankings', period: '' },
+      '155 referring domains (DR 19)': { scope: 'backlink profile', period: 'Oct 2023' },
+      '35.26% of revenue from organic search': { scope: 'share of revenue from organic search', period: 'Aug 2022-Oct 2023' },
+      '25,989 organic users in total': { scope: 'organic users IN TOTAL (never monthly)', period: 'Aug 2022-Oct 2023' },
+    },
     one_liner: 'Technical-first SEO in a strict YMYL medical-aesthetics niche — fixed robots/HTTPS/canonicals/site speed, schema, and E-E-A-T authority building',
     geo: ['us', 'north-america'],
     location: 'USA',
-    // KB #506: "Conversions +14,342% (Sep-Oct YoY)" — months, no year.
-    periods: [{ months: [9, 10] }],
-    period_label: 'the +14,342% conversions compare Sep–Oct year over year (no year on record); no other timeframe on record',
+    // client since June 2022; the growth figures compare Sep-Oct 2023 with Sep-Oct 2022
+    periods: [{ from: '2022-06', to: '2023-10', noDuration: true }, { months: [9, 10] }],   // dates only: the range is the window of the figures, never a stated length ("18-month" stays unsupported)
+    period_label: 'client since June 2022; the growth figures compare Sep 18-Oct 19, 2023 with Sep 19-Oct 20, 2022; the 35.26% revenue share and the 25,989 TOTAL organic users cover Aug 2022-Oct 2023 (never "a month"); 155 referring domains / DR 19 as of Oct 2023',
   },
   {
     id: 'golden-state-trailers', name: 'Golden State Trailers', vertical: 'b2b-manufacturing', service: 'seo',
@@ -106,6 +132,11 @@ export const CASE_LEDGER = [
     id: 'fridgefix', name: 'FridgeFix', vertical: 'local-service', service: 'ppc',
     attachment: 'profile-highlights', is_real: true,
     metrics: ['-92% cost per conversion', '+1,405% conversions', '$1.71 CPC'],
+    // 22.5: "conversions" = recorded calls / forms. Never "booked jobs" or "qualified leads" (`fridgefixWording`, record-only).
+    metric_meta: {
+      '-92% cost per conversion': { scope: 'cost per conversion (recorded calls / forms), Local PMax + Search', period: '' },
+      '+1,405% conversions': { scope: 'conversions (recorded calls / forms), Local PMax + Search', period: '' },
+    },
     one_liner: 'Local lead-gen for a California refrigerator-repair business — full GA4/GTM conversion tracking, Local PMax + Search, and ongoing negative-keyword / geo pruning',
     geo: ['us', 'north-america', 'california', 'orange-county'],
     location: 'Orange County, California, USA',
@@ -155,7 +186,13 @@ export const CASE_LEDGER = [
   {
     id: 'chronocash', name: 'ChronoCash', vertical: 'ecom-luxury', service: 'ppc',
     attachment: 'profile-highlights', is_real: true,
-    metrics: ['€0.52 CPC', '+42% conversions', '4,690 conversions from 9,210 clicks', '€4.83K monthly ad spend'],
+    // 22.5 (owner, 2026-12-16): ONLY the two figures the Upwork portfolio item shows. "4,690 conversions from 9,210 clicks"
+    // and "€4.83K monthly ad spend" are out of what letters may cite (scrubStaleFacts removes them from KB text).
+    metrics: ['€0.52 CPC', '+42% conversions'],
+    metric_meta: {
+      '€0.52 CPC': { scope: 'average CPC, Google Ads', period: '' },
+      '+42% conversions': { scope: 'conversion growth, Google Ads', period: '' },
+    },
     one_liner: 'Google Ads lead generation for a European luxury-watch dealer — Video + PMax + DSA + Demand Gen across buyer-intent stages, focused on minimizing cost per conversion',
     geo: ['europe'],
     location: 'Europe',
@@ -263,6 +300,54 @@ export function scrubRetiredCases(text) {
   return t.replace(/\n{3,}/g, '\n\n')
 }
 
+// ── Stale facts in KB text (Task 22.1 / 22.5, owner, 2026-12-16) ─────────────────────────────────────
+// The live KB still carries figures and prices the owner corrected on 16 Dec (KB #1, #396, #506, #507 and the sent
+// letters used as style examples). The live DB is not edited: like the retired cases, the text is corrected before ANY
+// prompt sees it. Mirrors `_scrub_stale_facts` in api/main.py (the /chat context). Idempotent.
+//   - Derma Solution: "357 → 25,989 monthly users" (any spelling) becomes the real 357 → 7,001 organic search users
+//   - ChronoCash: "4,690 conversions from 9,210 clicks" and the "€4.83K monthly ad spend" go (only €0.52 / +42% stay)
+//   - the Google Ads audit: "$300" next to "audit" becomes "$150" (the credit stays; first month $550 after it)
+//   - FridgeFix: "booked jobs" / "qualified leads" in a sentence that names FridgeFix becomes "conversions"
+export const DERMA_REAL_USERS_LINE = '357 → 7,001 organic search users (Sep 19-Oct 20, 2022 vs Sep 18-Oct 19, 2023)'
+const _DERMA_MISQUOTE_RE = /(?:from\s+)?(?:about\s+|around\s+|roughly\s+|~\s*)?3[45]\d(?:\s*(?:\/\s*mo(?:nth)?|users?\s*\/\s*month|(?:organic\s+)?users?(?:\s+a\s+month)?))?\s*(?:→|->|–>|to)\s*(?:about\s+|around\s+)?25,?989(?:\s*\/\s*mo(?:nth)?|\s+(?:monthly\s+)?(?:organic\s+)?(?:users?|visitors?|visits)(?:\s*\/\s*month|\s+(?:a|per|each)\s+month|\s+monthly)?|\s+(?:a|per)\s+month|\s+monthly(?:\s+(?:organic\s+)?(?:users?|visitors?))?)?/gi
+const _CHRONO_STALE_RES = [
+  /^[ \t]*[-*•][ \t]*(?:conversions\s+generated|clicks|monthly\s+ad\s+spend)[ \t]*:[ \t]*(?:4,?690|9,?210|€\s?4[.,]?83\d?k?)[^\n]*\n?/gim,
+  /,?\s*4[.,]?69k?\s*(?:k\s+)?conversions\s+from\s+9[.,]?21k?\s*(?:k\s+)?clicks(?:\s+on\s+(?:EUR|€)\s?4[.,]?83\s?k\s+monthly(?:\s+ad)?\s+spend)?(?:\s*\(Feb(?:ruary)?\s+2025\))?/gi,
+  /,?\s*4,?690\s+conversions\s+from\s+9,?210\s+clicks/gi,
+  /,?\s*(?:on\s+)?(?:EUR|€)\s?4[.,]?83\s?k\s+(?:a\s+month\s+in\s+ad\s+spend|monthly(?:\s+ad)?\s+spend|(?:in\s+)?(?:monthly\s+)?ad\s+spend(?:\s+a\s+month)?)/gi,
+]
+const _AUDIT300_RE = /\$\s?300\b(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)\b|monthly|(?:in\s+)?(?:ad\s+)?(?:spend|budget)))(?=[^.\n]{0,60}\baudit)|(?<=\baudit\b[^.\n]{0,60})\$\s?300\b(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)\b|monthly|(?:in\s+)?(?:ad\s+)?(?:spend|budget)))/gi
+export function scrubStaleFacts(text) {
+  let t = scrubRetiredCases(text)
+  if (!t) return t
+  t = t.replace(_DERMA_MISQUOTE_RE, DERMA_REAL_USERS_LINE)
+  for (const re of _CHRONO_STALE_RES) t = t.replace(re, '')
+  t = t.replace(_AUDIT300_RE, '$150')
+  t = t.replace(/[^.!?\n]*\bfridge\s*fix\b[^.!?\n]*/gi,
+    s => s.replace(/\bbooked\s+jobs\b/gi, 'conversions').replace(/\bbooked\s+job\b/gi, 'conversion')
+      .replace(/\bqualified\s+leads\b/gi, 'conversions').replace(/\bqualified\s+lead\b/gi, 'conversion'))
+  return t
+}
+
+/** 22.5 (record-only): a letter quoting Derma's 25,989 as a monthly figure or next to 357. */
+export function dermaMisquote(letter) {
+  const t = String(letter || '')
+  for (const m of t.matchAll(/25,?989/g)) {
+    const win = t.slice(Math.max(0, m.index - 90), m.index + 60)
+    if (/\b(?:month|monthly|\/mo)\b/i.test(t.slice(m.index, m.index + 45)) || /\b3[45]\d\b/.test(win)) return true
+  }
+  return false
+}
+/** 22.5 (record-only): FridgeFix's conversions called "booked jobs" or "qualified leads". */
+export function fridgefixWording(letter) {
+  return String(letter || '').split(/(?<=[.!?])\s+|\n+/).some(s => /\bfridge\s*fix\b/i.test(s) && /\bbooked\s+jobs?\b|\bqualified\s+leads?\b/i.test(s))
+}
+/** 22.5 (record-only): ChronoCash figures that are no longer citable (4,690 / 9,210 / €4.83K). */
+export function chronocashStaleFigure(letter) {
+  const t = String(letter || '')
+  return /\bchrono\s*cash\b/i.test(t) && /\b4,?690\b|\b4\.69\s?k\b|\b9,?210\b|\b9\.21\s?k\b|€\s?4[.,]?83\s?k|€\s?4,830/i.test(t)
+}
+
 // Matches a placeholder the model may emit: {{case:skin-reboot}} (whitespace-tolerant).
 const _PLACEHOLDER_RE = /\{\{\s*case\s*:\s*([a-z0-9][a-z0-9-]*)\s*\}\}/gi
 
@@ -317,11 +402,19 @@ export function expandCasePlaceholders(text) {
 // explicit "never state one", or "none on record".
 const _locationSay = (c) => c.location || c.location_note || 'none on record'
 
+// 22.5 (owner, 2026-12-16): a metric is rendered WITH its scope (and its period when one is on record), so a figure is
+// never cited for a wider thing than it measured ("+1,861% organic search users", not "+1,861% traffic").
+export function renderMetric(c, m) {
+  const meta = (c && c.metric_meta && c.metric_meta[m]) || null
+  if (!meta) return m
+  const bits = [meta.scope, meta.period].filter(Boolean)
+  return bits.length ? `${m} [${bits.join('; ')}]` : m
+}
 export function renderCaseFactsBlock() {
   const rows = CASE_LEDGER.map(c =>
-    `- ${c.name}: location — ${_locationSay(c)}; timeframe — ${c.period_label || 'none on record'}`)
-  return '\n\nCASE FACTS ON RECORD (location + timeframe — FIXED DATA, exactly like the metrics):\n' +
-    'State a case\'s location or timeframe ONLY as written here. "none on record" means say nothing about it: never supply one, never estimate one, never borrow the client\'s own country or timeline for it. Never tie a period to a metric unless this list ties them together.\n' +
+    `- ${c.name}${c.service_label ? ` [service: ${c.service_label}]` : ''}: location — ${_locationSay(c)}; timeframe — ${c.period_label || 'none on record'}; the ONLY figures you may cite — ${(c.metrics || []).map(m => renderMetric(c, m)).join('; ') || 'none'}`)
+  return '\n\nCASE FACTS ON RECORD (location + timeframe + figures with their scope — FIXED DATA):\n' +
+    'State a case\'s location or timeframe ONLY as written here. "none on record" means say nothing about it: never supply one, never estimate one, never borrow the client\'s own country or timeline for it. Never tie a period to a metric unless this list ties them together. A figure is cited only for what its [scope] says it measured; any other figure for a case, even one in the KB text above, is NOT citable.\n' +
     rows.join('\n')
 }
 
@@ -601,7 +694,11 @@ function _caseDurations(c) {
   for (const p of c.periods || []) {
     if (p.duration) { const d = parseDurationDays(p.duration); if (d) out.push(d) }
   }
-  for (const r of _caseRanges(c)) out.push((r.hi - r.lo + 1) * _UNIT_DAYS.month)
+  for (const p of c.periods || []) {
+    if (!p.from || p.noDuration) continue
+    const [fy, fm] = p.from.split('-').map(Number), [ty, tm] = String(p.to || p.from).split('-').map(Number)
+    out.push((_monthIdx(ty, tm) - _monthIdx(fy, fm) + 1) * _UNIT_DAYS.month)
+  }
   return out
 }
 function _timeAllowed(c, hit) {

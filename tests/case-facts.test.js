@@ -92,7 +92,7 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
 
   // ── the prompt block ────────────────────────────────────────────────────
   const block = L.renderCaseFactsBlock();
-  assert(L.CASE_LEDGER.every(c => block.includes(`- ${c.name}:`)), 'the CASE FACTS ON RECORD block lists every case');
+  assert(L.CASE_LEDGER.every(c => (block.includes(`- ${c.name}:`) || block.includes(`- ${c.name} [`))), 'the CASE FACTS ON RECORD block lists every case');
   assert(/Luxury Parfums: location — none on record; timeframe — none on record/.test(block), 'a case with nothing on record says so explicitly');
   assert(/Nectar Flowers: location — Ottawa, Canada; timeframe — none on record/.test(block), 'Nectar Flowers: Ottawa, Canada, no timeframe');
   assert(/Atlant: location — never state one;/.test(block), 'Atlant: the prompt is told to state no location');
