@@ -2710,7 +2710,7 @@ to L2's case (the approach); the card says which case was left out and why.
   Part E's "a later no moves the suggestion".
 - Email bounces (`mail/bounces.py`): "Message blocked" stops the whole domain (never free mail); more than 5% hard bounces over the last 50
   people sent stops the campaign's sends until "Send anyway (I cleaned the list)" (logged; a new bounce stops it again); address warnings
-  are suggestions only. Not ported on purpose: "Send now (fast)" (it drops the locked 60-180 s gaps).
+  are suggestions only. Not ported on purpose: "Send now (fast)" (it drops the locked 60-180 s gaps; owner answer 19 Dec: keep the gaps).
 - LinkedIn: DevScout's thread date reader and name cleaning (li-limits.js, injected into the page before li-page-actions.js); a step
   marked sent is never written over by an unconfirmed result.
 - App safety: a React error boundary per side; page errors, rejected promises and freezes over 5 s go to metro-client-errors.local.json
