@@ -11988,3 +11988,12 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - The real-model trial could NOT run: the CLI bridge's Claude login answered "You've hit your 5-hour limit · resets 1:10am".
   It runs after the reset; until then the P10 handoff entry is PARTIAL.
 - Oleh's case descriptions #50/#61/#23 are still not in the live database (the save fix is in; he must type them again).
+
+## 2026-12-18: Metro P11 Part A, replies done by hand (branch metro/phase-11)
+- "They replied" / "I answered by hand" (Undo until something new is sent) and "Exclude from sending" (reason required, Include
+  again) on the lead panel and the Review chains card; Leads shows "Replied (by hand)" / "Excluded from sending: <reason>".
+- Michael's case (he wrote first after connecting): the reply check now reads connected / invited people Metro never wrote to;
+  the extension (0.5.0) treats any message from them as a reply and no longer holds L2 because of our own L1 (DevScout 9c2d85f,
+  item 50). Lead 317 is excluded once at the next start.
+- Gotcha: the live :5180 is `vite preview` of frontend/dist, so `npx vite build` changes what the live page serves at once. The
+  new buttons are shown only when the backend sends `hand` (an old backend shows nothing new).

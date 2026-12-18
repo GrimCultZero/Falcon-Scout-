@@ -1924,3 +1924,64 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
 - What Oleh must do by hand: type the descriptions of cases #50, #61 and #23 again in Settings > Cases (they never reached the live
   database; now they save when you leave the field). Restart Metro so CHECKS_VERSION 5 re-checks every stored chain.
 - Suggested next task / the next session starts at: the real-model trial of the 8 leads (after 1:10 Kyiv), then P11 Part A.
+
+### 2026-12-18 22:20 Kyiv - P11 Part A, a reply or a contact done by hand, Exclude from sending, they write first - DONE
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the task asked for xhigh; the effort setting is not visible to me.
+- Branch / commits: metro/phase-11 from main e10fd8f, merged into main and pushed.
+  - 27c06c5 feat(metro P11 A): They replied / I answered by hand (with Undo) and Exclude from sending (with Include again); a person who writes first after connecting is a reply; lead 317 excluded at the start
+- Done:
+  1. "They replied" (LinkedIn / email, a date, optional pasted text) and "I answered by hand", on the lead panel (Summary) and the
+     Review chains card (component HandMark.jsx; backend api/metro/handmark.py, routes_p11.py). Either one stops every channel of
+     the COMPANY at once (every draft / scheduled touch of its leads cancelled, the leads stopped, so no wave, no scheduled email,
+     no LinkedIn task: both wizards refuse a stopped lead), makes or moves the CRM card with the text (our own answer shows as ours
+     in the conversation), and Leads shows "Replied (by hand)" / "Answered by hand" (a colleague's row adds "· a colleague").
+     "Undo" restores exactly what it changed (touches, stop reasons, the card as it was or none) and is refused once anything was
+     sent to the company after it. A scheduled email whose time passed while stopped comes back as a draft, never sent by surprise.
+  2. "Exclude from sending" (reason required: replied / asked not to / client / not a fit / other, plus a note): every lead row of
+     the same person (same profile, member id or email, ANY campaign) is stopped, their unsent touches cancelled, and the person
+     goes on the HARD suppression list (source "metro exclude"). "Include again" undoes exactly that and leaves any entry that was
+     there before (an opt-out). Colleagues are not touched.
+  3. Michael's case: the LinkedIn reply check now also reads connected / invited people Metro never wrote to (connected first, at
+     most 60); THEY_WROTE is a reply and sets invite_status connected. Extension metro-linkedin 0.5.0: a chat holding only the
+     steps Metro already sent never holds the next step (before this, our own L1 held L2: Metro's gate held ANY earlier message),
+     and with Metro's flag ANY message from them is REPLIED (after our steps or before any): nothing is sent, the text goes back
+     and is stored as a reply. A chat with only a hand message of ours and nothing from them still holds.
+  4. Lead 317: excluded once at the start (db.p11_seed), only if the row is still Michael Murphy of Next Level SEM: reason
+     "replied", note "wrote first after connecting, 18 Dec", invite status connected.
+- DevScout -> Metro (Part A):
+  | DevScout item | Metro file | |
+  | --- | --- | --- |
+  | 9c2d85f our own steps never hold the next step (onlyOurSteps, stepList, isOurStep) | metro-linkedin/li-limits.js | copied |
+  | 50 their answer after our steps = REPLIED (repliedAfterOurSteps), chain stops, CRM card | metro-linkedin/li-limits.js, li-sender.js, api/metro/liwizard.py report | copied, then widened: any message from them (theyWrote), the backend stores it with record_inbound (Metro's CRM) |
+  | 50's "ours" list (texts of the sent steps) on each send item | api/metro/liwizard.py our_steps / launch / next_batch | adapted (Metro's touches) |
+  | Reply / hand-answer by hand and Exclude | not in DevScout as such (its "I answered" is 34d, Part B) | Metro's own, as the task specified |
+- Acceptance checks:
+  - Tests per item: PASSED. tests/metro/test_metro_p11.py (40 checks: mark / undo / refused undo, answered, exclude in every
+    campaign, include, the opt-out kept, reply-check list, THEY_WROTE and REPLIED stored, our_steps on the items, lead 317 once),
+    tests/metro/p11-li.test.js (15: the extension's gate), tests/metro/p11-ui.test.js (helpers and wiring).
+  - Scratch check on a COPY (C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261218-214810\upwork_jobs_copy.db; backend :8002,
+    Vite :5191): PASSED. At the start the log said "[metro] P11: lead 317 excluded from sending (excluded: replied (wrote first after
+    connecting, 18 Dec))". Leads (search "Murphy"): the Chain cell reads "Excluded from sending: replied (wrote first after
+    connecting, 18 Dec)"; his panel shows it with "Include again". Review chains > Flagged > ATAK: "They replied" -> LinkedIn,
+    today, pasted text (typing A / E / R in the box did not trigger the card's keys) -> "Reply recorded: every channel stopped for
+    the whole company (3 unsent messages cancelled); a CRM card made", the pill "Replied (by hand)", LinkedIn: connected; Undo ->
+    "Undone: everything is back as it was", the 3-touch chain back. Exclude (the button stays off until a reason is picked) ->
+    "Excluded from sending; 3 unsent messages cancelled"; Include again -> back.
+  - Found and fixed during the check: the card showed "Whole chain: no touch was written" for a lead stopped by hand, and the
+    panel still offered "Write chain" for an excluded lead. Both hidden now.
+- Tests: node tests/run_all.mjs --python: 99 JS suites, 0 failing; 77 Python suites, 1 failing (test_country_codes.py, live data, as before).
+- Files changed: api/metro/handmark.py, routes_p11.py (new); chains.py, crm.py, db.py, liwizard.py, mail/sender.py, router.py,
+  routes_p3.py; frontend HandMark.jsx, lib/p11.js (new), LeadPanel.jsx, ReviewChains.jsx, lib/chainView.js, lib/p9.js;
+  metro-linkedin/li-limits.js, li-sender.js, manifest.json (0.5.0); tests above + li-limits.test.js, test_metro_p4b.py,
+  test_metro_p6f.py (accept 0.5.0); DESIGN.md (25, "How P11 built it"), WORKLOG.md.
+- Decisions made on my own (need Oleh's OK):
+  - A reply by hand stops the whole COMPANY (as a real reply does); Exclude is about the PERSON only (colleagues keep going).
+  - Any message from them on LinkedIn counts as a reply, even an old chat from before the campaign (the safe side: Metro stops).
+  - "They replied" on LinkedIn also sets the lead to connected.
+  - Lead 317 is EXCLUDED as the task says; his colleagues at Next Level SEM (if any are added later) are not stopped by it. If his
+    message should count as a company reply too, "They replied" on his panel does that (and makes his CRM card).
+- What Oleh must do by hand: restart Metro (falconscout.bat) so the backend has the new routes and lead 317 is excluded; reload
+  the "Metro LinkedIn" extension (0.5.0) at chrome://extensions. Until the restart the new buttons do not show (the page shows them
+  only when the backend sends the data). Note: this session ran `vite build`, so the live :5180 (vite preview) already serves the
+  new page; with the old backend it looks the same as before.
+- The next session starts at: the P10 real-model trial (blocked by the bridge's 5-hour limit until 1:10 Kyiv), then P11 Part B.
