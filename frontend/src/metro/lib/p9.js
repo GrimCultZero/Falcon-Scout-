@@ -8,7 +8,7 @@
 export function canRewrite(lead, chain) {
   if (!lead || lead.account_role === 'held' || lead.status !== 'new') return false
   const st = chain?.status?.state
-  return st !== 'approved' && st !== 'sending' && st !== 'stopped'
+  return st !== 'approved' && st !== 'sending' && st !== 'stopped' && st !== 'replied' && st !== 'excluded'   // P11: stopped by hand
 }
 
 // A chain Oleh edited by hand is replaced by a rewrite: the card asks first (the panel's Rewrite says the same in its title).

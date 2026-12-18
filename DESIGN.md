@@ -2681,6 +2681,25 @@ to L2's case (the approach); the card says which case was left out and why.
 - `chains.CHECKS_VERSION` = 5. Measured on a copy of 18 Dec: of the 55 writable agency leads, 38 get a chain (36 one wave, 2 two
   waves) and 17 get none (P9: 9 none).
 
+### How P11 built it (2026-12-18): replies done by hand, Exclude from sending, they write first (Part A)
+- **"They replied" / "I answered by hand"** (`api/metro/handmark.py`, routes `POST /metro/leads/{id}/hand`, `/hand/undo`; the
+  component `HandMark.jsx` on the lead panel and the Review chains card): one click stops every channel of the COMPANY
+  (`accounts.stop_company`), makes or moves the CRM card with the text, sets LinkedIn "connected" when the channel is LinkedIn, and
+  Leads shows "Replied (by hand)" / "Answered by hand". Stored as a `metro_replies` row (kind `reply`, or `hand_contact` for our own
+  answer; message_id `hand:...`) whose stopped_json keeps what it changed, so **Undo** restores it exactly (touches, stop reasons,
+  the card as it was or none). Undo is refused once anything was sent to the company after it. `hand_contact` counts as a reply in
+  every stop check (sender.company_replied, liwizard._replied, the CRM conversation shows it as ours).
+- **"Exclude from sending"** (reason required: replied / asked not to / client / not a fit / other) is about the PERSON, not the
+  company: every lead row with the same profile key, member id or email (any campaign) is stopped ("excluded: ..."), their unsent
+  touches cancelled, and the person goes on the HARD suppression list (source `metro exclude`). "Include again" undoes exactly
+  that; a suppression entry that was already there (an opt-out) stays. Stored in `metro_leads.excluded_json`.
+- **They write first** (Michael, 18 Dec): the reply check also reads connected / invited people Metro never wrote to (connected
+  first, at most 60 a check); THEY_WROTE is a reply and marks the connection. The extension (0.5.0) ports DevScout 9c2d85f (a chat
+  holding only our sent steps never holds the next step: Metro's L2 used to be held by its own L1) and item 50, widened: with the
+  `metro` flag ANY message from them is REPLIED (nothing sent, the text goes back as a reply). A chat with only a hand message of
+  ours still holds.
+- Lead 317 (Michael Murphy, Next Level SEM) is excluded once at the start (`db.p11_seed`, only if the row is still him).
+
 ## 26. Catch-up scan: score the backlog with the analyser, best first (owner design 2026-12-08, Task 12)
 
 **Problem.** After a night or a few hours away the feed holds dozens of unread jobs. The owner trusts the analyser's score

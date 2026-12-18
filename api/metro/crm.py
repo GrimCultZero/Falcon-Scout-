@@ -252,9 +252,11 @@ def conversation(s: Session, c: MetroCrmCard) -> list[dict]:
     for t in s.query(MetroTouch).filter(MetroTouch.lead_id.in_(ids), MetroTouch.status.in_(("sent", "unconfirmed"))).all():
         out.append({"at": _iso(t.sent_at or t.updated_at), "who": "us", "channel": t.channel, "subject": t.subject, "text": t.body or "",
                     "person": names.get(t.lead_id), "wave": t.cycle, "step": t.step})
-    for r in s.query(MetroReply).filter(MetroReply.lead_id.in_(ids), MetroReply.kind.in_(("reply", "auto_reply", "opt_out"))).all():
-        out.append({"at": _iso(r.received_at or r.created_at), "who": "them", "channel": r.channel, "subject": None, "text": r.snippet or "",
-                    "person": names.get(r.lead_id), "kind": r.kind})
+    for r in s.query(MetroReply).filter(MetroReply.lead_id.in_(ids), MetroReply.kind.in_(("reply", "auto_reply", "opt_out", "hand_contact"))).all():
+        # P11 Part A: "I answered by hand" is ours; a reply marked by hand says so
+        out.append({"at": _iso(r.received_at or r.created_at), "who": "us" if r.kind == "hand_contact" else "them", "channel": r.channel,
+                    "subject": None, "text": r.snippet or "", "person": names.get(r.lead_id), "kind": r.kind,
+                    "by_hand": (r.message_id or "").startswith("hand:")})
     out.sort(key=lambda x: x["at"] or "")
     return out
 

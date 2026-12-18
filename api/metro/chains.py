@@ -1614,7 +1614,8 @@ def unapprove(s: Session, lead: MetroLead) -> dict:
 def chain_status(s: Session, lead: MetroLead, touches: list[MetroTouch] | None = None) -> dict:
     """The Chain cell: not written / written N touches / issues / approved / sending step X / held / stopped."""
     if lead.stopped_reason:
-        return {"state": "stopped", "label": "stopped: " + lead.stopped_reason}
+        from . import handmark                    # P11 Part A: "Replied (by hand)" / "Excluded from sending: <reason>"
+        return handmark.status_label(lead) or {"state": "stopped", "label": "stopped: " + lead.stopped_reason}
     if lead.account_role == "held":
         return {"state": "held", "label": "held: same company", "primary_lead_id": lead.primary_lead_id}
     ts = touches if touches is not None else s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle,
