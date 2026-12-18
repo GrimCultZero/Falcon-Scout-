@@ -64,7 +64,8 @@ export function Sender({ value, onSaved }) {
              onKeyDown={(e) => { if (e.key === 'Enter' && ok && v.trim() !== value) save() }} aria-label="Sender name and role" />
       <span>name, role (the intro says the sender runs IT Force; emails are signed with the first name; a chain picks it up when rewritten).</span>
       <Btn small kind="secondary" onClick={save} disabled={!ok || v.trim() === value}>Save</Btn>
-      {msg && <span style={{ fontSize: 12 }}>{msg}</span>}
+      {!ok && <span style={{ fontSize: 12 }} data-testid="sender-hint">Write it as: name, role (for example "Artem Yatsuk, CEO")</span>}
+      {msg && <span style={{ fontSize: 12 }} data-testid="sender-msg">{msg}</span>}
     </div>
   )
 }

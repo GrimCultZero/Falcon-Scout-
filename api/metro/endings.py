@@ -76,6 +76,8 @@ ENDINGS = [
     "Hope we get to work together. I'm happy to send a sample {report} and {cases} if that's useful.",
     "Would be good to team up. Happy to share {cases} and what our {report} looks like, if useful.",
 ]
+# the first words of each hand-written ending (the wave check leaves these lines out of its wording comparison)
+ENDING_OPENS = tuple(e.split(".")[0] for e in ENDINGS)
 # what marks an ending (the check finds it in the last paragraph of message 1)
 ENDING_RX = re.compile(r"\bcase stud(?:y|ies)\b|\bsample\b[^.?!\n]{0,40}\breport|\breport(?:ing)?\b[^.?!\n]{0,40}\blooks like\b", re.I)
 

@@ -246,8 +246,10 @@ check(c["angle"]["niche"] == "home services" and cs.get("approach") in (11, 30) 
 c, cs = ctx_of(FIRE)
 check(c["angle"]["niche"] == "food & beverage" and c["angle"]["services"] == ["ppc", "seo"],
       f"P8 Part E 5: FIREBELLY's niche is from its case studies; no services page read, so no likely gap: capacity ({c['angle']['niche']}, {c['angle']['services']})")
-check(56 not in cs.values() and 74 not in cs.values() and cs.get("value") is None and c["value_kind"] in ("fact", "callback"),
-      f"P8 Part G 15: no pub and no coffee shop for food BRANDS (fit by niche and service, or none); Email 3 is a short follow-up ({c['value_kind']}, {cs})")
+# P10 Part F 2: a coffee shop chain whose HAND-SET sectors name food & beverage may prove it (none here: no sectors set); P10 Part C 1:
+# with no second case Email 3 is the plain close (no fact, no callback)
+check(56 not in cs.values() and cs.get("value") is None and c["value_kind"] == "close",
+      f"P8 Part G 15: no pub for food BRANDS (fit by niche and service, or none); Email 3 is the close ({c['value_kind']}, {cs})")
 from api.metro import caseid  # noqa: E402
 check(caseid.fits(byid[56], "food & beverage", "both") == (False, "a local business, their clients are brands"),
       "the reason a case does not fit is said in words")

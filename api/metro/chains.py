@@ -775,7 +775,8 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
             j = "value" if st["job"] in ("value", "value4") else st["job"]
             c = case_for.get(st["step"])
             if j in ("hook", "li_hook"):
-                ending_for[st["step"]] = en.ending(variants["ending"], service=svc_for.get(j) or angle.get("service_key"), with_case=bool(c))
+                ending_for[st["step"]] = en.ending(variants["ending" if j == "li_hook" else "ending_email"],
+                                                   service=svc_for.get(j) or angle.get("service_key"), with_case=bool(c))
             elif j in ("li_close", "value"):
                 close_for[st["step"]] = close_text(variants["close_li" if j == "li_close" else "close_email"], c, svc_for.get(j),
                                                    angle, niche, company_name0)
@@ -857,6 +858,8 @@ def choose_variants(s: Session, lead: MetroLead, segment: str, p: dict, seed: in
     out = {"intro": en.least_used(c.get("intro", {}), len(writing.INTRO_AGENCY if segment == "agency" else writing.INTRO_DIRECT), seed)}
     if segment == "agency":
         out["ending"] = en.least_used(c.get("ending", {}), len(en.ENDINGS), seed)
+        # the email wave's Email 1 ends in other words than L2 (a reader who saw L2 sees a different line)
+        out["ending_email"] = en.least_used(c.get("ending_email", {}), len(en.ENDINGS), seed + 1, avoid={out["ending"]})
         out["close_li"] = en.least_used(c.get("close_li", {}), len(en.CLOSES), seed)
         out["close_email"] = en.least_used(c.get("close_email", {}), len(en.CLOSES), seed + 1, avoid={out["close_li"]})
     return out
@@ -1893,7 +1896,7 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
                                              _lines.part(st["held"], "colleague held", "colleagues held", "(same company)"),
                                              _lines.part(st["waiting"], "waiting for a channel", "waiting for a channel"),
                                              _lines.part(st["kept_edits"], "kept as you edited it", "kept as you edited them"),
-                                             _lines.part(st["too_few"], "not written", "not written", "(fewer than 2 new facts: nothing new = no message)"),
+                                             _lines.part(st["too_few"], "not written", "not written", "(too few usable facts: nothing new = no message)"),
                                              _lines.part(st["resting"], "resting", "resting", "(their wave is over)"),
                                              _lines.part(st["not_fit"], "not a fit", "not a fit", "(white-label vendors: no chain)"),
                                              _lines.part(st["skipped"], "skipped", "skipped"),

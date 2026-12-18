@@ -462,7 +462,8 @@ with S() as s:
     r = ch.write_chain(s, l_, s.get(mdb.MetroCampaign, CID), ask=model)
     ts = s.query(mdb.MetroTouch).filter_by(lead_id=NOB).all()
     # P6 rule 5 (nothing new = no message): P4a's intro-only draft is gone; with no fact the lead is not written and says why
-    check(not r["written"] and r.get("too_few") and not calls and len(ts) == 0 and "2 usable facts" in r["reason"],
+    # P10 Part C 2: facts for messages 1-2 only, so the LinkedIn wave needs 1 (L2; L3 is the close with no fact)
+    check(not r["written"] and r.get("too_few") and not calls and len(ts) == 0 and "1 usable fact" in r["reason"],
           f"connected, no fact: not written, no model call, the reason says why ({r['reason'][:80]})")
 with S() as s:
     # P8 Part G 3: the facts a message recites are client facts (logos, case studies), never their service list or menu

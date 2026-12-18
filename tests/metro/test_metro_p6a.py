@@ -83,15 +83,18 @@ check(len(w.linkedin_first_steps(email=False)) == 3, "no email: the LinkedIn wav
 
 L = lambda **kw: mdb.MetroLead(status="new", **kw)  # noqa: E731
 mail = dict(email="a@b.example", email_status="domain_ok")
-p = ch.plan(L(invite_status="connected", **mail), 4)
-check(p["email_part"] and not p["too_few"] and len(p["steps"]) == 6 and p["version"] == 4, "connected + email + 4 facts: both waves (version 4)")
+# P10 Part C 2: facts for messages 1-2 only (the agency line): L2 takes 1, the email wave 2; L3 and Email 3 are closes with no fact
 p = ch.plan(L(invite_status="connected", **mail), 3)
+check(p["email_part"] and not p["too_few"] and len(p["steps"]) == 6 and p["version"] == 4, "connected + email + 3 facts: both waves (version 4)")
+p = ch.plan(L(invite_status="connected", **mail), 2)
 check(not p["email_part"] and p["email_blocked"] == "no_fact" and "only 1 is left" in p["waiting"] and len(p["steps"]) == 3,
-      f"connected + email + 3 facts: the LinkedIn wave alone, saying why ({p['waiting'][:70]})")
-p = ch.plan(L(invite_status="connected", **mail), 1)
-check(p["too_few"] and "nothing new = no message" in p["waiting"], "connected + 1 fact: too few (nothing new = no message)")
-p = ch.plan(L(invite_status="connected", **mail), 1, kept_jobs={"li_hook"})
-check(not p["too_few"], "a kept L2 holds its fact: L3 needs only one more")
+      f"connected + email + 2 facts: the LinkedIn wave alone, saying why ({(p['waiting'] or '')[:70]})")
+p = ch.plan(L(invite_status="connected", **mail), 0)
+check(p["too_few"] and "nothing new = no message" in p["waiting"], "connected + no fact: too few (nothing new = no message)")
+p = ch.plan(L(invite_status="connected", **mail), 0, kept_jobs={"li_hook"})
+check(not p["too_few"], "a kept L2 holds its fact: the LinkedIn wave needs no other")
+p = ch.plan(L(invite_status="connected", **mail), 2, segment="direct")
+check(not p["email_part"] and p["email_blocked"] == "no_fact", "the direct line keeps P6's counts (L2 and L3 each a fact)")
 p = ch.plan(L(invite_status="none", **mail), 2)
 check(not p["too_few"] and [x["job"] for x in p["steps"]] == ["hook", "approach", "value"], "not connected + 2 facts: the email wave of 3")
 check(ch.plan(L(invite_status="none", **mail), 1)["too_few"], "not connected + 1 fact: not written")
@@ -106,7 +109,9 @@ class _H:
 
 hs = [_H(i, k) for i, k in enumerate(["service_gap", "clients_niche", "case_study", "services", "partner_badge"], 1)]
 a = ch.allocate(hs, w.linkedin_first_steps(email=True))
-check([a[j].id for j in ("li_hook", "li_close", "hook", "approach")] == [1, 2, 3, 4], "allocate: L2, L3 first (the LinkedIn wave), then E1, E2")
+check([a[j].id for j in ("li_hook", "hook", "approach")] == [1, 2, 3] and "li_close" not in a, "allocate (P10): L2 first (the LinkedIn wave), then E1, E2; L3 none")
+a = ch.allocate(hs, w.linkedin_first_steps(email=True), segment="direct")
+check([a[j].id for j in ("li_hook", "li_close", "hook", "approach")] == [1, 2, 3, 4], "allocate (direct): L2, L3 first (the LinkedIn wave), then E1, E2")
 
 # the sender's due dates follow the working days
 steps = {x["step"]: x for x in w.email_wave_steps()}
@@ -156,13 +161,12 @@ with S() as s:
     cos = {n: company(n) for n in ("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot")}
     CO = {n: c.id for n, c in cos.items()}
     ann = lead("Ann Alpha", cos["Alpha"], invite_status="connected")      # 5 facts: both waves
-    ben = lead("Ben Bravo", cos["Bravo"], invite_status="connected")      # 1 fact: not written
+    ben = lead("Ben Bravo", cos["Bravo"], invite_status="connected")      # P10: no fact: not written (1 is enough for L2 now)
     cy = lead("Cy Charlie", cos["Charlie"])                               # not connected, 1 fact + an old draft
     dee = lead("Dee Delta", cos["Delta"])                                 # old shape, plain draft
     eve = lead("Eve Echo", cos["Echo"])                                   # old shape, approved
     fay = lead("Fay Foxtrot", cos["Foxtrot"])                             # the rest and the next wave
     hooks(cos["Alpha"], 5)
-    hooks(cos["Bravo"], 1, start=1)
     hooks(cos["Charlie"], 1, start=1)
     hooks(cos["Delta"], 3)
     hooks(cos["Echo"], 3)
@@ -186,7 +190,7 @@ def stand_in(calls=None):
             elif j == "hook":
                 body = f"Hi {first},\n\nSaw your roofing case study.\n\nWe could run Google Ads next to it, under your name.\n\nWhat do roofers ask you for most?\n\nArtem"
             elif j == "approach":
-                body = (f"Hi {first},\n\nYour team grew this year, so the work keeps coming.\n\nWe never "      # P9: the offer said once (Email 1)
+                body = (f"Hi {first},\n\nYour plumbing case study shows the kind of account we know.\n\nWe never "      # P9: the offer said once (Email 1)
                         f"talk to your client. Send one account you're stretched on and we'll scope it.\n\nArtem")
             else:
                 body = f"Hi {first},\n\nYou know when a client is ready for search.\n\nIf one is, I'm here.\n\nArtem"
@@ -208,7 +212,8 @@ jobs = [t["job"] for t in v["touches"]]
 check(r["written"] and len(calls) == 1 and jobs == ["intro", "li_hook", "li_close", "hook", "approach", "value"], f"ann (connected, 5 facts): both waves of 3 ({jobs})")
 check([t["wd"] for t in v["touches"]] == [0, 4, 9, 12, 16, 21] and v["notes"]["plan"]["version"] == 4, "the panel: working days 0 / 4 / 9 / 12 / 16 / 21")
 by = {t["job"]: t for t in v["touches"]}
-check(all(by[j]["hook_ids"] for j in ("li_hook", "li_close", "hook", "approach")), "L2, L3, E1 and E2 each hold a fact of their own")
+check(all(by[j]["hook_ids"] for j in ("li_hook", "hook", "approach")) and not by["li_close"]["hook_ids"] and not by["value"]["hook_ids"],
+      "P10: L2, E1 and E2 each hold a fact of their own; the closes (L3, E3) none")
 ids = [i for t in v["touches"] for i in t["hook_ids"]]
 check(len(ids) == len(set(ids)), "no fact twice across the two waves (the ledger)")
 pr = calls[0]
@@ -219,8 +224,8 @@ check(v["notes"]["ok"], f"the wave passes every check ({[(t['job'], [f['text'] f
 with S() as s:
     r = ch.write_chain(s, s.get(mdb.MetroLead, ben), s.get(mdb.MetroCampaign, CID), ask=must_not_ask)
     st = ch.chain_status(s, s.get(mdb.MetroLead, ben))
-check(not r["written"] and r["too_few"] and "only 1 is" in r["reason"] and "nothing new = no message" in r["reason"],
-      f"ben (connected, 1 fact): not written, no model call, the reason says why ({r['reason'][:90]})")
+check(not r["written"] and r["too_few"] and "nothing new = no message" in r["reason"],
+      f"ben (connected, no fact): not written, no model call, the reason says why ({r['reason'][:90]})")
 check(st["state"] == "ready", "its cell still says ready to write (it has a channel); the run line counts it as not written")
 with S() as s:                                   # an old plain draft of a lead with too few facts is removed (it cannot go as it is)
     s.add(mdb.MetroTouch(lead_id=cy, cycle=1, step=1, channel="email", subject="Old", body="Hi Cy,\n\nOld.\n\nArtem", status="draft"))

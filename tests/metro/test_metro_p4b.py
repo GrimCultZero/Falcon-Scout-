@@ -58,6 +58,7 @@ eng = create_engine(f"sqlite:///{tmp / 'scratch.db'}", connect_args={"check_same
 import db as app_db                             # noqa: E402
 app_db.Base.metadata.create_all(eng)
 
+from metro import endings as en  # noqa: E402
 from metro import chaincheck as cc             # noqa: E402
 from metro import chains as ch                 # noqa: E402
 from metro import db as mdb                    # noqa: E402
@@ -94,9 +95,10 @@ check(all(date.fromisoformat(x).weekday() < 5 for x in d.values()) if (date := _
 L = lambda **kw: mdb.MetroLead(status="new", **kw)  # noqa: E731
 p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 4)
 check(p["shape"] == "linkedin_first" and p["email_part"] and not p["four"] and p["case_steps"] == [2, 5], f"connected + email: both waves, the case under L2 and the approach ({p['case_steps']})")
-p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 3)
+# P10 Part C 2: facts for messages 1-2 only: L2 takes 1, the email wave 2; with 2 facts the LinkedIn wave goes alone
+p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 2)
 check(not p["email_part"] and p["email_blocked"] == "no_fact" and "nothing is reused" in p["waiting"],
-      "connected + email but 3 facts: the LinkedIn wave alone (P6: the email wave needs 2 facts of its own)")
+      "connected + email but 2 facts: the LinkedIn wave alone (the email wave needs 2 facts of its own)")
 p = ch.plan(L(invite_status="connected"), 3)
 check(not p["email_part"] and not p.get("email_blocked") and [x["job"] for x in p["steps"]] == ["intro", "li_hook", "li_close"]
       and "email address" in p["waiting"], "connected, no sendable email: the LinkedIn wave alone (it does not wait for an email)")
@@ -113,13 +115,15 @@ class _H:
 
 facts = [_H(i, k) for i, k in enumerate(["service_gap", "clients_niche", "case_study", "services", "partner_badge"], 1)]
 a = ch.allocate(facts, w.linkedin_first_steps(email=True))
-check(set(a) == {"li_hook", "hook", "approach", "li_close"} and len({h.id for h in a.values()}) == 4,
-      f"allocate: L2, L3, the hook, the approach, each a DIFFERENT fact ({ {k: v.id for k, v in a.items()} })")
+check(set(a) == {"li_hook", "hook", "approach"} and len({h.id for h in a.values()}) == 3,
+      f"allocate (P10): L2, the hook, the approach, each a DIFFERENT fact; L3 is the close ({ {k: v.id for k, v in a.items()} })")
 check(a["li_hook"].id == 1, "the best fact goes to the LinkedIn message (the warmer channel goes first)")
-a2 = ch.allocate(facts[:3], w.linkedin_first_steps(email=True))
-check(set(a2) == {"li_hook", "li_close", "hook"}, "P6: three facts go L2, L3 first (the LinkedIn wave needs 2 of its own)")
+a2 = ch.allocate(facts[:2], w.linkedin_first_steps(email=True))
+check(set(a2) == {"li_hook", "hook"}, "P10: two facts go L2 first, then the hook")
 a3 = ch.allocate(facts, w.linkedin_first_steps(email=True), kept_jobs={"li_hook"})
-check("li_hook" not in a3 and a3["li_close"].id == 1 and a3["hook"].id == 2, "a kept (edited) L2 needs no new fact: L3 and the email wave take the next ones")
+check("li_hook" not in a3 and "li_close" not in a3 and a3["hook"].id == 1, "a kept (edited) L2 needs no new fact: the email wave takes the next ones")
+a4 = ch.allocate(facts, w.linkedin_first_steps(email=True), segment="direct")
+check(set(a4) == {"li_hook", "li_close", "hook", "approach"}, "the direct line keeps P6's slots (L3 has its own fact)")
 
 # ═════════════ L. the lint rules (Oleh's FIREBELLY review, METRO_PLAN 22 / 24) ═════════════
 
@@ -237,27 +241,25 @@ def stand_in(calls=None):
         jobs = re.findall(r'^  (?:L\d \(job "(li_hook|li_close)"|(hook|approach|value|close) \()', prompt, re.M)
         out = []
         for j in [a_ or b_ for a_, b_ in jobs]:
+            # P10: message 1 ends on the ending code adds; Email 2 is the proof (fact, case, one ask); the last message is the close
             if j == "li_hook":
                 out.append({"job": "li_hook", "subject": None, "body": (
-                    f"Hi {first},\n\nYour client logos are mostly food and beverage brands.\n\nWe've run Google Ads for food and drink brands. "
-                    f"We can be your behind-the-scenes Google Ads and SEO team, under your name.\n\nWhen a client asks you about Google Ads, how do you handle it?")})
+                    f"Hi {first},\n\nYour client logos are mostly food and beverage brands.\n\n"
+                    f"When your team is full, we can be your behind-the-scenes Google Ads team for brands like those, under your name.")})
             elif j == "li_close":
                 out.append({"job": "li_close", "subject": None, "body": (
-                    f"Hi {first},\n\nYour Paleonola work is the kind of brand account we take on. If search comes up for a food client, "
-                    f"we can take it on. Worth a word?")})   # P9: the offer once per wave
+                    f"Hi {first},\n\nLast note from me on this. If a food brand account ever needs a hand with Google Ads, just reply here.")})
             elif j == "hook":
                 out.append({"job": "hook", "subject": "Google Ads for your food clients", "body": (
-                    f"Hi {first},\n\nYour team grew to 20 people this year, so the brand accounts keep coming.\n\nFood and drink "
-                    f"accounts are a big part of our Google Ads work. We can be your behind-the-scenes Google Ads and SEO team, under your name.\n\n"
-                    f"Who handles search for those brands today?\n\n{'Artem'}")})
+                    f"Hi {first},\n\nSaw your case study for Paleonola.\n\n"
+                    f"We can take on Google Ads for brand accounts like that one when your team is full, as your behind-the-scenes team, under your name.\n\nArtem")})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\nYour case study for a snack brand shows the kind of account we'd support. Your clients only ever hear "
-                    f"from you. Send us one client you're struggling to deliver for and we'll scope it.\n\nArtem")})   # P9: one call to action
+                    f"Hi {first},\n\nYour case study for a snack brand shows the kind of account we know.\n\n"
+                    f"Send us one client you'd like a hand with and we'll scope it.\n\nArtem")})   # P9: one call to action
             elif j == "value":
-                out.append({"job": "value", "subject": "Food brands and search", "body": (       # P4d: no tip on the agency line
-                    f"Hi {first},\n\nYour coffee roaster case study says a lot about where your clients are heading.\n\nIf one of them ever "
-                    f"wants search next to that, I'm here.\n\nArtem")})
+                out.append({"job": "value", "subject": "Food brands and search", "body": (       # P10: the close, no fact
+                    f"Hi {first},\n\nLast note from me. If a food brand account ever needs Google Ads hands, just reply here.\n\nArtem")})
         return json.dumps({"angle_check": {"verdict": "ok", "note": "none"}, "touches": out})
     return m
 
@@ -274,10 +276,11 @@ by = {t["job"]: t for t in v["touches"]}
 li_ids = {i for t in v["touches"] if t["channel"] == "linkedin" for i in t["hook_ids"]}
 em_ids = {i for t in v["touches"] if t["channel"] == "email" for i in t["hook_ids"]}
 check(li_ids and em_ids and not (li_ids & em_ids), f"the ledger: the two waves carry DIFFERENT facts ({li_ids} / {em_ids})")
-check(by["li_hook"]["hook_ids"] and by["li_close"]["hook_ids"] and by["hook"]["hook_ids"] and by["approach"]["hook_ids"], "L2, L3, the hook and the approach each hold a fact")
+check(by["li_hook"]["hook_ids"] and not by["li_close"]["hook_ids"] and by["hook"]["hook_ids"] and by["approach"]["hook_ids"] and not by["value"]["hook_ids"],
+      "P10: L2, the hook and the approach each hold a fact; L3 and Email 3 (the closes) none")
 with S() as s:
     held = s.query(mdb.MetroHook).filter(mdb.MetroHook.company_id == CO1, mdb.MetroHook.used_touch_id.isnot(None)).count()
-check(held == 5, f"P4d: the agency Email 3 (no third matching case) takes the 5th fact; all 5 are held ({held})")
+check(held == 3, f"P10: three facts held (L2, Email 1, Email 2); the closes take none ({held})")
 check(by["li_hook"]["case"] and by["approach"]["case"] and by["li_hook"]["case"]["id"] != by["approach"]["case"]["id"]
       and by["li_hook"]["body"].rstrip().endswith(by["li_hook"]["case"]["url"]) and "itforce.ua" not in by["li_hook"]["text"],
       "a direct-fit case goes under L2 (the link only), a second matching case under the approach email")
@@ -355,7 +358,7 @@ with S() as s:
     text, info = ex.linkedhelper_csv(s, CAMP, [jen])
 rows = list(csv.DictReader(io.StringIO(text.lstrip("﻿"))))
 check(len(rows) == 1 and rows[0]["metro_message_1"].startswith("Hi Jen,") and "IT Force" in rows[0]["metro_message_1"]
-      and "Your client logos" in rows[0]["metro_message_2"] and "Worth a word?" in rows[0]["metro_message_3"], "the Linked Helper CSV: L1, L2, L3 in order")
+      and "Your client logos" in rows[0]["metro_message_2"] and en.CLOSE_OPEN_RX.search(rows[0]["metro_message_3"]), "the Linked Helper CSV: L1, L2, L3 in order")
 check([rows[0][f"metro_day_{i}"] for i in (1, 2, 3)] == ["0", "4", "9"] and rows[0]["metro_date_1"] < rows[0]["metro_date_2"] < rows[0]["metro_date_3"]
       and all(date.fromisoformat(rows[0][f"metro_date_{i}"]).weekday() < 5 for i in (1, 2, 3)), "...with their working days and dates")
 check("drinks-ppc" in rows[0]["metro_message_2"] or "coffee-ppc" in rows[0]["metro_message_2"], "L2 carries its case link (added by code)")

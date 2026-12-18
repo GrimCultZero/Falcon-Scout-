@@ -7,7 +7,7 @@ export function rewriteButton(sum) {
   const flagged = Number(sum?.chips?.flagged) || 0
   const kept = flagged > n ? ` ${flagged - n} flagged ${flagged - n === 1 ? 'chain is' : 'chains are'} left out (you edited them).` : ''
   return { label: `Rewrite flagged (${n})`,
-    title: `Writes the ${n} flagged ${n === 1 ? 'chain' : 'chains'} again with today's rules, one call through /claude each. Never an approved, sending or hand-edited chain. A lead with fewer than 2 new facts loses its old draft and gets none.${kept}` }
+    title: `Writes the ${n} flagged ${n === 1 ? 'chain' : 'chains'} again with today's rules, one call through /claude each. Never an approved, sending or hand-edited chain. A lead with too few usable facts loses its old draft and gets none.${kept}` }
 }
 
 // The Cases list's filters

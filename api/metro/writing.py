@@ -1360,12 +1360,19 @@ def lint_wave(touches: list[dict], *, names: list[str], tagline_texts: list[str]
     for t in touches:
         by_step[t["step"]] = lint_message(t, tagline_texts=tagline_texts, sender=sender)
     text = {t["step"]: "\n".join(split_email(t["body"], sender)) if t["channel"] == "email" else t["body"] for t in touches}
+    # P10 Parts C 1 / E 1: our hand-written ending lines (the case studies and a sample report) are said once per wave by design, in
+    # rotated words; they are not the model repeating itself, so they are left out of the wording comparison. The two closes (L3 and
+    # Email 3) are the same job in two waves and are not compared with each other either.
+    from .endings import ENDING_OPENS
+    for k in list(text):
+        text[k] = "\n".join(p_ for p_ in text[k].split("\n") if not p_.strip().startswith(ENDING_OPENS))
+    closes = {t["step"] for t in touches if t["job"] in ("li_close", "value")}
     steps = [t["step"] for t in touches]
     built = {t["step"] for t in touches if t["job"] == "pointer"}
     for x in range(len(steps)):
         for y in range(x + 1, len(steps)):
             a, b = steps[x], steps[y]
-            if a in built or b in built:
+            if a in built or b in built or (a in closes and b in closes):
                 continue
             shared = [p for p in _pairs(text[a], nm) if p in _pairs(text[b], nm)]
             if len(shared) >= 3:

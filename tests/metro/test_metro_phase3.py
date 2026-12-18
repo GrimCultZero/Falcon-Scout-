@@ -58,6 +58,7 @@ eng = create_engine(f"sqlite:///{tmp / 'scratch.db'}", connect_args={"check_same
 import db as app_db                             # noqa: E402
 app_db.Base.metadata.create_all(eng)
 
+from metro import endings as ends  # noqa: E402
 from metro import accounts                     # noqa: E402
 from metro import cases as cs                  # noqa: E402
 from metro import chaincheck as cc             # noqa: E402
@@ -385,29 +386,27 @@ def chain_model(bad=False):
         jobs = [a or b for a, b in jobs]
         out = []
         for j in jobs:
+            # P10: message 1 ends on the ending code adds; Email 2 is the proof with one ask; the last message is the close
             if j == "li_hook":
                 out.append({"job": "li_hook", "subject": None, "body": (
-                    f"Hi {first},\n\nYour clinics are the core of your client list. We ran Google Ads for a dental clinic, and we "
-                    f"can be your behind-the-scenes Google Ads team, under your name.\n\nWhen a clinic asks you about Google Ads, how do you handle it?")})
+                    f"Hi {first},\n\nYour clinics are the core of your client list.\n\nWhen your team is full, we can be your "
+                    f"behind-the-scenes team for clinics like those, under your name.")})
             if j == "li_close":
                 out.append({"job": "li_close", "subject": None, "body": (
-                    f"Hi {first},\n\nIf paid search ever comes up for one of your clinics, we can take it on. Worth a word?")})
+                    f"Hi {first},\n\nLast note from me on this. If a dental account ever needs Google Ads hands, just reply here.")})
             if j == "hook":
-                body = (f"Hi {first},\n\n{leadins[0]} your client list, mostly dental practices.\n\nWe've run Google Ads for dental "
-                        f"practices. We can be your behind-the-scenes Google Ads team, under your name.\n\nDo your clinics ever ask you "
-                        f"for paid search?\n\nArtem")
+                body = (f"Hi {first},\n\n{leadins[0]} your client list, mostly dental practices.\n\nWe can be your behind-the-scenes "
+                        f"Google Ads team for practices like those, under your name.\n\nArtem")
                 if bad:
                     body = body.replace("under your name.", "under your name. It costs $30 an hour — see itforce.ua!")
                 out.append({"job": "hook", "subject": "Google Ads for your dental clients", "body": body})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\n{leadins[1]} you're hiring a PPC Specialist.\n\n"     # P9: a bridged fact, one call to action
-                    f"Until that hire is in, we can carry part of the work. Send us one client you're struggling to deliver for and we'll "
-                    f"scope it.\n\nArtem")})
+                    f"Hi {first},\n\n{leadins[1]} you're hiring a PPC Specialist.\n\n"     # P10: the proof, one call to action
+                    f"Send us one client you'd like a hand with and we'll scope it.\n\nArtem")})
             elif j == "value":
-                out.append({"job": "value", "subject": "Google Ads for dental clinics", "body": (       # P4d: no tip on the agency line
-                    f"Hi {first},\n\nYour dental clinics keep growing with you.\n\nIf one of them ever wants paid search, "
-                    f"I'm here.\n\nArtem")})
+                out.append({"job": "value", "subject": "Google Ads for dental clinics", "body": (
+                    f"Hi {first},\n\nLast note from me. If one of your dental clinics ever needs Google Ads hands, just reply here.\n\nArtem")})
             elif j == "close":
                 out.append({"job": "close", "subject": None, "body": (
                     f"Hi {first},\n\nComing back to your HubSpot Platinum badge: if a client ever needs paid search next to it, I'm around. "
@@ -431,14 +430,14 @@ check(view["status"]["state"] in ("written", "issues"), f"the chain cell says wr
 case_t = [t for t in view["touches"] if t["case"]]
 check(len(case_t) == 1 and all("https://itforce.ua/en/cases/" in t["body"] and "itforce.ua" not in t["text"] for t in case_t),
       "the case link is attached BY CODE; the model's text carries none")
-check([t["job"] for t in case_t] == ["li_hook"], "P8 Part A: the one dental case goes under L2 only, never again in the email wave")
+check(len(case_t) == 1, f"P8 Part A: the one dental case goes in ONE message only, never again ({[t['job'] for t in case_t]})")
 with S() as s:
     drafts = {t.id: t for t in s.query(mdb.MetroTouch).filter_by(lead_id=lead_a.id, status="draft").all()}
     used = s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.in_(list(drafts))).count()
     jobs_used = sorted({json.loads(lead_a.chain_json)["plan"]["steps"][drafts[h.used_touch_id].step - 1]["job"]
                         for h in s.query(mdb.MetroHook).filter(mdb.MetroHook.used_touch_id.in_(list(drafts))).all()})
-check(used >= 4 and {"li_hook", "li_close", "hook", "approach"} <= set(jobs_used),
-      f"the ledger (P6): L2, L3, E1 and E2 each hold a fact of their own (and E3 a spare one when there is one) ({jobs_used})")
+check(used == 3 and set(jobs_used) == {"li_hook", "hook", "approach"},
+      f"the ledger (P10): L2, E1 and E2 each hold a fact of their own; the closes (L3, E3) none ({jobs_used})")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in view["touches"] if t["checks"]], view["notes"].get("chain_flags"))
 check(all(t["checks_passed"] for t in view["touches"]) and view["notes"]["ok"], "a clean stand-in wave passes every check")
 with S() as s:
@@ -469,7 +468,8 @@ with S() as s:
     check(lead_a.chain_approved_at and bad_row.send_anyway_at and not tt[0].send_anyway_at, "Send anyway stores its date on the failing touch only")
     clean = chain_model()("THE PERSON: Ann (x)\n" + "\n".join(f'F{i} (x): y  ->  z, opened with "{l} ..."' for i, l in enumerate(["Noticed"], 1))
                           + "\n  hook (NEW thread): x")
-    res = ch.edit_touch(s, bad_row, body=json.loads(clean)["touches"][0]["body"].replace("Noticed your client list", "Noticed that your clients are").replace("Do your clinics", "So I wanted to ask: do your clinics"))
+    res = ch.edit_touch(s, bad_row, body=json.loads(clean)["touches"][0]["body"].replace("Noticed your client list", "Saw that your clients are")
+                         .replace("\n\nArtem", "\n\n" + ends.ending(0, service="ppc") + "\n\nArtem"))   # P10: an edit keeps the ending
     check(res["ok"] and s.get(mdb.MetroLead, ann).chain_approved_at is None and bad_row.send_anyway_at is None,
           f"an edit re-runs the checks (now clean) and clears the approval ({res['flags']}, {[(x['step'], x['flags']) for x in res['touches'] if x['flags']]})")
     ch.approve(s, s.get(mdb.MetroLead, ann))
@@ -492,7 +492,7 @@ check(info["leads"] == 1 and rows[0]["metro_lead_id"] == str(ann), f"Linked Help
 check(all(k in rows[0] for k in ("profile_url", "first_name", "metro_message_1", "metro_message_2", "metro_message_3", "metro_day_1", "metro_date_1")),
       "one custom variable per LinkedIn message (metro_message_1..3), its working day and its date")
 check(rows[0]["metro_message_1"].startswith("Hi Ann,") and "IT Force" in rows[0]["metro_message_1"] and "thanks for connecting" not in rows[0]["metro_message_1"].lower()
-      and "We ran Google Ads for a dental clinic" in rows[0]["metro_message_2"] and "Worth a word?" in rows[0]["metro_message_3"],
+      and "Your clinics are the core" in rows[0]["metro_message_2"] and ends.CLOSE_OPEN_RX.search(rows[0]["metro_message_3"]),
       "P4b: L1 (the built intro), L2, L3 in order")
 check([rows[0]["metro_day_1"], rows[0]["metro_day_2"], rows[0]["metro_day_3"]] == ["0", "4", "9"] and rows[0]["metro_date_1"] < rows[0]["metro_date_2"] < rows[0]["metro_date_3"],
       "the working days 0 / 4 / 9 and their dates")
