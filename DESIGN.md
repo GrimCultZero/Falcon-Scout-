@@ -2700,6 +2700,22 @@ to L2's case (the approach); the card says which case was left out and why.
   ours still holds.
 - Lead 317 (Michael Murphy, Next Level SEM) is excluded once at the start (`db.p11_seed`, only if the row is still him).
 
+### How P11 built it (2026-12-19): ports from DevScout (Part B)
+- Reply triage is DevScout's TRIAGE_VERSION 3 (`mail/triage.py triage_reply`): a left-company / wrong-person phrase is a signal and the rest
+  decides (flag `review`), pointing elsewhere keeps Wrong person; "not now" / "don't need ... at the moment" is the soft no
+  `follow_up_later`; "we do it in-house" is not_interested. Stored replies are re-read once when the version changes (`db.p11_retriage`).
+- Who wrote a reply (`mail/replier.py`): the From display name when it is a person, else the text; never the address. Kept in the
+  reply row; a reply saying the lead left adds a card note and a suggested contact.
+- A no never becomes a CRM card (DevScout 39): an untouched card is archived, a card Oleh touched asks Archive / Keep. This replaces P6
+  Part E's "a later no moves the suggestion".
+- Email bounces (`mail/bounces.py`): "Message blocked" stops the whole domain (never free mail); more than 5% hard bounces over the last 50
+  people sent stops the campaign's sends until "Send anyway (I cleaned the list)" (logged; a new bounce stops it again); address warnings
+  are suggestions only. Not ported on purpose: "Send now (fast)" (it drops the locked 60-180 s gaps).
+- LinkedIn: DevScout's thread date reader and name cleaning (li-limits.js, injected into the page before li-page-actions.js); a step
+  marked sent is never written over by an unconfirmed result.
+- App safety: a React error boundary per side; page errors, rejected promises and freezes over 5 s go to metro-client-errors.local.json
+  (POST /metro/client-log, last 500, addresses scrubbed); Restart in Metro's header too.
+
 ## 26. Catch-up scan: score the backlog with the analyser, best first (owner design 2026-12-08, Task 12)
 
 **Problem.** After a night or a few hours away the feed holds dozens of unread jobs. The owner trusts the analyser's score

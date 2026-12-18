@@ -11997,3 +11997,13 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   item 50). Lead 317 is excluded once at the next start.
 - Gotcha: the live :5180 is `vite preview` of frontend/dist, so `npx vite build` changes what the live page serves at once. The
   new buttons are shown only when the backend sends `hand` (an old backend shows nothing new).
+
+## 2026-12-19: Metro P10 trial done, P11 Part B (ports from DevScout)
+- P10 real-model trial on a DB copy through the CLI bridge: 6 of the 8 leads get a chain (Jason, Hayley none, as measured). Two defects
+  found and fixed, then rewritten again: a shortened agency name lowercased in a subject ("right rudder"), and the message-1 ending
+  doubled when the model wrote it too. One logged, not fixed: a hiring fact for a paid-media role used to offer SEO (Agatha).
+- P11 Part B: DevScout's reply triage v3, who replied, no CRM card for a no, re-triage at start; LinkedIn date reader / names /
+  plain-letter search / sent never overwritten; email domain stop on "Message blocked", 5% bounce-rate guard with a logged override,
+  address warnings; error boundary per side, page errors to a local file, Restart on Metro's header. Skips and why: METRO_HANDOFF.md.
+- Gotcha: three Metro suites (p5_email, p5_linkedin, p6e) use the real clock and fail on a Saturday; they pass on weekdays.
+- Questions for Oleh: a fast send (against the locked gaps)? a "Needs you" list of held LinkedIn rows?

@@ -172,5 +172,17 @@ with S() as s:
     check(all(x["level"] == "warn" for x in q), "35d: suggestions only (amber)")
     s.rollback()
 
+# ── 42a: the page's errors on disk ──
+os.environ["METRO_CLIENT_LOG"] = str(tmp / "client-errors.local.json")
+for i in range(3):
+    r = client.post("/metro/client-log", json={"kind": "react", "side": "Metro", "message": f"boom {i}", "stack": "x" * 5000})
+check(r.status_code == 200 and r.json()["kept"] == 3, "42a: entries are kept")
+rows = json.loads((tmp / "client-errors.local.json").read_text(encoding="utf-8"))
+check(len(rows) == 3 and rows[-1]["message"] == "boom 2" and len(rows[0]["stack"]) == 4000, "42a: the file holds them, long fields cut")
+import metro.routes_p11 as r11                  # noqa: E402
+r11.CLIENT_LOG_MAX = 2
+client.post("/metro/client-log", json={"message": "boom 3"})
+check(len(json.loads((tmp / "client-errors.local.json").read_text(encoding="utf-8"))) == 2, "42a: only the last N are kept")
+
 print(f"\n{'ALL PASS' if not bad else f'{bad} FAILED'}")
 sys.exit(1 if bad else 0)

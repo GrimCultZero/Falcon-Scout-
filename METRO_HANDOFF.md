@@ -1985,3 +1985,302 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
   only when the backend sends the data). Note: this session ran `vite build`, so the live :5180 (vite preview) already serves the
   new page; with the old backend it looks the same as before.
 - The next session starts at: the P10 real-model trial (blocked by the bridge's 5-hour limit until 1:10 Kyiv), then P11 Part B.
+
+### 2026-12-19 01:30 Kyiv - P10 real-model trial of the 8 leads (Part 0 step 3) - DONE
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the chains were written by the scratch backend through the CLI
+  bridge (model sonnet, "claude-sonnet-5-5"), on the COPY C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261218-214810\upwork_jobs_copy.db
+  (scratch backend :8002, --provider cli). Nothing on the live database. The bridge's limit had reset (23:10 UTC); it had to be started by
+  hand (node cli-bridge.js) because quitting the app had stopped it.
+- Leads: Tim 164, Jason 29, Onur 91, Agatha 186, Mark 113, Hayley 169, Joe 79, Chris 196. Jason and Hayley get NO chain (as the re-measure
+  said: no usable client fact; see the P10 entry). The other six are below; agencies' own client names are replaced by [client].
+- Rules checked (P10): B1 send dates skip US/Canada holidays; B2 the offer once per wave; B3 a case result names its metric (no metric = no
+  number); B4 subject in sentence case, the agency's name as they write it; C1 the last message is a short close (no new fact; a close with
+  a second case is one of the CLOSES_CASE wordings); C2 facts only in messages 1-2; E1 message 1 ends on the warm line + small offer, once;
+  E2 one ask a message; D4/E4 no probing question, no date-bound words; F1 a claim carries its case link; G1 the LinkedIn intro says
+  "I run IT Force"; E5/H1 no "instead of hiring" framing.
+
+| Lead | B1 | B2 | B3 | B4 | C1 | C2 | E1 | E2 | D4/E4 | F1 | G1 | E5/H1 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tim | holds | holds | holds | held only after a fix (1) | holds | holds | holds | holds | holds | holds | n/a (email) | holds |
+| Onur | holds | holds | holds (no number) | holds | holds (close with case) | holds | held only after a fix (2) | holds | holds | holds | n/a | holds |
+| Agatha | holds | holds | holds (no number) | holds | holds | holds | holds | holds | holds | holds | n/a | holds (3) |
+| Mark | holds | holds | n/a (no case) | n/a (LinkedIn) | holds | holds | holds | holds | holds | n/a | holds | holds |
+| Joe | holds | holds | holds ("about 13x") | n/a | holds | holds | holds | holds | holds | holds | holds | holds |
+| Chris | holds | holds | holds (no number) | holds | holds (close with case) | holds | holds | holds | holds | holds | n/a | holds |
+
+- Fixes made and repeated (1) Tim's first chain had the subject "Last note for right rudder": the model shortened "Right Rudder Marketing"
+  and subject_case lowercased it because only the FULL name was a proper noun (the subject_brand check caught it: "Do not send as is").
+  Now every run of 2+ words of the company name is a proper phrase (writing.apply_rules), never one word alone ("growth" stays lower case
+  for Growth Marketing Pro). (2) Onur's first message 1 said "Glad to help whenever it suits you." twice: the model wrote the ending's
+  sentence itself and place_ending added the line again; no check caught it. Now a body sentence the ending line already carries is
+  dropped. Both rewritten again after the fix: Tim no flags, Onur's ending once (chains below are the rewritten ones). Tests in
+  tests/metro/test_metro_p11b.py.
+- Logged, not fixed: (3) Agatha's message 1 uses a hiring fact for a Media Buying Analyst (paid media) and offers SEO: the fact and the
+  service do not match. Not a P10 rule; a candidate rule for Oleh ("a hiring fact offers the service of that role"). Chris's message 1
+  "You know their work" ("their" = the dentists) reads a little odd; the pronoun check only looks at "their team / hours".
+- Dates: written Fri 18 Dec: E1 Mon 21 Dec, E2 Tue 29 Dec (24-26 Dec skipped), E3 Thu 7 Jan (31 Dec - 1 Jan skipped).
+
+```
+===== lead 164 Tim / Right Rudder Marketing | {'state': 'written', 'label': 'written 3 touches', 'touches': 3} | track email_first | written 2026-12-18T23:22:56Z
+case_note: None | niche: education | waiting: None
+chain_flags: []
+--- step 1 email hook date 2026-12-21 case None
+Subject: Google Ads and SEO for flight schools
+Hi Tim,
+
+Was reading about you being a pilot who runs a digital marketing agency for flight schools.
+
+You know their work firsthand, and we can add hands on Google Ads and SEO as your behind-the-scenes team, under your name.
+
+Would be happy to work alongside your team. A couple of case studies and a sample monthly report are ready to send if you'd like a look.
+
+Artem
+checks: []
+--- step 2 email approach date 2026-12-29 case 77
+Hi Tim,
+
+Noticed flight school logos on your site, including [client] and [client].
+
+We ran SEO for an English language school; organic traffic grew 155% since we started.
+
+Send us one school account you'd like a hand with, and we'll scope it.
+
+Artem
+
+an English language school: https://itforce.ua/en/cases/search-engine-promotion-for-an-english-school/
+checks: []
+--- step 3 email value date 2027-01-07 case None
+Subject: Last note from me
+Hi Tim,
+
+Closing the loop on my notes. If Right Rudder ever has more Google Ads and SEO work for schools than hours, a short reply here is all it takes.
+
+Artem
+checks: []
+===== lead 91 Onur / Gourmet Marketing | {'state': 'written', 'label': 'written 3 touches', 'touches': 3} | track email_first | written 2026-12-18T23:23:15Z
+case_note: None | niche: restaurants / hospitality | waiting: None
+chain_flags: []
+--- step 1 email hook date 2026-12-21 case None
+Subject: SEO help while you hire
+Hi Onur,
+
+I see that your careers page lists an open SEO Specialist role.
+
+While you're hiring, we can take part of that work on as your behind-the-scenes SEO team, under your name.
+
+Glad to help whenever it suits you. I can send a couple of case studies and a sample monthly SEO report, so you can see how we work.
+
+Artem
+checks: []
+--- step 2 email approach date 2026-12-29 case 56
+Hi Onur,
+
+Noticed your client list includes [client] and [client].
+
+We ran Google Ads for an Irish pub in Switzerland.
+
+Send us one hotel or restaurant account you'd like a hand with and we'll scope it.
+
+Artem
+
+an Irish pub in Switzerland: https://itforce.ua/en/cases/kompleksne-prosuvannia-irlandskoho-pabu-u-shvejtsarii/
+checks: []
+--- step 3 email value date 2027-01-07 case 74
+Subject: SEO for a coffee shop chain
+Hi Onur,
+
+That's my last note. We also ran SEO for a coffee shop chain in Australia, which sits close to your restaurant work. If a client account ever needs more hands, just reply here.
+
+Artem
+
+a coffee shop chain in Australia: https://itforce.ua/en/cases/seo-for-a-coffee-shop-chain-in-australia/
+checks: []
+===== lead 186 Agatha / GRAIN Group | {'state': 'written', 'label': 'written 3 touches', 'touches': 3} | track email_first | written 2026-12-18T23:20:46Z
+case_note: None | niche: food & beverage | waiting: None
+chain_flags: []
+--- step 1 email hook date 2026-12-21 case None
+Subject: SEO for GRAIN Group clients
+Hi Agatha,
+
+Noticed your careers page lists an opening for a Media Buying Analyst.
+
+While you hire for that, we can take on SEO work for your clients as your behind-the-scenes SEO team, under your name.
+
+It would be good to work together. If it helps, I can share a couple of case studies and an example of the monthly SEO report your clients would get.
+
+Artem
+checks: []
+--- step 2 email approach date 2026-12-29 case 74
+Hi Agatha,
+
+Was looking at your client logos, and they're mostly food and drink brands such as [client] and [client].
+
+We ran SEO for a coffee shop chain in Australia.
+
+Send us one account you'd like a hand with, and we'll scope it.
+
+Artem
+
+a coffee shop chain in Australia: https://itforce.ua/en/cases/seo-for-a-coffee-shop-chain-in-australia/
+checks: []
+--- step 3 email value date 2027-01-07 case None
+Subject: SEO on food and drink accounts
+Hi Agatha,
+
+Last note from me. If the SEO work on a food and drink account at GRAIN ever piles up, a one-line reply here is enough and we'll take it from there.
+
+Artem
+checks: []
+===== lead 113 Mark / Growth Marketing Pro | {'state': 'written', 'label': 'written: LinkedIn 3', 'touches': 3} | track linkedin_first | written 2026-12-18T23:21:03Z
+case_note: no IT Force case matches their client niche and the service: pick one with Change case | niche: None | waiting: None
+chain_flags: []
+--- step 1 linkedin intro date 2026-12-21 case None
+Hi Mark,
+
+Nice to be connected. I run IT Force; we take on Google Ads and SEO work for agencies and it goes out under their name.
+checks: []
+--- step 2 linkedin li_hook date 2026-12-29 case None
+Hi Mark,
+
+I saw Growth Marketing Pro publishes case studies for [client] and [client].
+
+When your team is full, we can be your behind-the-scenes Google Ads and SEO team on accounts like those, under your name.
+
+Would be good to team up. Happy to share a couple of case studies and what our monthly report looks like, if useful.
+checks: []
+--- step 3 linkedin li_close date 2027-01-07 case None
+Hi Mark,
+
+I'll stop here after this one. If your accounts ever need more Google Ads and SEO capacity, just reply and we'll take it from there.
+checks: []
+===== lead 79 Joe / Digitopia Agency | {'state': 'written', 'label': 'written: LinkedIn 3', 'touches': 3} | track linkedin_first | written 2026-12-18T23:21:30Z
+case_note: None | niche: finance | waiting: None
+chain_flags: []
+--- step 1 linkedin intro date 2026-12-21 case None
+Hi Joe,
+
+Good to have you in my network. I run IT Force, a behind-the-scenes Google Ads team for agencies.
+checks: []
+--- step 2 linkedin li_hook date 2026-12-29 case 14
+Hi Joe,
+
+Digitopia has published a case study on [client], a financial services firm.
+
+When an account like that needs Google Ads and your team is full, we can be your behind-the-scenes Google Ads team, under your name.
+
+We ran Google Ads for a car insurance seller; conversions grew about 13x.
+
+Would be happy to work alongside your team. A couple more case studies and a sample Google Ads report are ready to send if you'd like a look.
+
+https://itforce.ua/en/cases/comprehensive-marketing-seo-ppc-for-an-insurance-company/
+checks: []
+--- step 3 linkedin li_close date 2027-01-07 case None
+Hi Joe,
+
+Closing the loop on my notes. If Digitopia ever has more Google Ads work for financial services clients than hours, a short reply here is all it takes.
+checks: []
+===== lead 196 Chris / KickStart Dental Marketing | {'state': 'written', 'label': 'written 3 touches', 'touches': 3} | track email_first | written 2026-12-18T23:21:49Z
+case_note: None | niche: dental | waiting: None
+chain_flags: []
+--- step 1 email hook date 2026-12-21 case None
+Subject: Google Ads and SEO for KickStart
+Hi Chris,
+
+Was reading about how KickStart helps dentists and orthodontists use AI to win and keep high-quality patients.
+
+You know their work, and we can add the hands as your behind-the-scenes Google Ads and SEO team, under your name.
+
+Would be good to team up. Happy to share a couple of case studies and what our monthly report looks like, if useful.
+
+Artem
+checks: []
+--- step 2 email approach date 2026-12-29 case 59
+Hi Chris,
+
+Noticed your client logos include practices such as [client] and [client].
+
+We ran SEO for a dental clinic.
+
+If one of yours is stretching your team, send us that account and we'll scope it.
+
+Artem
+
+a dental clinic: https://itforce.ua/en/cases/seo-prodvizhenie-sajta-stomatologicheskoj-kliniki/
+checks: []
+--- step 3 email value date 2027-01-07 case 62
+Subject: Last note from me
+Hi Chris,
+
+I'll stop here after this one. We also ran SEO for a laser medicine and surgery clinic, not far from your dental work. If KickStart ever wants a hand with it, just reply.
+
+Artem
+
+a laser medicine and surgery clinic: https://itforce.ua/en/cases/seo-promotion-for-a-medical-center/
+checks: []
+```
+- The next session starts at: nothing left of P10. P11 Part B entry below.
+
+### 2026-12-19 01:45 Kyiv - P11 Part B, ports from DevScout (replies/CRM, LinkedIn sending, email, app safety) - DONE (with the skips listed)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; effort as the task asked (xhigh); not visible to me.
+- Branch / commits: metro/phase-11, merged into main and pushed after each piece.
+  - 8a16648 B1 replies and CRM (36a, 36b, 36d, 36e, 39)
+  - d2a0825 B2 LinkedIn sending (38, 55d, 57; extension 0.5.1)
+  - 3093e80 B3 email (35b, 35c, 35d, 48)
+  - 5c0403a B4 app safety (42a, 42b, 42d, Restart) + the two P10 trial fixes
+- DevScout (C:\Users\syzov\baba-leada, read only) -> Metro:
+
+| DevScout item | Metro file | Copied / adapted / skipped (why) |
+| --- | --- | --- |
+| 36a left company is a signal; need_later soft no; points elsewhere | api/metro/mail/triage.py (triage_reply, TRIAGE_VERSION 3) | copied (lists and rules as DevScout; Python has no \p{Lu}, Latin letters with accents instead) |
+| 36b who wrote the reply | api/metro/mail/replier.py; stored in metro_replies.stopped_json | copied (our names Artem/Oleh/Oleg never the replier) |
+| 36c Reply dialog greets the replier | - | skipped: Metro has no reply dialog; greeting_name() is there for when it gets one |
+| 36d left-company note + suggested contact | api/metro/crm.py reply_extras; CrmTab.jsx | adapted: note and "Suggested contact" text on the card; no "Add as contact" (Metro has no contact records apart from leads); a soft no gets "Write again: they said not now" in 180 days unless Oleh set a step |
+| 36e re-triage stored replies once | api/metro/db.py p11_retriage / retriage | adapted: once per TRIAGE_VERSION at backend start (setting triage_version), not per browser; hand marks never re-read |
+| 36f the reply store beats the rules | - | skipped: Metro has no hand-set reply tags (the "They replied" mark of Part A is the hand path) |
+| 39 a no never becomes a CRM card | api/metro/mail/sweep.py record_inbound; crm.is_no / on_no; CrmTab.jsx | adapted: a no or a wrong person with no new contact makes no card; an untouched card is archived ("Removed: their answer was a no"); a touched one asks "Their answer was a no: archive?" (Archive / Keep). In-house = not_interested. "In-house holds colleagues": Metro already stops the whole company on any reply |
+| 38 old chats, date reader, names | metro-linkedin/li-limits.js (threadDate, numericDate, relativeDate, cleanPersonName, samePerson, oldChatNote), li-page-actions.js | adapted: undated last message from them = held with its own wording; names cleaned on the page (li-limits.js injected first). The "Needs you" list itself: skipped (Metro shows held rows with their reason in the LinkedIn Wizard) |
+| 34d/34e Needs you list, 30-day stale holds | - | skipped: no Needs-you screen in Metro; the 30-day old-chat rule was already in Metro (P11 A / P5) |
+| 55 send confirmation; 55d plain-letter second search | metro-linkedin/li-sender.js | 55b-c already in Metro (confirm from the open pane); 55d copied |
+| 57 a step sent (by hand) is never written over | api/metro/liwizard.py _set_unconfirmed | adapted (the ack part does not apply: Metro's results come by report() from the extension) |
+| 49 + 53 + 54 hand-over between windows | - | skipped: Metro gives each account's batch from the backend to that account's extension; the account check (accountMatches) was copied in P5 |
+| 58 run line names the account | - | skipped: the Wizard already says "The extension in <account>'s Chrome profile takes it" |
+| 56 Expo openers ("connected" line) | - | skipped: Expo-specific; Metro's intros already say connected / "in my network" |
+| 35a find every bounce | - | skipped, equivalent: Metro's sweep reads every new INBOX message by IMAP UID (no search paging, no 150 cap) |
+| 35b Message blocked = company (domain) stop | api/metro/mail/bounces.py bounce_kind / company_stop_domain; sweep.py; sender.suppression_reason | copied (never a free-mail domain; DevScout's 5.4.1 caveat kept in the docstring) |
+| 35c bounce-rate guard | bounces.bounce_rate; sender.preflight (red line); sender.run (refused; re-read before each email) | copied (5% of the last 50 people; tests never count; the scheduler goes through sender.run) |
+| 35d address warnings | bounces.quality, address_shape; preflight amber lines | copied |
+| 48 "Send anyway (I cleaned the list)" | POST /metro/mail/campaigns/{id}/bounce-override (routes_p11.py); EmailWizard.jsx | adapted: logged (setting bounce_override_log); holds until a NEW bounce |
+| 40 send by step / delivered only | - | skipped, equivalent: a hard bounce makes the address invalid, so no later step goes (address_reason); runs send due rows in step order |
+| 37 Send now (fast) | - | skipped: it drops the 60-180 s gaps METRO_PLAN locks (Phase 5 item 1). Question below |
+| 42a errors on disk | POST /metro/client-log -> metro-client-errors.local.json (gitignored); frontend/src/metro/lib/clientLog.js | adapted: errors, rejected promises, React errors, freezes; console.error not logged |
+| 42b error boundary | frontend/src/metro/components/SideBoundary.jsx around each side (SideShell.jsx) | adapted: a crash in one side leaves the other working |
+| 42c boot watchdog | - | skipped: index.html has no splash to watch |
+| 42d freeze detector | clientLog.installClientLog | copied (over 5 s, visible tab only) |
+| 42e DevScout's own blank-page bug | - | not applicable |
+| Restart button | MetroApp.jsx header (Falcon Scout's RestartButton) | adapted |
+| 62 one list for strip and dock | - | skipped, equivalent: Metro's ActivityStrip is one list with "+N more"; a send shows "waiting before the next email (N s)" |
+| 59 button levels | - | skipped: not audited screen by screen this session; no inconsistency seen on the screens touched |
+| 41 / 45 / 46 Apollo, 44 / 60 Expo, 61 product data | - | not ported (the task says so) |
+
+- Acceptance checks:
+  - Tests per item: tests/metro/test_metro_p11b.py (replies/CRM, 36e, 57, the trial fixes), p11b-li.test.js (38, 55d, extension 0.5.1),
+    test_metro_p11c.py (35b-35d, 48, 42a route), p11b-ui.test.js (42a/42b/42d, Restart, the new buttons). All pass.
+  - Full suite (node tests/run_all.mjs --python), 19 Dec 01:2x Kyiv: 101 JS suites, 0 failing; Python: test_country_codes.py (live data,
+    as before) and three suites that fail only because today is a SATURDAY: test_metro_p5_email.py, test_metro_p5_linkedin.py,
+    test_metro_p6e.py ("step 1 is due now", "no L1 message is due", the weekend reminder). They fail the same at 8072a77 (before Part B);
+    they passed on Friday. Not fixed: the tests use the real clock.
+  - Scratch check on a COPY (backend :8002, Vite :5191): Restart shows in Metro's header; a rejected promise in the page reached
+    metro-client-errors.local.json with the address replaced by <email> (entry removed after). NOT clicked in the browser: the CRM
+    Archive / Keep and the bounce override (the copy has no CRM cards and no email campaign); both are covered by API tests.
+- Decisions made on my own (need Oleh's OK):
+  - DevScout 39 (a no makes no CRM card) replaces Metro's P6 Part E rule for a no; a later no on a card Oleh touched asks instead of
+    moving the suggestion. test_metro_p6e.py was brought to this shape.
+  - "Not now" words moved from not_interested to the soft no (follow_up_later), as DevScout. Stored replies are re-read once at start.
+  - A soft no puts "Write again: they said not now" 180 days out on the card (Metro-made, replaced by any step Oleh sets).
+- Questions for Oleh:
+  - 37: do you want a "Send now (fast)" in Metro (8-12 s gaps, no per-run limit)? It goes against the locked 60-180 s gaps.
+  - 34d/34e: do you want a "Needs you" list of held LinkedIn rows (Open chat / I answered / Skip)?
+- What Oleh must do by hand: restart Falcon Scout (new columns, the re-triage at start, new routes); reload the Metro LinkedIn extension
+  (0.5.1) at chrome://extensions; rebuild / reload the page (frontend/dist was NOT rebuilt this time, so the live :5180 still shows the
+  older screens until it is). The CLI bridge was started by hand at 01:19 Kyiv for the trial and stopped at the end (it starts with Falcon Scout when the provider is cli).
+- The next session starts at: P11 is done (Parts A and B). Next: Oleh's answers to the questions above.

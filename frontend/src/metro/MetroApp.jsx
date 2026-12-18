@@ -1,5 +1,6 @@
 // Metro: the outbound side of Falcon Scout. The header (badge mark, side switch, tabs, status chips)
 // and its tabs (lib/side.js); the CRM tab and the reminders (the due pop-up, desktop alerts) from P6 Part E.
+import RestartButton from '../components/RestartButton.jsx'
 import { useEffect, useRef, useState } from 'react'
 import '@fontsource/manrope/400.css'
 import '@fontsource/manrope/600.css'
@@ -118,6 +119,8 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
         <div data-testid="metro-header-right" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end',
           gap: 12, fontSize: 11, color: 'rgba(234,246,249,0.75)', flexShrink: 0, maxWidth: '100%', whiteSpace: 'nowrap' }}>
           <WeekSwitch week={week} onChanged={() => loadWeekRef.current()} />
+          {/* P11 Part B (DevScout "Restart button"): the same Restart as Falcon Scout's header (lib/restart.js, POST /admin/restart) */}
+          <RestartButton />
           <Chip testid="visits-chip" title="LinkedIn profile and company visits today against the daily cap, summed over active accounts. Counted before a visit is handed out, so it can never pass the cap.">
             Visits {week?.visits ?? 0} of {week?.cap ?? 60}
           </Chip>
