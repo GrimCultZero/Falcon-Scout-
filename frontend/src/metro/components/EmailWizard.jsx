@@ -137,6 +137,13 @@ function Workspace({ id, onBack, active }) {
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Btn onClick={send} disabled={sl.disabled || running} data-testid="send-due">{sl.label}</Btn>
+          {pf.bounce_rate?.blocks && <Btn kind="ghost" data-testid="bounce-override" title="Only after you removed the bad addresses; it is logged, and a new bounce stops sending again"
+            onClick={async () => {
+              if (!window.confirm(`${pf.bounce_rate.text}\n\nSend anyway? Do this only after cleaning the list. It is logged; a new bounce stops sending again.`)) return null
+              await api(`/mail/campaigns/${id}/bounce-override`, { method: 'POST' })
+              load()
+              return 'Sending allowed again (logged)'
+            }}>Send anyway (I cleaned the list)</Btn>}
           {running && <Btn kind="ghost" onClick={() => api('/mail/stop', { method: 'POST' }).then(() => 'Stopping after the current email')} data-testid="stop-send">
             Stop ({d.job.sent || 0}/{d.job.total || 0} sent{d.job.current ? ` · ${d.job.current}` : ''})</Btn>}
           <span style={{ width: 12 }} />

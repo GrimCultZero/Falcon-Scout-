@@ -12,6 +12,9 @@ import { enableDesktopAlerts, notifyPermission } from '../lib/desktopNotify.js'
 import { stepOrigin } from '../lib/p7.js'
 import { AuditButton } from './AuditDraft.jsx'
 
+// P11 Part B: the reply triage's tags (api/metro/mail/triage.py TAG_LABEL, DevScout's words)
+const TAG_LABEL = { interested: 'Interested', question: 'Question', follow_up_later: 'Not interested at the time - follow up', not_interested: 'Not interested', wrong_person: 'Wrong person', unclear: 'Unclear' }
+
 const muted = { fontSize: 12, color: 'rgba(0,12,14,0.6)' }
 const kyivToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(new Date())
 
@@ -114,6 +117,19 @@ function CrmCard({ id, onClose, onChanged, onSeen, onOpenLead }) {
         {c.email && <span style={{ ...muted, alignSelf: 'center' }}>{c.email}</span>}
         <AuditButton leadId={c.lead_id} info={c.audit} />
       </div>
+      {c.tag && TAG_LABEL[c.tag] && <div style={{ ...muted, marginTop: 6 }} data-testid="crm-tag">Their reply reads as: <b>{TAG_LABEL[c.tag]}</b></div>}
+      {c.ask_archive && (
+        <div data-testid="crm-ask-archive" style={{ marginTop: 8, padding: '8px 10px', border: '1px solid #b7791f', borderRadius: 8, background: '#fff8e6', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 13 }}>Their answer was a no: archive?</span>
+          <Btn small kind="secondary" data-testid="crm-no-archive" onClick={() => save({ after_no: 'archive' }, 'Archived: their answer was a no')}>Archive</Btn>
+          <Btn small kind="ghost" data-testid="crm-no-keep" onClick={() => save({ after_no: 'keep' }, 'Kept')}>Keep</Btn>
+        </div>
+      )}
+      {c.suggested_contact && (
+        <div data-testid="crm-suggested" style={{ ...muted, marginTop: 6 }}>
+          Suggested contact: <b>{c.suggested_contact.name}</b>{c.suggested_contact.email ? ` (${c.suggested_contact.email})` : ''}, {c.suggested_contact.why}
+        </div>
+      )}
 
       <Section title="Temperature">
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>

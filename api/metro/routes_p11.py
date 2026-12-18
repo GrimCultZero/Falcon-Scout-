@@ -60,3 +60,21 @@ def lead_exclude(lead_id: int, body: dict):
 @p11.post("/leads/{lead_id}/include")
 def lead_include(lead_id: int):
     return _run(lead_id, lambda s, l: handmark.include(s, l))
+
+
+# ───────────────────────── Part B (DevScout 35c / 48): "Send anyway (I cleaned the list)" ─────────────────────────
+
+@p11.post("/mail/campaigns/{mc_id}/bounce-override")
+def bounce_override(mc_id: int):
+    from .db import MetroMailCampaign
+    from .mail import bounces
+    with Session(get_engine()) as s:
+        mc = s.get(MetroMailCampaign, mc_id)
+        if mc is None:
+            raise HTTPException(404, "no such email campaign")
+        r = bounces.bounce_rate(s, mc)
+        if not r["over"]:
+            raise HTTPException(409, "the bounce rate is not over 5%: nothing to override")
+        e = bounces.override(s, mc)
+        s.commit()
+        return {"override": e, "bounce_rate": bounces.bounce_rate(s, mc)}

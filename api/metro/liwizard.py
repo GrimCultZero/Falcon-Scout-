@@ -462,6 +462,9 @@ def _set_unconfirmed(s: Session, b: MetroLiBatch, it: dict, why: str) -> None:
     t = _touch_of(s, it)
     if t is None:
         return
+    if t.status == "sent":                                        # P11 Part B (DevScout 57): a step already sent (by hand too) is never written over
+        it["status"], it["detail"] = "SENT", f"already marked sent; the run said: {why}"
+        return
     lg = _log_row(s, b, t)
     if lg.outcome != "sent":
         lg.outcome, lg.finished_at, lg.detail = "unconfirmed", utcnow(), f"{lg.detail} | {why}"

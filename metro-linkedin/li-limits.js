@@ -276,20 +276,84 @@
     return `Earlier conversation found (${messages.length} message${messages.length === 1 ? '' : 's'}, last from ${last.from === 'me' ? 'you' : 'them'}${last.time ? ', ' + last.time : ''})`
   }
   const STALE_THEM_DAYS = 30
-  // "JAN 3, 2025 1:12 AM", "Jan 3", "Nov 24, 2026", "3:28 AM" (today), "Monday" (this week) -> ms, or 0 when it cannot be read.
+  // "JAN 3, 2025 1:12 AM", "Jan 3", "3 Jan 2025", "1/3/25", "03.01.2025", "2y", "8mo", "3 years ago", "Yesterday", "Monday", "3:28 AM" -> ms, or 0.
+  // P11 Part B (DevScout item 38, 14 Dec 2026): numeric, day-first and relative dates. An ambiguous numeric date takes the LATER reading
+  // (an older date is what lets a send through); a date in the future is not plausible.
   const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
+  const DAY = 86400000
+  function numericDate(s, nowMs) {
+    const m = s.match(/\b(\d{1,2})([\/.\-])(\d{1,2})\2(\d{2}|\d{4})\b/)
+    if (!m) return 0
+    const y = m[4].length === 2 ? 2000 + +m[4] : +m[4]
+    const a = +m[1], b = +m[3]
+    const reads = []
+    const add = (mo, d) => { if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) { const t = Date.UTC(y, mo - 1, d); if (t <= nowMs + DAY && new Date(t).getUTCDate() === d) reads.push(t) } }
+    add(a, b)   // month first (US)
+    add(b, a)   // day first (most of Europe)
+    return reads.length ? Math.max(...reads) : 0
+  }
+  function relativeDate(s, nowMs) {
+    const m = s.match(/\b(\d{1,3})\s*(y|yr|yrs|year|years|mo|mos|month|months|w|wk|wks|week|weeks|d|day|days|h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b(?:\s+ago)?/)
+    if (!m) return 0
+    const n = +m[1], u = m[2]
+    const ms = /^(y|yr|yrs|year|years)$/.test(u) ? n * 365 * DAY : /^(mo|mos|month|months)$/.test(u) ? n * 30 * DAY : /^(w|wk|wks|week|weeks)$/.test(u) ? n * 7 * DAY
+      : /^(d|day|days)$/.test(u) ? n * DAY : /^(h|hr|hrs|hour|hours)$/.test(u) ? n * 3600000 : n * 60000
+    return nowMs - ms
+  }
   function threadDate(t, nowMs = Date.now()) {
     const s = String(t || '').toLowerCase()
-    const m = s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?/)
+    const m = s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?!\d)(?:,?\s+(\d{4}))?/) || (() => {
+      const x = s.match(/\b(\d{1,2})\.?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+(\d{4}))?/)   // "3 Jan 2025" (day first)
+      return x ? [x[0], x[2], x[1], x[3]] : null
+    })()
     if (m) {
       const now = new Date(nowMs), y = m[3] ? +m[3] : now.getFullYear()
       let d = Date.UTC(y, MONTHS.indexOf(m[1]), +m[2])
-      if (!m[3] && d > nowMs + 86400000) d = Date.UTC(y - 1, MONTHS.indexOf(m[1]), +m[2])   // "Dec 30" seen in January = last year
+      if (!m[3] && d > nowMs + DAY) d = Date.UTC(y - 1, MONTHS.indexOf(m[1]), +m[2])   // "Dec 30" seen in January = last year
       return d
     }
-    if (/\b(today|\d{1,2}:\d{2})/.test(s) && !/(mon|tue|wed|thu|fri|sat|sun)/.test(s)) return nowMs
-    if (/\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/.test(s) || /yesterday/.test(s)) return nowMs - 3 * 86400000
+    const n = numericDate(s, nowMs); if (n) return n
+    if (/\b(today|now|just now)\b/.test(s)) return nowMs
+    if (/yesterday/.test(s)) return nowMs - DAY
+    if (/\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/.test(s)) return nowMs - 6 * DAY   // this week: at most 6 days ago
+    const r = relativeDate(s, nowMs); if (r) return r
+    if (/\b\d{1,2}:\d{2}\b/.test(s)) return nowMs   // a bare time = today
     return 0
+  }
+  // P11 Part B (DevScout item 38f): "Bret Jordan, MS, CISSP", "Dr. Anna Smith, PhD", "José Pérez (he/him)" are one person. Credentials after a
+  // comma, parenthesised parts, emojis, pronoun tags, titles and accents are dropped before names are compared; a comma followed by
+  // something that is not a credential (another person) is kept, so a group chat still reads as a group.
+  const CREDENTIALS = new Set(['ms', 'msc', 'm sc', 'ma', 'mba', 'mbe', 'phd', 'ph d', 'pmp', 'cissp', 'cpa', 'pe', 'p eng', 'peng', 'dr', 'jr', 'sr', 'ii', 'iii', 'iv', 'md', 'bsc', 'bs', 'ba', 'beng', 'meng', 'cfa', 'csm', 'cspo', 'pmi acp', 'itil', 'ccna', 'ccnp', 'mcp', 'msee', 'bsee', 'mfa', 'llm', 'jd', 'esq', 'cism', 'cisa', 'ceh', 'oscp', 'six sigma', 'lssbb', 'facs', 'rn', 'frsa', 'mbcs', 'ceng', 'fiet', 'miet'])
+  const foldName = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  const credKey = w => foldName(w).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  // DevScout item 55d: the second Messages search spells the name in plain letters ("Pražma" -> "Prazma", ł ø đ ß æ œ ı spelled out)
+  const PLAIN = { 'ł': 'l', 'Ł': 'L', 'ø': 'o', 'Ø': 'O', 'đ': 'd', 'Đ': 'D', 'ß': 'ss', 'æ': 'ae', 'Æ': 'AE', 'œ': 'oe', 'Œ': 'OE', 'ı': 'i' }
+  const asciiName = name => foldName(name).replace(/[łŁøØđĐßæÆœŒı]/g, c => PLAIN[c])
+  function cleanPersonName(name) {
+    let s = foldName(name).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, ' ')
+    s = s.replace(/\b(he|she|they)\s*\/\s*(him|her|them|his|hers|theirs)\b/gi, ' ')
+    const parts = s.split(',')
+    if (parts.length > 1 && parts.slice(1).every(p => { const k = credKey(p); return !k || CREDENTIALS.has(k) || k.split(' ').every(w => CREDENTIALS.has(w)) })) s = parts[0]
+    s = s.replace(/^\s*(dr|prof|mr|mrs|ms|mx|ing|eng)\.?\s+/i, ' ')
+    const words = s.split(/\s+/).filter(Boolean)
+    while (words.length > 2 && CREDENTIALS.has(credKey(words[words.length - 1]))) words.pop()   // "Anna Smith PhD" (no comma)
+    return words.join(' ').replace(/\s+/g, ' ').trim()
+  }
+  // same first and last name after cleaning (case and accents ignored)
+  function samePerson(a, b) {
+    const x = credKey(cleanPersonName(a)).split(' ').filter(Boolean), y = credKey(cleanPersonName(b)).split(' ').filter(Boolean)
+    if (!x.length || !y.length) return false
+    return x[0] === y[0] && x[x.length - 1] === y[y.length - 1]
+  }
+  // DevScout item 38c: their last message older than 30 days = an old chat, sent as usual; the line says so.
+  function oldChatNote(messages, nowMs = Date.now()) {
+    const last = messages[messages.length - 1]
+    if (!last || last.from !== 'them') return ''
+    const at = threadDate(last.time, nowMs)
+    if (!at || nowMs - at <= STALE_THEM_DAYS * DAY) return ''
+    const months = Math.max(1, Math.round((nowMs - at) / (30 * DAY)))
+    return `Their last message was on ${new Date(at).toISOString().slice(0, 10)} (${months} month${months === 1 ? '' : 's'} ago): an old chat, sent as usual.`
   }
   function threadGate(type, approved, messages, nowMs = Date.now(), opts = {}) {
     // P11 (18 Dec 2026), DevScout 9c2d85f: a chat that holds ONLY our own earlier steps (L1 before L2 ...) is not "an earlier
@@ -313,7 +377,8 @@
     if (last.from === 'them') {
       const at = threadDate(last.time, nowMs)
       if (at && nowMs - at > STALE_THEM_DAYS * 86400000) return null
-      return { status: 'HOLD_THREAD', waitingForUs: true, detail: 'They are waiting for your answer (their message is the newest in the thread' + (at ? ', ' + new Date(at).toISOString().slice(0, 10) : '') + '). Answer by hand.' }
+      if (!at) return { status: 'HOLD_THREAD', waitingForUs: true, undated: true, detail: 'Their message is the newest in the thread and its date could not be read. Open the chat: answer by hand, or send the step if it is an old chat.' }
+      return { status: 'HOLD_THREAD', waitingForUs: true, detail: 'They are waiting for your answer (their message is the newest in the thread, ' + new Date(at).toISOString().slice(0, 10) + '). Answer by hand.' }
     }
     return null
   }
@@ -476,7 +541,7 @@
 
   const api = {
     sameStart, onlyOurSteps, repliedAfterOurSteps, theyWrote, withinHours, DEFAULTS, HARD_MAX, REASON_TEXT, sanitizeConfig, dayKey, weekKey, sendGapMs, typingPlan, typingMs, TYPE_WPM, TYPE_MAX_MS, pauseGapMs, replyGapMs, rollCounters, canOpenProfile,
-    DECISION_WAIT_MS, decisionInfo, decisionExpired, applyDecision, campaignType, CAMPAIGN_TYPES, threadGate, threadDate, STALE_THEM_DAYS, threadSummary, accountMatches, validateItems, profileKey, normCompany, companyMatches, decideSend, classifyReply, classifyInbox,
+    DECISION_WAIT_MS, decisionInfo, decisionExpired, applyDecision, campaignType, CAMPAIGN_TYPES, threadGate, threadDate, numericDate, relativeDate, cleanPersonName, samePerson, asciiName, oldChatNote, STALE_THEM_DAYS, threadSummary, accountMatches, validateItems, profileKey, normCompany, companyMatches, decideSend, classifyReply, classifyInbox,
   }
   // eslint-disable-next-line no-undef
   if (typeof module !== 'undefined' && module.exports) module.exports = api

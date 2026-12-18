@@ -63,7 +63,7 @@ assert(sender.includes('thread.messages, Date.now(), { ours: item.ours, metro: i
   'li-sender.js passes ours + metro to the gate (dry run and real send)')
 assert((sender.match(/reply: limsShort\((g|d)\.reply, 600\)/g) || []).length === 2, 'li-sender.js carries the reply text back in both places')
 const man = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'))
-assert(man.version === '0.5.0', 'manifest 0.5.0 (reload the extension)')
+assert(['0.5.0', '0.5.1'].includes(man.version), 'manifest 0.5.0+ (reload the extension)')
 
 console.log(bad ? `\n${bad} FAILED` : '\nall passed')
 process.exit(bad ? 1 : 0)

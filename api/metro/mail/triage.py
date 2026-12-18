@@ -9,8 +9,9 @@ classify(msg) -> {"kind": "bounce" | "bounce_soft" | "auto_reply" | "opt_out" | 
   2. auto_reply   an automatic message (headers Auto-Submitted / X-Autoreply / Precedence ..., a no-reply sender, an out-of-office
                   subject, two out-of-office phrases in the body, or one of DevScout's auto-reply keywords). Never a reply.
   3. opt_out      a hard no or "remove me / unsubscribe" (DevScout's OPT_OUT_HARD). A soft "not now" is NOT an opt-out.
-  4. reply        anything else from the person: a real reply; `tag` is DevScout's triage (interested, question, not_interested,
-                  wrong_person, unclear) for the CRM card's temperature suggestion.
+  4. reply        anything else from the person: a real reply; `tag` is DevScout's triage (interested, question, follow_up_later,
+                  not_interested, wrong_person, unclear; TRIAGE_VERSION 3 since P11 Part B) for the CRM card; plus review / left_company /
+                  points_elsewhere / in_house.
 `msg`: {"from", "subject", "text", "headers": {lowercase name: value}, "content_type"}.
 """
 from __future__ import annotations
@@ -54,20 +55,77 @@ KEYWORDS = {
     },
     "not_interested": {
         "en": [r"^(no|nope|no\.|not really)[.! ]*$", r"not interested", r"\bno interest\b", r"we('re| are) not interested", r"\bno,? thanks?\b", r"\bno,? thank you\b",
-               r"\bnot (right )?now\b", r"not at the moment", r"not at this time", r"not a priority", r"not relevant", r"not (a )?(fit|needed|required)",
-               r"(we|we've) (are )?(all set|covered)", r"we already (have|work|use|got)", r"\bdon'?t need\b", r"\bdo not need\b", r"\bno need\b", r"not looking",
-               r"no budget", r"\bno [a-z]{1,15} (needed|necessary|required)\b", r"maybe (later|next (year|quarter|month))", r"reach out (again )?(later|next)",
-               r"please (remove|take) me", r"\bunsubscribe\b", r"stop (contacting|e-?mailing|messaging|writing)",
-               r"(do not|don'?t|please don'?t) (contact|e-?mail|message|call|phone)"],
-        "de": [r"^(nein|nee)[.! ]*$", r"kein interesse", r"nicht interessiert", r"kein bedarf", r"danke,? nein", r"nein,? danke",
-               r"\b(derzeit|aktuell|momentan|zurzeit|im moment|im augenblick) nicht\b", r"brauchen wir nicht", r"haben wir (bereits|schon)",
-               r"bitte (entfernen|streichen|loschen)", r"keine weiteren (mails|nachrichten|e-?mails)", r"nicht relevant", r"kein budget", r"nicht (mehr )?kontaktieren"],
-        "fr": [r"^(non)[.! ]*$", r"pas interesse", r"aucun interet", r"pas (pour le moment|maintenant|le moment|actuellement)", r"non,? merci", r"pas de besoin",
-               r"nous avons deja", r"pas pertinent", r"ne nous contactez plus", r"retirez-moi", r"desabonner|desinscrire"],
-        "it": [r"^(no)[.! ]*$", r"non siamo interessati", r"non sono interessat[oa]", r"non (ci )?interessa", r"nessun interesse", r"no,? grazie", r"non ora",
-               r"non al momento", r"per ora no", r"non ci serve", r"abbiamo gia", r"non rilevante", r"non contattarmi|non ci contatti", r"cancellami|rimuovimi"],
-        "es": [r"^(no)[.! ]*$", r"no nos interesa", r"no me interesa", r"sin interes", r"no,? gracias", r"ahora no", r"por ahora no", r"no es el momento",
-               r"en este momento no", r"no necesitamos", r"ya tenemos", r"no es relevante", r"no me contacten|no nos contacte", r"eliminame|darme de baja"],
+               r"not relevant", r"not (a )?(fit|needed|required)", r"(we|we've) (are )?(all set|covered)", r"we already (have|work|use|got)", r"\bdon'?t need\b",
+               r"\bdo not need\b", r"\bno need\b", r"\bno [a-z]{1,15} (needed|necessary|required)\b", r"please (remove|take) me", r"\bunsubscribe\b",
+               r"stop (contacting|e-?mailing|messaging|writing)", r"(do not|don'?t|please don'?t) (contact|e-?mail|message|call|phone)"],
+        "de": [r"^(nein|nee)[.! ]*$", r"kein interesse", r"nicht interessiert", r"kein bedarf", r"danke,? nein", r"nein,? danke", r"brauchen wir nicht",
+               r"haben wir (bereits|schon)", r"bitte (entfernen|streichen|loschen)", r"keine weiteren (mails|nachrichten|e-?mails)", r"nicht relevant", r"nicht (mehr )?kontaktieren"],
+        "fr": [r"^(non)[.! ]*$", r"pas interesse", r"aucun interet", r"non,? merci", r"pas de besoin", r"nous avons deja", r"pas pertinent", r"ne nous contactez plus",
+               r"retirez-moi", r"desabonner|desinscrire"],
+        "it": [r"^(no)[.! ]*$", r"non siamo interessati", r"non sono interessat[oa]", r"non (ci )?interessa", r"nessun interesse", r"no,? grazie", r"non ci serve",
+               r"abbiamo gia", r"non rilevante", r"non contattarmi|non ci contatti", r"cancellami|rimuovimi"],
+        "es": [r"^(no)[.! ]*$", r"no nos interesa", r"no me interesa", r"sin interes", r"no,? gracias", r"no necesitamos", r"ya tenemos", r"no es relevante",
+               r"no me contacten|no nos contacte", r"eliminame|darme de baja"],
+    },
+    # P11 Part B (DevScout item 36a, 11 Dec 2026): the person we wrote to LEFT the company. A signal, not the end: the rest is read too.
+    "left_company": {
+        "en": [r"no longer (works|working|with|at|employed|part of)\b", r"(has|have|had) (since )?left (the company|us|our company|the team|the business|the firm|[a-z]+ (company|team|group))",
+               r"\bleft (the|our) (company|team|organi[sz]ation|business|firm)\b",
+               r"(?:^|[.!?,;] )[a-z]+ (has )?left\b(?! (you|a|an|me|it|this|that|my|your|his|her|them|the (message|voicemail|note)))",
+               r"\b(has|have) moved on (from|to)\b", r"\bis no longer (here|with us|at)\b"],
+        "de": [r"nicht mehr (bei|im unternehmen|in der firma|tatig|fur uns|in unserem)", r"hat (das unternehmen|die firma|uns) verlassen", r"ist (aus dem unternehmen )?ausgeschieden"],
+        "fr": [r"n'est plus (dans|chez|au sein|avec|parmi)", r"a quitte (la societe|l'entreprise|notre|nous)"],
+        "it": [r"non (lavora|e) piu (qui|presso|in|con)", r"ha lasciato (l'azienda|la societa|la nostra|il nostro)"],
+        "es": [r"ya no trabaja", r"ya no (esta|forma parte)", r"ha dejado la empresa", r"dejo la empresa"],
+    },
+    # 36a: after a wrong-person / left-company signal these POINT to someone else ("please contact Mark"): then Wrong person stays the tag.
+    "points_elsewhere": {
+        "en": [r"\b(please|kindly|you can|you could|you should|you may|you might want to|feel free to|best to|better to|happy to have you)( [a-z]+)? (contact|reach out to|speak (to|with)|talk to|get in touch with|write to|e-?mail|ask)\b",
+               r"\b(contact|reach out to|speak (to|with)|talk to|get in touch with|write to|e-?mail|ask) (my|our|his|her|their) (colleague|manager|team|department|boss|successor|replacement|head of)",
+               r"\b(contact|reach out to|speak (to|with)|talk to|write to|e-?mail|ask) (him|her|them)\b",
+               r"\bwho (to|you should|you could|you can) (ask|contact|talk to|speak (to|with)|reach out to)\b", r"forward(ed)? (this|your)",
+               r"\bis (now )?(responsible|in charge|handling|the right person|the best person)\b"],
+        "de": [r"wenden sie sich an", r"kontaktieren sie", r"leite (ich )?(das|ihre).{0,30}weiter", r"mein(e|en)? kolleg", r"zustandig ist"],
+        "fr": [r"contacter", r"adressez-vous", r"mon collegue|ma collegue", r"transmets"],
+        "it": [r"si rivolga", r"contatti", r"collega", r"inoltro"],
+        "es": [r"contacte", r"dirijase", r"companer[oa]", r"reenvio"],
+    },
+    # 36a: "don't need it AT THE MOMENT" is a soft no, unless a HARD no is in the same reply.
+    "need_later": {
+        "en": [r"(don'?t|do not|doesn'?t|does not|won'?t|will not) (really |currently |yet )?need [^.!?]{0,70}\b(at the moment|for now|right now|at this time|at present|currently|for the time being|this year)\b",
+               r"\b(at the moment|for now|right now|at this time|currently|for the time being),? (we |i )?(don'?t|do not) (really )?need\b",
+               r"\bno need [^.!?]{0,40}\b(for now|at the moment|right now|at this time|currently)\b", r"\bnot needed (at the moment|for now|right now|at this time|currently)\b"],
+        "de": [r"brauchen (wir |ich )?[^.!?]{0,40}(derzeit|aktuell|momentan|im moment|zurzeit) (nicht|kein)", r"(derzeit|aktuell|momentan|im moment|zurzeit) (keinen|kein) bedarf"],
+        "fr": [r"(pas|aucun) besoin [^.!?]{0,40}(pour le moment|actuellement|en ce moment|pour l'instant)"],
+        "it": [r"non (ne )?abbiamo bisogno [^.!?]{0,40}(al momento|per ora|attualmente)"],
+        "es": [r"no necesitamos [^.!?]{0,40}(por ahora|de momento|en este momento|actualmente)"],
+    },
+    # DevScout item 39a (14 Dec 2026): "we have our in-house team (for now)" = a no; the timing words around it do not make it a soft no.
+    "in_house": {
+        "en": [r"\b(we|we've|we have|we've got|we got|we already have) (got )?(our own|an?|our) (internal |dedicated |own )?(in[- ]?house|internal) (\w+ ){0,3}(team|teams|development|developers|engineers|engineering|department|resources|staff|capabilit\w*)",
+               r"\b(our own|an?|our) in[- ]?house (\w+ ){0,3}(team|teams|development|developers|engineers|engineering|department|resources|staff)",
+               r"\b(we )?(do|does|handle|handles|develop|build|keep) (it|this|that|all|everything|development|software|our software|the work|these|such (work|projects))( \w+){0,2} in[- ]?house\b",
+               r"\b(handled|done|developed|built|covered|managed) (internally|in[- ]?house)\b",
+               r"\bwe (currently |already |now |still |do )?have our own (\w+ ){0,3}(team|developers|engineers|engineering|department|people)\b",
+               r"\b(not|aren'?t|are not|don'?t|do not) (using|use|work with|working with|need|looking for|hire|hiring) (any )?(external |outside |third[- ]party )?(contractors|outsourc\w*|external (partners?|vendors?|teams?|resources|developers)|vendors|agencies)",
+               r"\b(everything|all) (is )?(done|handled) (internally|in[- ]?house)\b"],
+        "de": [r"(eigene[sn]?|interne[sn]?) (entwicklungs)?(team|abteilung|entwickler|entwicklung)", r"machen wir (alles )?(selbst|intern|inhouse)", r"intern (gelost|abgedeckt|entwickelt)"],
+        "fr": [r"equipe (interne|de developpement interne)", r"en interne", r"nos propres (developpeurs|equipes|ingenieurs)"],
+        "it": [r"team interno", r"internamente", r"i nostri sviluppatori"],
+        "es": [r"equipo (interno|propio)", r"internamente", r"nuestros propios (desarrolladores|ingenieros)"],
+    },
+    # a SOFT no (DevScout 1 Dec 2026): timing words. A hard no in the same reply wins. Metro had these inside not_interested until P11 Part B.
+    "follow_up_later": {
+        "en": [r"\bnot (right )?now\b", r"not at the moment", r"not at this time", r"\bat this time\b", r"not a priority",
+               r"not (needed|a fit|looking|interested) (for )?(now|right now|at the moment)", r"no (need|plans?) (right now|for now|at the moment)", r"not looking",
+               r"no budget", r"budget (is )?(tight|frozen|closed)", r"maybe (later|next (year|quarter|month|week))", r"\bnext (year|quarter|month)\b",
+               r"later (this|in the) (year|month)", r"in a few (months|weeks)", r"reach out (again )?(later|next|in)", r"circle back (later|next|in)",
+               r"check back (later|next|in)", r"another time", r"not (at )?(the )?(right|good) time"],
+        "de": [r"\b(derzeit|aktuell|momentan|zurzeit|im moment|im augenblick) nicht\b", r"kein budget", r"spater (wieder|noch einmal|nochmal)", r"nachstes (jahr|quartal)",
+               r"im moment kein", r"derzeit kein"],
+        "fr": [r"pas (pour le moment|maintenant|le moment|actuellement)", r"plus tard", r"pas de budget", r"l'an prochain|l'annee prochaine|trimestre prochain", r"pour le moment"],
+        "it": [r"non ora", r"non al momento", r"per ora no", r"piu avanti", r"senza budget|nessun budget", r"l'anno prossimo|prossimo trimestre"],
+        "es": [r"ahora no", r"por ahora no", r"no es el momento", r"en este momento no", r"mas adelante", r"sin presupuesto", r"el ano que viene|proximo (ano|trimestre)"],
     },
     "interested_strong": {
         "en": [r"send (me|us|over) (some |the |more |your |any )?(info|information|details|deck|presentation|pricing|quote|case|brochure|portfolio|examples|material)",
@@ -162,28 +220,99 @@ def fresh_text(text: str | None) -> str:
     return "\n".join(out).strip()
 
 
-def triage_tag(text: str) -> tuple[str, str | None]:
-    """DevScout's triage of a real reply: (tag, the phrase that decided it)."""
-    t = normalize(text)
+TRIAGE_VERSION = 3          # P11 Part B: DevScout's TRIAGE_VERSION 3 (36a left company is a signal; need_later; 39a in-house). Stored replies are re-read once.
+TAG_LABEL = {"interested": "Interested", "question": "Question", "follow_up_later": "Not interested at the time - follow up",
+             "not_interested": "Not interested", "wrong_person": "Wrong person", "auto_reply": "Auto-reply", "unclear": "Unclear"}
+# "ask Maria", "contact Mr. Smith": a verb + a capitalised name (DevScout POINT_TO_NAME; Python has no \p{Lu}, so Latin letters with accents)
+POINT_TO_NAME = re.compile(r"\b(?:contact|reach out to|speak (?:to|with)|talk to|get in touch with|write to|e-?mail|ask|an|a|contactez|contatti|contacte(?: con| a)?)\s+"
+                           r"(?:my colleague |our colleague |meine[nr]? (?:kollegin|kollegen) |(?:herrn?|frau|mr\.?|ms\.?|mrs\.?) )?[A-ZÀ-ÖØ-Þ][a-zß-öø-ÿ]+")
+
+
+def _cut(text: str, keys) -> str:
+    t = text
+    for k in keys:
+        for rx in _C[k]:
+            t = rx.sub(" ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _hard_no(t: str) -> bool:
+    return any(rx.search(t) for rx in _OPT)
+
+
+def _read_rest(t: str, after_wrong: bool = False) -> dict:
+    """DevScout readRest: the rules after the auto-reply and wrong-person steps. After a wrong-person cut only a no, a soft no, a STRONG
+    ask or a "?" count as something else said (a weak word like "call" does not)."""
+    r = {"tag": "unclear", "matched": None, "review": False, "need": None, "in_house": None}
     if not t:
-        return "unclear", None
-    w = _hit(_C["wrong_person"], t)
-    if w:
-        return "wrong_person", w
+        return r
+    ih = _hit(_C["in_house"], t)
+    if ih:
+        strong = _hit(_C["interested_strong"], _cut(t, ("in_house", "not_interested", "follow_up_later", "need_later")))
+        if strong:
+            return {**r, "tag": "unclear", "matched": f"{ih} / {strong}", "review": True, "in_house": ih}
+        return {**r, "tag": "not_interested", "matched": ih, "in_house": ih}
+    need = _hit(_C["need_later"], t)
     no = _hit(_C["not_interested"], t)
-    if no:
-        rest = t
-        for rx in _C["not_interested"]:
-            rest = rx.sub(" ", rest)
-        strong = _hit(_C["interested_strong"], re.sub(r"\s+", " ", rest))
-        return ("unclear", f"{no} / {strong}") if strong else ("not_interested", no)
-    s = _hit(_C["interested_strong"], t) or _hit(_C["interested_weak"], t)
-    if s:
-        return "interested", s
+    if no and not (need and not _hard_no(t)):
+        strong = _hit(_C["interested_strong"], _cut(t, ("not_interested",)))
+        if strong:
+            return {**r, "tag": "unclear", "matched": f"{no} / {strong}", "review": True}
+        return {**r, "tag": "not_interested", "matched": no}
+    soft = need or _hit(_C["follow_up_later"], t)
+    if soft:
+        strong = _hit(_C["interested_strong"], _cut(t, ("follow_up_later", "need_later")))
+        if strong:
+            return {**r, "tag": "unclear", "matched": f"{soft} / {strong}", "review": True, "need": need}
+        return {**r, "tag": "follow_up_later", "matched": soft, "need": need}
+    strong = _hit(_C["interested_strong"], t)
+    if strong:
+        return {**r, "tag": "interested", "matched": strong}
+    if after_wrong:
+        return {**r, "tag": "question", "matched": "?"} if "?" in t else r
+    weak = _hit(_C["interested_weak"], t)
+    if weak:
+        return {**r, "tag": "interested", "matched": weak}
     if "?" in t:
-        return "question", "?"
+        return {**r, "tag": "question", "matched": "?"}
     q = _hit(_C["question_words"], t)
-    return ("question", q) if q else ("unclear", None)
+    return {**r, "tag": "question", "matched": q} if q else r
+
+
+def triage_reply(text: str) -> dict:
+    """DevScout triageReply (TRIAGE_VERSION 3) -> {tag, matched, review, left_company, left_hit, wrong_hit, points_elsewhere, need, in_house}.
+    A wrong-person / left-company phrase is a SIGNAL: the rest of the text decides (flagged review) unless they point to someone else."""
+    t = normalize(text)
+    none = {"left_company": False, "left_hit": None, "wrong_hit": None, "points_elsewhere": None}
+    if not t:
+        return {"tag": "unclear", "matched": None, "review": False, "need": None, "in_house": None, **none}
+    auto = _hit(_C["auto_reply"], t)
+    if auto:
+        return {"tag": "auto_reply", "matched": auto, "review": False, "need": None, "in_house": None, **none}
+    left = _hit(_C["left_company"], t)
+    wrong = _hit(_C["wrong_person"], t) or left
+    if wrong:
+        m = POINT_TO_NAME.search(str(text or "").replace("\u2019", "'"))
+        pointer = _hit(_C["points_elsewhere"], t) or (m.group(0) if m else None)
+        r = _read_rest(_cut(t, ("wrong_person", "left_company")), after_wrong=True)
+        said = r["tag"] != "unclear" or r["review"]
+        sig = {"left_company": bool(left), "left_hit": left, "wrong_hit": wrong, "points_elsewhere": pointer}
+        if said and not pointer:
+            return {**r, "matched": f"{wrong} / {r['matched']}", "review": True, **sig}
+        return {**r, "tag": "wrong_person", "matched": wrong, "review": said, **sig}
+    return {**_read_rest(t), **none}
+
+
+def triage_tag(text: str) -> tuple[str, str | None]:
+    """The tag and the phrase that decided it (kept for older callers)."""
+    r = triage_reply(text)
+    return r["tag"], r["matched"]
+
+
+def changed_since_v2(text: str) -> bool:
+    """Could TRIAGE_VERSION 3 have changed a reply stored under Metro's older rules? (DevScout changedSinceV1/V2, plus the soft-no split)"""
+    r = triage_reply(text)
+    return bool(r["in_house"] or r["wrong_hit"] or r["need"] or r["tag"] == "follow_up_later")
 
 
 def classify_bounce(text: str) -> dict:
@@ -247,5 +376,6 @@ def classify(msg: dict, *, own_address: str | None = None) -> dict:
     o = _hit(_OPT, normalize(fresh_text(text)))
     if o:
         return {"kind": "opt_out", "why": f'opt-out: "{o}"', "tag": "not_interested", "code": None, "failed_address": None}
-    tag, why = triage_tag(fresh_text(text) or own_words)
-    return {"kind": "reply", "why": why or "a message from the person", "tag": tag, "code": None, "failed_address": None}
+    r = triage_reply(fresh_text(text) or own_words)
+    return {"kind": "reply", "why": r["matched"] or "a message from the person", "tag": r["tag"], "code": None, "failed_address": None,
+            "review": r["review"], "left_company": r["left_company"], "points_elsewhere": r["points_elsewhere"], "in_house": r["in_house"]}
