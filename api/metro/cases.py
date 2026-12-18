@@ -314,7 +314,16 @@ NICHE_TEXT = {                       # the same niches found in free text (a cli
     "franchise / multi-location": r"franchis|multi-location", "construction": r"construction", "entertainment": r"entertainment|gaming|events?\b",
     "professional services": r"professional services|consult", "travel": r"travel|tourism", "finance": r"financ|fintech|insurance|accounting",
     "furniture": r"furniture|home decor|interior", "gifts": r"flowers?|gifts?", "hr / staffing": r"recruit|staffing|\bhr\b",
+    # P10 Part A 1 (18 Dec): client words the stored hooks use that mapped to no niche (AGENCY NEXT: "assisted living", "coaching",
+    # "mortgage"); the others found on the copy are listed in METRO_HANDOFF.md (P10) and left out on purpose
+    "senior living": r"assisted living|senior living|memory care|nursing home|retirement communit",
+    "veterinary": r"veterinar|\bvet (?:offices?|clinics?|practices?|hospitals?)",
 }
+# P10 Part A 1: the same words added to niches that already exist (whole-word starts in claims.NICHE_RX)
+NICHE_TEXT["professional services"] += r"|coaching|\bcoach(?:es)?\b"
+NICHE_TEXT["finance"] += r"|mortgage|home loans?|credit unions?|\blenders?\b"
+NICHE_TEXT["education"] += r"|academ|college|edtech"
+NICHE_TEXT["medical"] += r"|chiropract"
 _NICHE_TEXT_RX = {k: re.compile(v, re.I) for k, v in NICHE_TEXT.items()}
 SERVICE_LABEL = {"ppc": "Google Ads / PPC", "seo": "SEO"}
 

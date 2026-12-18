@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from . import gate
 from .db import (MetroCompany, MetroLead, MetroLiBatch, MetroLiCampaign, MetroReply, MetroSendLog, MetroSender, MetroTouch, utcnow)
 from .suppression import is_suppressed
+from .holidays import lead_is_canadian
 from .writing import add_working_days
 
 DEFAULT_CAPS = {"msg_day": 20, "msg_week": 60, "msg_hour": 3, "hour_start": 9, "hour_end": 18, "tz": "Europe/Kyiv"}
@@ -154,6 +155,7 @@ def _kyiv_day(dt: datetime | None) -> str | None:
 def lead_rows(s: Session, lead: MetroLead, today: str, last_detail: dict[int, str] | None = None) -> list[dict]:
     steps = _steps(lead)
     company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
+    ca = lead_is_canadian(lead, company)        # P10 Part B 1: holidays (Canada Day too for a Canadian lead)
     lis = s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle,
                                      MetroTouch.channel == "linkedin").order_by(MetroTouch.step).all()
     hits = [h for h in is_suppressed(s, member_id=lead.member_id, profile_url=lead.profile_url, domain=company.domain if company else None,
@@ -187,13 +189,13 @@ def lead_rows(s: Session, lead: MetroLead, today: str, last_detail: dict[int, st
         else:
             wd = int(st.get("wd") if st.get("wd") is not None else st.get("day") or 0)
             if not out:
-                due = add_working_days(today, 0)
+                due = add_working_days(today, 0, ca)
             else:
                 base = l1_day or today
-                due = add_working_days(base, wd)
+                due = add_working_days(base, wd, ca)
                 last = max((x["sent_at"] for x in out if x["sent_at"]), default=None)
                 if last:
-                    due = max(due, add_working_days(_kyiv_day(datetime.fromisoformat(last)), 1))
+                    due = max(due, add_working_days(_kyiv_day(datetime.fromisoformat(last)), 1, ca))
             row["due"] = due
             row.update(status="due" if due <= today else "not_due", reason="due now" if due <= today else f"due {due}")
             if last_detail and t.id in last_detail:

@@ -53,7 +53,7 @@ def linkedhelper_csv(s: Session, campaign_id: int, lead_ids: list[int] | None = 
     start = chains.kyiv_today()
     for l in _approved_leads(s, campaign_id, lead_ids):
         ts = _touches(s, l, "linkedin")[:LH_MAX_MESSAGES]
-        dates = chains.touch_dates(json.loads(l.chain_json or "{}") if l.chain_json else {}, ts, start)
+        dates = chains.touch_dates(json.loads(l.chain_json or "{}") if l.chain_json else {}, ts, start, chains.lead_canadian(s, l))
         if not ts:
             skipped_no_li += 1
             continue

@@ -41,6 +41,31 @@ function Defaults() {
         <span>LinkedIn test mode: <b>{s.linkedin_test_mode ? 'on' : 'OFF'}</b></span>
       </div>
       <RestDays value={s.rest_days} onSaved={(v) => setS({ ...s, rest_days: v })} />
+      <Sender value={s.sender} onSaved={(v) => setS({ ...s, sender: v })} />
+    </div>
+  )
+}
+
+// P10 Part G 1: who the messages come from, "<full name>, <role>" (default "Artem Yatsuk, CEO"). The LinkedIn intro says the sender RUNS
+// IT Force for a CEO / founder / owner role ("I'm the <role> of IT Force" for any other); emails are signed with the first name.
+// A new wording reaches a chain when it is written again (Rewrite).
+export function Sender({ value, onSaved }) {
+  const [v, setV] = useState(value || 'Artem Yatsuk, CEO')
+  const [msg, setMsg] = useState('')
+  const ok = /^\s*[^\W\d_][\w' .-]{1,60},\s*\S.{0,60}$/u.test(v)
+  const save = async () => {
+    try { await api('/settings', { method: 'PUT', json: { values: { sender: v.trim() } } }); onSaved?.(v.trim()); setMsg('Saved') }
+    catch (e) { setMsg(e.message) }
+  }
+  return (
+    <div style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }} data-testid="sender">
+      <span>Messages come from:</span>
+      <input style={{ ...input, width: 220 }} value={v} onChange={(e) => { setV(e.target.value); setMsg('') }}
+             onKeyDown={(e) => { if (e.key === 'Enter' && ok && v.trim() !== value) save() }} aria-label="Sender name and role" />
+      <span>name, role (the intro says the sender runs IT Force; emails are signed with the first name; a chain picks it up when rewritten).</span>
+      <Btn small kind="secondary" onClick={save} disabled={!ok || v.trim() === value}>Save</Btn>
+      {!ok && <span style={{ fontSize: 12 }} data-testid="sender-hint">Write it as: name, role (for example "Artem Yatsuk, CEO")</span>}
+      {msg && <span style={{ fontSize: 12 }} data-testid="sender-msg">{msg}</span>}
     </div>
   )
 }

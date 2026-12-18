@@ -67,6 +67,19 @@ SLOT_ORDER = ["li_hook", "li_close", "hook", "approach"]
 FACT_ORDER = SLOT_ORDER + ["value"]
 LI_SLOTS = ("li_hook", "li_close")
 EMAIL_SLOTS = ("hook", "approach")
+# P10 Part C 1-2 (Oleh, 18 Dec; changes P6 Part A): on the AGENCY line the LAST message of a wave (L3, Email 3) is a short close with
+# NO new fact, so facts are counted for messages 1-2 only: the LinkedIn wave's one written message before the close (L2; L1 is the
+# built intro) and the email wave's E1 and E2. The direct line keeps P6's slots (its L3 and Email 3 carry their own jobs).
+AGENCY_SLOT_ORDER = ["li_hook", "hook", "approach"]
+AGENCY_LI_SLOTS = ("li_hook",)
+
+
+def slot_order(segment: str = "agency") -> list[str]:
+    return AGENCY_SLOT_ORDER if segment == "agency" else SLOT_ORDER
+
+
+def li_slots(segment: str = "agency") -> tuple:
+    return AGENCY_LI_SLOTS if segment == "agency" else LI_SLOTS
 
 
 def is_wave(notes: dict) -> bool:
@@ -94,14 +107,17 @@ NO_FACT_KINDS = {"role"}       # the intro says the role; it is not a fact to re
 # profile, where they are, how old they are, their own site) is not a fact a message states. The direct line is not touched: there
 # their ads, reviews and site ARE the observation.
 AGENCY_BRIDGE = {
-    "hiring": "they are hiring for this work: we are a team they can use while they hire, or instead of the hire",
-    "case_study": "a client of theirs in this line of work: we can take on {svc} for accounts like that one when their team is full",
-    "clients_niche": "the clients they work for: we can take on {svc} for clients like those when their team is full",
-    "services": "a service they sell: when that work piles up, we carry part of the {svc} under their name",
-    "public_voice": "news of more work (a launch, a new client, growth): more work coming, so extra hands on {svc} help",
-    "team_size": "the size or growth of their team: when the work outgrows the team, we take on {svc} under their name",
-    "founder_background": "only what shows where their team's time goes (a new focus, a certification, a launch) or whom they serve: "
-                          "then capacity on {svc}, or help on those clients",
+    # P10 Part A 2 (18 Dec): the bridges speak to the reader ("your team"): the third-person wording ("when their team is full")
+    # came back as "While that takes their hours" in a message to David about his own team. Part E 5: help WHILE they hire, never
+    # instead of the hire they chose to make.
+    "hiring": "you are hiring for this work: we can take part of it on while you hire (never \"instead of the hire\")",
+    "case_study": "a client of yours in this line of work: help on {svc} for accounts like that one when your team is full",
+    "clients_niche": "the clients you work for: help on {svc} for clients like those when your team is full",
+    "services": "a service you sell: when that work piles up, we carry part of the {svc}",
+    "public_voice": "news of more work (a launch, a new client, growth): more work coming, so help on {svc}",
+    "team_size": "the size or growth of your team: when the work outgrows the team, we take on part of the {svc}",
+    "founder_background": "your own background in the field your clients are in (tie it to the offer in the SAME or the NEXT sentence): "
+                          "you know their work, we add hands on {svc}",
 }
 NO_BRIDGE = {"runs_ads": "their own ads: it shows they run ads for themselves, not why they would need us",
              "partner_badge": "a partner badge: nothing ties it to the offer", "reviews": "a review rating or profile category: nothing ties it to the offer",
@@ -168,13 +184,13 @@ def track_of(lead: MetroLead) -> tuple[str, str | None]:
     return "email_first", "needs an email address (none found yet) or a LinkedIn connection"
 
 
-def too_few_text(n: int, what: str = "a wave") -> str:
+def too_few_text(n: int, what: str = "a wave", need: int = MIN_FACTS) -> str:
     """P6 rule 5, the reason a lead is not written: 'nothing new = no message'."""
-    return (f"not written: {what} needs at least {MIN_FACTS} usable facts of its own and {'none is' if n == 0 else 'only 1 is'} "
-            f"left (nothing new = no message). Write hooks first, or Prepare next wave after the rest")
+    return (f"not written: {what} needs at least {need} usable fact{'s' if need != 1 else ''} of its own and "
+            f"{'none is' if n == 0 else 'only 1 is'} left (nothing new = no message). Write hooks first, or Prepare next wave after the rest")
 
 
-def plan(lead: MetroLead, n_facts: int, kept_jobs: set[str] | frozenset = frozenset()) -> dict:
+def plan(lead: MetroLead, n_facts: int, kept_jobs: set[str] | frozenset = frozenset(), segment: str = "agency") -> dict:
     """The touches (step, job, channel, day ...) of this lead's waves. Pure. P6: every wave is 3 messages on one channel, working
     days 0 / 4 / 9. Connected = the LinkedIn wave and, with a sendable email AND 2 more facts the LinkedIn wave does not use, the
     email wave (only if no reply, from L3 + 3 working days). Not connected = the email wave of 3. A wave needs MIN_FACTS facts of its
@@ -183,7 +199,7 @@ def plan(lead: MetroLead, n_facts: int, kept_jobs: set[str] | frozenset = frozen
     track, waiting = track_of(lead)
     if track == "linkedin_first":
         email_ok = email_sendable(lead)
-        li_need = len([j for j in LI_SLOTS if j not in kept_jobs])
+        li_need = len([j for j in li_slots(segment) if j not in kept_jobs])
         too_few = n_facts < li_need
         email_part = email_ok and not too_few and n_facts - li_need >= MIN_FACTS
         blocked = "no_fact" if email_ok and not email_part and not too_few else None
@@ -194,7 +210,7 @@ def plan(lead: MetroLead, n_facts: int, kept_jobs: set[str] | frozenset = frozen
         steps = writing.linkedin_first_steps(email=email_part)
         approach = next((s["step"] for s in steps if s["job"] == "approach"), None)
         li_hook = next(s["step"] for s in steps if s["job"] == "li_hook")
-        return {"track": track, "waiting": too_few_text(n_facts, "the LinkedIn wave") if too_few else waiting, "four": False,
+        return {"track": track, "waiting": too_few_text(n_facts, "the LinkedIn wave", li_need) if too_few else waiting, "four": False,
                 "steps": steps, "case_step": approach, "case_steps": [li_hook] + ([approach] if approach else []),
                 "version": WAVE_VERSION, "shape": "linkedin_first", "intro_on_accept": False, "email_part": email_part,
                 "email_blocked": blocked, "too_few": too_few, "facts_usable": n_facts}
@@ -207,13 +223,14 @@ def plan(lead: MetroLead, n_facts: int, kept_jobs: set[str] | frozenset = frozen
             "email_part": True, "too_few": too_few, "facts_usable": n_facts}
 
 
-def allocate(ordered: list[MetroHook], steps: list[dict], kept_jobs: set[str] | frozenset = frozenset()) -> dict[str, MetroHook]:
+def allocate(ordered: list[MetroHook], steps: list[dict], kept_jobs: set[str] | frozenset = frozenset(),
+             segment: str = "agency") -> dict[str, MetroHook]:
     """P4b: {job: the fact it carries}, in SLOT_ORDER, each fact once (nothing reused across the LinkedIn and the email wave).
-    P6: the LinkedIn wave's two slots (L2, L3) first, then the email wave's (E1, E2)."""
+    P6: the LinkedIn wave's two slots (L2, L3) first, then the email wave's (E1, E2). P10 Part C: on the agency line L3 carries none."""
     jobs = {st["job"] for st in steps}
     out: dict[str, MetroHook] = {}
     it = iter(ordered)
-    for j in SLOT_ORDER:
+    for j in slot_order(segment):
         if j in jobs and j not in kept_jobs:
             h = next(it, None)
             if h is None:
@@ -273,9 +290,28 @@ def _p8_not_a_fact(h: MetroHook, segment: str) -> bool:
     return segment == "agency" and (claims.is_absence_fact(d["fact"]) or bool(no_bridge_reason(d, segment)))
 
 
+# P10 Part C 3 (Oleh, 18 Dec): the STRONGEST personal-professional fact is the founder's background in the field their clients are in
+# ("a pilot who runs the agency for flight schools", "two decades building tech startups and PR firms"): it opens message 1 when it
+# ties to the offer (its bridge does), never the last message. A career line that names no field (Joe: "lead programmer at
+# Elevator") is not one; a generic leadership bio is a weak fact (Part H 3) and is not used at all.
+FIELD_BACKGROUND = re.compile(r"\b(?:pilot|aviation|flight|startups?|pr firms?|public relations|dentist|dental|doctor|physician|nurse|"
+                              r"lawyer|attorney|realtor|real estate|broker|chef|restaurant|hotel|teacher|school|engineer(?:ing)? firms?|"
+                              r"contractor|plumber|hvac|roofer|veterinar|pharmac|fitness|coach|accountant|cpa|mortgage|insurance|"
+                              r"saas|software compan|e-?commerce|retail|fashion|beauty|winery|brewer|farm|nonprofit)\b", re.I)
+
+
+def strong_founder(h: MetroHook) -> bool:
+    d = _hd(h)
+    return d["kind"] == "founder_background" and bool(claims.niches_named(d["fact"]) or FIELD_BACKGROUND.search(d["fact"]))
+
+
 def order_facts(hooks_: list[MetroHook], segment: str = "agency") -> list[MetroHook]:
-    """Every usable fact, best first, each next one of a kind not used yet when there is one (P3b's F1, F2, F3 rule, carried on)."""
+    """Every usable fact, best first, each next one of a kind not used yet when there is one (P3b's F1, F2, F3 rule, carried on).
+    P10 Part C 3: on the agency line the founder's background in their clients' field goes first (message 1 opens on it)."""
     facts = usable_facts(hooks_, segment)
+    if segment == "agency":
+        facts = [h for h in facts if strong_founder(h)][:1] + [h for h in facts if not strong_founder(h)] + \
+                [h for h in facts if strong_founder(h)][1:]
     kind = lambda h: hk.resolve_kind(h.kind, [p.strip() for p in (h.source_field or "").split(",")]) or ""  # noqa: E731
     out: list[MetroHook] = []
     while facts:
@@ -400,7 +436,7 @@ def _leadins(fact_for: dict[str, MetroHook], seed: int) -> dict[str, str]:
     return out
 
 
-PROMPT = """You write the outreach messages from {sender} at IT Force to one person: {what}.
+PROMPT = """You write the outreach messages from {sender} to one person: {what}.
 
 ABOUT IT FORCE (the only claims you may make about us): {itforce}
 CAMPAIGN: {segment_line}
@@ -452,7 +488,9 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
     jobs_in = {st["job"] for st in p["steps"]}
     if "approach" in jobs_in and "approach" not in ctx["fact_for"]:
         facts_txt.append("(no fact for the approach email: it opens on the angle in new words instead, with no new fact)")
-    if "li_close" in jobs_in and "li_close" not in ctx["fact_for"] and "li_close" not in kept:
+    if seg == "agency":
+        facts_txt.append("(the LAST message of each wave, L3 and Email 3, is a close with NO fact: its wording is given with it)")
+    elif "li_close" in jobs_in and "li_close" not in ctx["fact_for"] and "li_close" not in kept:
         facts_txt.append("(no fact of its own for L3: it calls back to L2's point in a few words, without stating it again)")
     jobs = []
     for st in p["steps"]:
@@ -462,8 +500,17 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         svc = (ctx.get("svc_for") or {}).get("value" if st["job"] in ("value", "value4") else st["job"])
         case_instr = _case_instruction(case, svc)
         no_case = "No case is attached: do not mention one."
-        if seg == "agency" and st["job"] in ("value", "value4"):        # P4d: no tip email on the agency line (note c)
-            job = writing.agency_value_job(ctx["value_kind"], case["title"] if case else None)
+        if seg == "agency" and st["job"] in ("value", "value4", "li_close"):     # P10 Part C 1: the close
+            kind = (ctx.get("close_kind") or {}).get("value" if st["job"] != "li_close" else "li_close", "close")
+            job = (writing.agency_value_job(kind) if st["job"] != "li_close" else writing.WAVE_JOBS["li_close"].replace("{close_job}", writing.CLOSE_JOB))
+            who = caseid.NICHE_WORDS.get(ctx.get("wave_niche") or "", "")
+            job = (job.replace("{close}", (ctx.get("close_for") or {}).get(st["step"], ""))
+                      .replace("{niche}", who or "no industry named: keep it general")
+                      .replace("{company}", writing.short_company(ctx["company"]) or "the agency"))
+            if case:
+                job += (f' The case\'s words "{caseid.wording(case)}" carry the link (code adds it): keep them exactly, with no result '
+                        "number and no other sentence about the case.")
+            case = None                          # the close names its case in its own wording (no CASE sentence)
         elif seg != "agency" and st["job"] in writing.DIRECT_JOBS:      # P6 Part B: the direct line's own jobs
             job = writing.DIRECT_JOBS[st["job"]]
             job = job.replace("{next_step}", "for example: " + ctx["next_for"].get(st["job"], writing.DIRECT_NEXT_STEP_DEFAULT[0])
@@ -472,6 +519,11 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
             no_case = "No case is attached: do not mention one or claim we worked for a business like theirs."
         else:
             job = writing.WAVE_JOBS[st["job"]].replace("{niche}", ctx["angle"]["niche"] or "the clients they serve")
+        if seg == "agency" and st["job"] == "approach" and not case:
+            no_case = ("No case is attached: instead, ONE delivery detail in one sentence of your OWN words ({delivery}); never a "
+                       "claim that we have done this work.")
+        elif seg == "agency" and st["job"] == "approach":
+            case_instr += " No delivery detail here: the case is the proof."
         if "{case}" in job:
             job = job.replace("{case}", case_instr if case else no_case)
         elif case:
@@ -481,6 +533,13 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
             # developer ..."): with a case in the message, the case sentence IS the proof; no track-record sentence next to it
             job = job.replace("{proof}", "the CASE sentence given for this message: here it is the proof, so no other track-record "
                                          "sentence before or after it")
+        if seg == "agency" and "{proof}" in job:
+            # P10 Part F 1 / B 6: no track-record line in message 1: the case that proves it is linked in Email 2 (or L2), else none
+            email_case = any(x["channel"] == "email" and x["job"] == "approach" and ctx["case_for"].get(x["step"]) for x in p["steps"])
+            job = job.replace("{proof}", "no track-record sentence (\"we've run ...\"): Email 2 carries the case that proves it" if email_case
+                              else "no track-record sentence (\"we've run ...\"): no case of ours is linked in this wave, so never say "
+                                   "we have done this work")
+        job = job.replace("{ending}", (ctx.get("ending_for") or {}).get(st["step"], ""))
         job = job.replace("{proof}", _proof(ctx, svc)).replace("{role}", writing.role_words(svc or ctx["angle"].get("service_key")))
         job = job.replace("{anchor}", "its fact" if "li_close" in ctx["fact_for"] else "L2's point (a callback, no new fact)")
         job = job.replace("{delivery}", writing.delivery_hint(ctx["seed"])).replace("{offer_hint}", writing.offer_hint(ctx["seed"]))
@@ -544,8 +603,11 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
             ex.append(f'{{"job": "{j}", "subject": "...", "body": "Hi {ctx["first"] or "there"},\\n\\n...\\n\\n{sender}"}}')
         if len(ex) >= 3:
             break
+    who = ctx.get("sender_info") or sender_of(s)
+    me = (f"{who['full']}, {who['role'] or 'CEO'} of IT Force (the sender RUNS IT Force: never \"I work at / I'm with / I'm part of IT "
+          f"Force\"), signing as {sender}" if who.get("runs", True) else f"{who['full']}, {who['role']} at IT Force, signing as {sender}")
     return PROMPT.format(
-        sender=sender, what=what, itforce=brief.get("about_us") or (ITFORCE_FACTS if seg == "agency" else ITFORCE_FACTS_NICHE),
+        sender=me, what=what, itforce=brief.get("about_us") or (ITFORCE_FACTS if seg == "agency" else ITFORCE_FACTS_NICHE),
         niche_label="THEIR CLIENTS" if seg == "agency" else "THEIR BUSINESS (its niche)",
         segment_line=seg_line, offer_rule=offer_rule, view_rule=view_rule, why_block=why_block,
         offer=campaign.offer or ("send us one client you're struggling to deliver for and we'll scope it, or start with a free pilot audit"
@@ -648,9 +710,9 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     # In a gap wave (one service likely missing) a fact about the other service waits too (Part E 6: one service per message).
     niche = wave_niche(ordered_all, angle0["client_niches"]) if seg == "agency" else angle0["niche"]
     ordered = [h for h in ordered_all if (seg != "agency" or fact_on_niche(h, niche)) and fact_on_service(h, angle0["service_key"])]
-    p = plan(lead, len(ordered), kept_jobs)
-    fact_for = allocate(ordered, p["steps"], kept_jobs)
-    facts = [fact_for[j] for j in SLOT_ORDER if j in fact_for]
+    p = plan(lead, len(ordered), kept_jobs, seg)
+    fact_for = allocate(ordered, p["steps"], kept_jobs, seg)
+    facts = [fact_for[j] for j in slot_order(seg) if j in fact_for]
     angle = angle_of(company, lead, facts, seg, all_hooks=all_h, wave_niche=niche if seg == "agency" else "")
     # P8 Part A: the case each message carries is picked BY CODE (caseid.pick_case): the closest stored case for the wave's client
     # niche AND the message's service, never an excluded case, never an identity this chain or an earlier wave of the lead already
@@ -683,26 +745,41 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
             taken.add(ident.get(c["id"], f"c{c['id']}"))
     case = next((case_for[x["step"]] for x in p["steps"] if x["step"] in case_for), None)
     # P4d (METRO_PLAN 32, note c) + P8 Part A 2: the AGENCY Email 3 carries a SECOND case of a DIFFERENT identity for the same
-    # client niche (same industry family, different client), picked by code; with none, the next unused fact (a short soft
-    # follow-up on it); with no fact left either, a callback to the angle. Never a duplicate.
+    # client niche (same industry family, different client), picked by code. P10 Part C 1: with none it is the plain close (P9's
+    # "next unused fact" and the callback are gone: the last message carries no new fact). Never a duplicate.
     value_kind, case2_far = None, None
     vstep = next((x["step"] for x in p["steps"] if x["job"] in ("value", "value4")), None)
-    if seg == "agency" and vstep is not None:
-        c2 = caseid.pick_case(live, ident, niche, svc_for.get("value"), taken=taken)
-        if c2 is not None:
-            case_for[vstep] = c2
-            taken.add(ident.get(c2["id"], f"c{c2['id']}"))
-            value_kind = "case2"
-        else:
-            spare = [h for h in ordered if h.id not in {x.id for x in fact_for.values()}]
-            if spare:
-                fact_for["value"] = spare[0]
-                svc_for["value"] = msg_service(spare[0], angle)
-                value_kind = "fact"
-            else:
-                value_kind = "callback"
+    close_kind: dict[str, str] = {}
+    if seg == "agency":
+        # P10 Part C 1: the last message of each wave is the close, with NO fact; it MAY carry a second case of ours (another
+        # identity, the same niche, unused in the chain), named plainly as evidence. L3 needs an English case address (LinkedIn).
+        for st in p["steps"]:
+            if st["job"] not in ("li_close", "value", "value4") or st["job"] in kept_jobs:
+                continue
+            j = "value" if st["job"] in ("value", "value4") else st["job"]
+            c2 = caseid.pick_case(live, ident, niche, svc_for.get(j), taken=taken, linkedin=st["channel"] == "linkedin")
+            if c2 is not None:
+                case_for[st["step"]] = c2
+                taken.add(ident.get(c2["id"], f"c{c2['id']}"))
+            close_kind[j] = "close_case" if c2 is not None else "close"
+        value_kind = close_kind.get("value")
     facts = [fact_for[j] for j in FACT_ORDER if j in fact_for]
     seed = lead.id or 0
+    # P10 Parts C 1 / E 1 / G 1: the hand-written wordings (the close, how message 1 ends, the intro), the one the campaign used least
+    variants = choose_variants(s, lead, seg, p, seed)
+    company_name0 = (company.name if company else None) or lead.company_name or ""
+    ending_for, close_for = {}, {}
+    if seg == "agency":
+        from . import endings as en
+        for st in p["steps"]:
+            j = "value" if st["job"] in ("value", "value4") else st["job"]
+            c = case_for.get(st["step"])
+            if j in ("hook", "li_hook"):
+                ending_for[st["step"]] = en.ending(variants["ending" if j == "li_hook" else "ending_email"],
+                                                   service=svc_for.get(j) or angle.get("service_key"), with_case=bool(c))
+            elif j in ("li_close", "value"):
+                close_for[st["step"]] = close_text(variants["close_li" if j == "li_close" else "close_email"], c, svc_for.get(j),
+                                                   angle, niche, company_name0)
     # P6 Part B: the DIRECT line offers the free mini-audit only LATER: in Email 3, or in the NEXT wave (L3 of a later cycle when no
     # email wave follows); never in the first message. Each observation gets a small next step tied to its kind of fact.
     audit_job, next_for = None, {}
@@ -726,7 +803,66 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
             "fact_for": fact_for, "leadin_for": leadin_for, "leadins": list(leadin_for.values()), "plan": p, "angle": angle,
             "case": case, "case_for": case_for, "seed": seed, "taglines": taglines, "kept_jobs": set(kept_jobs), "value_kind": value_kind, "case2_far": case2_far, "approach_far": approach_far,
             "audit_job": audit_job, "next_for": next_for, "ident": ident, "backed": caseid.backed(rows), "svc_for": svc_for,
-            "wave_niche": niche, "sender": str(get_setting(s, "sender_name", "Artem") or "Artem")}
+            "wave_niche": niche, "sender": sender_of(s)["first"], "sender_info": sender_of(s), "close_kind": close_kind,
+            "variants": variants, "ending_for": ending_for, "close_for": close_for}
+
+
+def close_service(case: dict | None, svc: str | None, angle: dict) -> str | None:
+    """The one service a close names: with a case, the case's own (the message's when the case proves it); else the message's or
+    the angle's single service; None = both (Google Ads and SEO)."""
+    want = svc if svc in ("ppc", "seo") else angle.get("service_key") if angle.get("service_key") in ("ppc", "seo") else None
+    if case:
+        own = cases.case_services(case) & {"ppc", "seo"}
+        return want if want in own else (sorted(own)[0] if own else want)
+    return want
+
+
+def close_text(i: int, case: dict | None, svc: str | None, angle: dict, niche: str | None, company: str) -> str:
+    """P10 Part C 1: the hand-written close, filled for this wave (the model may adapt a few words; code falls back to this)."""
+    from . import endings as en
+    return en.close(i, service=close_service(case, svc, angle), niche=niche, company=writing.short_company(company) if company else "",
+                    case_words=caseid.wording(case) if case else None)
+
+
+def sender_of(s: Session) -> dict:
+    """P10 Part G 1: the sender's name and role, from ONE setting ("Artem Yatsuk, CEO"): the sign-off is the first name."""
+    from .endings import DEFAULT_SENDER, sender_parts
+    return sender_parts(str(get_setting(s, "sender", DEFAULT_SENDER) or DEFAULT_SENDER))
+
+
+VARIANT_KEYS = {"intro": None, "ending": None, "close_li": None, "close_email": None}
+
+
+def variant_counts(s: Session, lead: MetroLead) -> dict[str, dict[int, int]]:
+    """How often each hand-written wording is used by the OTHER chains of the lead's campaign (chain_json "variants")."""
+    out: dict[str, dict[int, int]] = {}
+    q = s.query(MetroLead.chain_json).filter(MetroLead.id != lead.id, MetroLead.chain_json.isnot(None))
+    if lead.campaign_id is not None:
+        q = q.filter(MetroLead.campaign_id == lead.campaign_id)
+    for (cj,) in q.all():
+        try:
+            v = (json.loads(cj or "{}") or {}).get("variants") or {}
+        except ValueError:
+            continue
+        for k, i in v.items():
+            if isinstance(i, int):
+                out.setdefault(k, {})
+                out[k][i] = out[k].get(i, 0) + 1
+    return out
+
+
+def choose_variants(s: Session, lead: MetroLead, segment: str, p: dict, seed: int) -> dict[str, int]:
+    """P10: the least-used wording of each kind in the campaign (ties by the lead); the LinkedIn and the email close differ."""
+    from . import endings as en
+    c = variant_counts(s, lead)
+    out = {"intro": en.least_used(c.get("intro", {}), len(writing.INTRO_AGENCY if segment == "agency" else writing.INTRO_DIRECT), seed)}
+    if segment == "agency":
+        out["ending"] = en.least_used(c.get("ending", {}), len(en.ENDINGS), seed)
+        # the email wave's Email 1 ends in other words than L2 (a reader who saw L2 sees a different line)
+        out["ending_email"] = en.least_used(c.get("ending_email", {}), len(en.ENDINGS), seed + 1, avoid={out["ending"]})
+        out["close_li"] = en.least_used(c.get("close_li", {}), len(en.CLOSES), seed)
+        out["close_email"] = en.least_used(c.get("close_email", {}), len(en.CLOSES), seed + 1, avoid={out["close_li"]})
+    return out
 
 
 def ledger_view(s: Session, lead: MetroLead) -> dict[int, dict]:
@@ -757,7 +893,7 @@ def recheck(s: Session, lead: MetroLead, campaign: MetroCampaign) -> dict:
     jobs = _jobs_of(notes)
     seg = hk.segment_of(campaign)
     first = lead.first_name or (lead.full_name or "").split(" ")[0]
-    sender = str(get_setting(s, "sender_name", "Artem") or "Artem")
+    sender = sender_of(s)["first"]
     tl = [{"step": t.step, "channel": t.channel, "subject": t.subject, "body": _model_text(t), "hook_ids": json.loads(t.hook_ids_json or "[]"),
            "job": (jobs.get(t.step) or {}).get("job"), "reply": bool((jobs.get(t.step) or {}).get("reply")),
            "audit": bool((jobs.get(t.step) or {}).get("audit")),
@@ -843,7 +979,7 @@ def claims_context(s: Session, lead: MetroLead, campaign: MetroCampaign, notes: 
             "service": angle["service_key"] if angle["service_key"] in ("ppc", "seo") else None, "sells_both": angle["sells_both"],
             "company": (company.name if company else None) or lead.company_name or "",
             "proper": writing.proper_words(*(h["fact"] for h in ledger.values())) | {first, lead.last_name or ""} - {""},
-            "sender": str(get_setting(s, "sender_name", "Artem") or "Artem"), "ident": ident,
+            "sender": sender_of(s)["first"], "ident": ident,
             "earlier": caseid.used_identities(s, lead.id, lead.current_cycle, ident, earlier_only=True)}
 
 
@@ -863,7 +999,9 @@ def _own_names(s: Session, lead: MetroLead) -> list[str]:
 # cases, the case wording, the subjects).
 # 4 = P9 (16 Dec: weak facts, the offer once per wave, stutter, one call to action, the case sentence, its place, the LinkedIn link
 # line, a case client that sells goods for a service niche, a niche from one raw title).
-CHECKS_VERSION = 4
+# 5 = P10 (18 Dec: the offer in any shape, the close with no fact, how message 1 ends, probing questions, date-bound words, the
+# sender who runs IT Force, a claim with no link, Email 2 that pitches again, "their team", framing lines, bios, assumed niches).
+CHECKS_VERSION = 5
 
 
 def recheck_all(s: Session, campaign_id: int | None = None) -> dict:
@@ -1005,6 +1143,50 @@ def _not_written(s: Session, lead: MetroLead, reason: str, kept: dict[str, Metro
             "reason": reason + (f"; its old draft ({removed} {'message' if removed == 1 else 'messages'}) was removed" if removed else "")}
 
 
+def close_problems(body: str, channel: str, *, earlier_shapes: set[str], case: dict | None, sender: str) -> list[str]:
+    """P10 Part C 1 / H 1-2: why a close the model adapted cannot stand (then code uses the hand-written wording). Pure."""
+    from .endings import CLOSE_OPEN_RX
+    text = claims._content({"body": body, "channel": channel}, sender)
+    sents = claims._sents(text)
+    low = text.replace("’", "'")
+    out = []
+    if not CLOSE_OPEN_RX.search(low):
+        out.append("does not say it is the last note")
+    if len(sents) > 3 or writing._wc(text) > 55:
+        out.append("too long")
+    if "?" in text or writing.SOFTENER_ANY.search(low):
+        out.append("a question")
+    if any(claims.CLOSE_FACT.search(x) or claims.GUESS_CLOSE.search(x) for x in sents):
+        out.append("a new fact or a guess")
+    for rx, what in ((claims.FRAMING, "a framing line"), (claims.DATE_BOUND, "a date-bound word"), (claims.PROBE, "a probing question"),
+                     (claims.THEIR_TEAM, "their team"), (claims.SELF_INTRO_BAD, "I work at")):
+        if rx.search(low):
+            out.append(what)
+    if claims.offer_shapes(low) & earlier_shapes:
+        out.append("the offer in the wave's earlier words")
+    if case and caseid.wording(case).lower() not in low.lower():
+        out.append("the case's words are missing")
+    if any(b in low.lower() for b in writing.BANNED):
+        out.append("a banned phrase")
+    return out
+
+
+def finish_close(body: str, channel: str, *, first: str, sender: str, variant: int, case: dict | None, svc: str | None, angle: dict,
+                 niche: str | None, company: str, earlier_shapes: set[str]) -> tuple[str, str]:
+    """-> (the close's body, "model" | "code"). The model's adaptation stays when it passes; else the hand-written wording, the
+    campaign's variant first, then the next one whose offer words differ from the wave's earlier messages (Part H 2)."""
+    if not close_problems(body, channel, earlier_shapes=earlier_shapes, case=case, sender=sender):
+        return body, "model"
+    from . import endings as en
+    n = len(en.CLOSES_CASE if case else en.CLOSES)
+    for k in range(n):
+        line = close_text((variant + k) % n, case, svc, angle, niche, company)
+        if not (claims.offer_shapes(line) & earlier_shapes):
+            break
+    out = writing.join_email(first, [line], sender) if channel == "email" else writing.join_linkedin(first, [line])
+    return out, "code"
+
+
 def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Callable[..., str] | None = None,
                 protect_edits: bool = False) -> dict:
     """Write ONE lead's wave(s): plan, angle and facts by code, one model call for the messages, the intro (and P3b's pointer)
@@ -1097,17 +1279,38 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
                       "leadin": ctx["leadin_for"].get(key),
                       "subject": None if (st.get("reply") or st["channel"] == "linkedin") else (str(t.get("subject") or "").strip() or None),
                       "body": str(t.get("body") or "")})
-    proper = writing.proper_words(*(h.fact for h in ctx["facts"])) | {company, *company.split(" "), first} - {""}
+    # P10 Part B 4: the company's own words are kept capitalised only as its name ("Right Rudder Marketing"), never one by one
+    proper = writing.proper_words(*(h.fact for h in ctx["facts"])) | {company, first} - {""}
     titles = [c["title"] for c in ctx["case_for"].values() if c]
     items = writing.apply_rules(items, first=first, company=company, seed=ctx["seed"], sender=ctx["sender"],
                                 protect_extra=titles, proper=proper)
+    # P10 Part E 1: message 1 ends on the warm line + small offer given (no question)
+    for x in items:
+        line = (ctx.get("ending_for") or {}).get(x["step"])
+        if line:
+            x["body"] = writing.place_ending(x["body"], x["channel"], line, first=first, sender=ctx["sender"])
     # P9 Part B 4-5: THE case sentence (a subject, a whole number) where the model put it, before the call to action
     for x in items:
         c = ctx["case_for"].get(x["step"])
+        if c and x["step"] in (ctx.get("close_for") or {}):
+            continue                             # P10: the close names its case in its own wording
         if c:
             svc = (ctx.get("svc_for") or {}).get("value" if x["job"] in ("value", "value4") else x["job"])
             x["body"] = claims.place_case(x["body"], x["channel"], caseid.case_sentence(c, svc), caseid.wording(c), first=first,
                                           sender=ctx["sender"])
+    # P10 Part C 1 / H 1-2: the close: the model's adaptation if it holds, else the hand-written wording
+    close_source = {}
+    for x in items:
+        if x["step"] not in (ctx.get("close_for") or {}):
+            continue
+        wave_ch = x["channel"]
+        earlier = set().union(set(), *[claims.offer_shapes(claims._content(y, ctx["sender"])) for y in items
+                                       if y["channel"] == wave_ch and y["step"] < x["step"] and y["job"] not in ("intro", "pointer")])
+        j = "li_close" if x["job"] == "li_close" else "value"
+        x["body"], close_source[x["step"]] = finish_close(
+            x["body"], x["channel"], first=first, sender=ctx["sender"],
+            variant=ctx["variants"]["close_li" if j == "li_close" else "close_email"], case=ctx["case_for"].get(x["step"]),
+            svc=(ctx.get("svc_for") or {}).get(j), angle=ctx["angle"], niche=ctx.get("wave_niche"), company=company, earlier_shapes=earlier)
     by_step = {x["step"]: x for x in items}
     # intro and (P3b's) pointer: BUILT by code
     value = next((x for x in items if x["job"] in ("value", "value4")), None)
@@ -1117,7 +1320,8 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
             continue
         if st["job"] == "intro":
             b = writing.build_intro(first=first, title=lead.title, company=company, families=ctx["angle"]["families"], seed=ctx["seed"], segment=seg,
-                                    service=ctx["angle"].get("service_key"))
+                                    service=ctx["angle"].get("service_key"), sender=ctx.get("sender_info"),
+                                    variant=(ctx.get("variants") or {}).get("intro"))
             if b["text"]:
                 by_step[st["step"]] = {"step": st["step"], "job": "intro", "channel": "linkedin", "subject": None, "body": b["text"]}
             else:
@@ -1191,6 +1395,8 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
                                   "case_note": None if case_main else "no IT Force case matches their client niche and the service: pick one with Change case",
                                   "missing_steps": missing, "hooks_offered": len(ctx["hooks"]), "angle_flag": angle_flag,
                                   "issues": notes_issues, "taglines": ctx["taglines"],
+                                  # P10: the hand-written wordings this chain uses (rotation across the campaign), whose close stands
+                                  "variants": ctx.get("variants") or {}, "close_source": {str(k): v for k, v in close_source.items()},
                                   "written_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}, ensure_ascii=False)
     s.flush()
     res = recheck(s, lead, campaign)
@@ -1248,8 +1454,13 @@ def ensure_intro(s: Session, lead: MetroLead) -> bool:
     fams = evm.service_families([str(x) for x in _scan(company).get("services") or []])
     camp = s.get(MetroCampaign, lead.campaign_id) if lead.campaign_id else None
     svc = {"Google Ads": "ppc", "SEO": "seo"}.get(str(notes.get("service") or ""))
+    seg = hk.segment_of(camp) if camp else "agency"
+    vi = (notes.get("variants") or {}).get("intro")
+    if vi is None:                               # P10 Part G 1: the intro the campaign used least
+        from . import endings as en
+        vi = en.least_used(variant_counts(s, lead).get("intro", {}), len(writing.INTRO_AGENCY if seg == "agency" else writing.INTRO_DIRECT), lead.id or 0)
     b = writing.build_intro(first=first, title=lead.title, company=(company.name if company else lead.company_name) or "", families=fams,
-                            seed=lead.id or 0, segment=hk.segment_of(camp) if camp else "agency", service=svc)
+                            seed=lead.id or 0, segment=seg, service=svc, sender=sender_of(s), variant=vi)
     if not b["text"]:
         return False
     s.add(MetroTouch(lead_id=lead.id, cycle=lead.current_cycle, step=0, channel="linkedin", body=b["text"], model_body=b["text"], day=None,
@@ -1257,6 +1468,7 @@ def ensure_intro(s: Session, lead: MetroLead) -> bool:
     p["steps"] = [{"step": 0, "job": "intro", "channel": "linkedin", "day": None, "on_accept": True}] + [x for x in p.get("steps", []) if x.get("step") != 0]
     p["intro_on_accept"] = False
     notes["plan"] = p
+    notes.setdefault("variants", {})["intro"] = b.get("variant", vi)
     lead.chain_json = json.dumps(notes, ensure_ascii=False)
     lead.chain_approved_at = None
     s.flush()
@@ -1479,14 +1691,21 @@ def kyiv_today() -> str:
     return today()
 
 
-def touch_dates(notes: dict, touches: list[MetroTouch], start_iso: str | None = None) -> dict[int, dict]:
+def lead_canadian(s: Session, lead: MetroLead) -> bool:
+    """P10 Part B 1: Canada Day is skipped for a lead in Canada (its location, or its company's country)."""
+    from .holidays import lead_is_canadian
+    return lead_is_canadian(lead, s.get(MetroCompany, lead.company_id) if lead.company_id else None)
+
+
+def touch_dates(notes: dict, touches: list[MetroTouch], start_iso: str | None = None, canada: bool = False) -> dict[int, dict]:
     """P4b: {step: {"wd", "date", "wave"}} for a wave planned in working days (LinkedIn first): L1 on `start_iso` (default: today,
-    Kyiv; a weekend start moves to Monday), every other message `wd` working days later."""
+    Kyiv; a weekend start moves to Monday), every other message `wd` working days later. P10: holidays are skipped (Canada Day too
+    for a Canadian lead)."""
     p = notes.get("plan") or {}
     steps = [x for x in p.get("steps") or [] if x.get("wd") is not None]
     if not steps:
         return {}
-    dates = writing.step_dates(steps, start_iso or kyiv_today())
+    dates = writing.step_dates(steps, start_iso or kyiv_today(), canada)
     return {int(x["step"]): {"wd": x["wd"], "date": dates.get(int(x["step"])), "wave": x.get("wave")} for x in steps}
 
 
@@ -1527,7 +1746,7 @@ def chain_view(s: Session, lead: MetroLead) -> dict:
     notes["channel"] = has_channel(lead)
     # P4b: the dates of a LinkedIn-first plan (if L1 goes today), and why an old mixed wave keeps its shape
     start = kyiv_today()
-    dates = touch_dates(notes, ts, start)
+    dates = touch_dates(notes, ts, start, lead_canadian(s, lead))
     out = []
     for t in ts:
         d = touch_dict(s, t, ledger, jobs)
@@ -1677,7 +1896,7 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
                                              _lines.part(st["held"], "colleague held", "colleagues held", "(same company)"),
                                              _lines.part(st["waiting"], "waiting for a channel", "waiting for a channel"),
                                              _lines.part(st["kept_edits"], "kept as you edited it", "kept as you edited them"),
-                                             _lines.part(st["too_few"], "not written", "not written", "(fewer than 2 new facts: nothing new = no message)"),
+                                             _lines.part(st["too_few"], "not written", "not written", "(too few usable facts: nothing new = no message)"),
                                              _lines.part(st["resting"], "resting", "resting", "(their wave is over)"),
                                              _lines.part(st["not_fit"], "not a fit", "not a fit", "(white-label vendors: no chain)"),
                                              _lines.part(st["skipped"], "skipped", "skipped"),

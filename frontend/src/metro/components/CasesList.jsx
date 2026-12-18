@@ -1,7 +1,7 @@
 // P8 (Oleh, 8 Dec): the IT Force cases list in Settings. The English description is the wording every message uses for the case (the
 // link goes on those words); an excluded case is never offered to the writer and never linked, and a page read does not bring it back.
 // Two pages of one client (or the same work for a near-identical client) are the SAME case: a lead never gets both.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Pill, card, input } from './ui.jsx'
@@ -51,11 +51,16 @@ export default function CasesList() {
   )
 }
 
+// P10 Part F 4 (18 Dec): Oleh's descriptions for #50, #61 and #23 never reached the database: the row saved ONLY on its Save button,
+// so text typed and left (Enter, Tab, a click elsewhere, a filter change or the list reloading) was dropped. Now a description is
+// saved when the field loses focus and on Enter; Esc puts the stored one back; a failed save says so and keeps the text.
 function Row({ c, onPatched }) {
   const [text, setText] = useState(c.description || '')
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
-  useEffect(() => { setText(c.description || '') }, [c.description])
+  const [saveMsg, setSaveMsg] = useState('')
+  const typing = useRef(false)
+  useEffect(() => { if (!typing.current) setText(c.description || '') }, [c.description])
   const patch = async (json, what) => {
     const r = await api(`/cases/${c.id}`, { method: 'PATCH', json })
     setAsking(false); setReason('')
@@ -63,6 +68,12 @@ function Row({ c, onPatched }) {
     return patchNotice(what, r)
   }
   const dirty = text.trim() !== (c.description || '')
+  const saveText = async () => {
+    if (!dirty || !text.trim()) return
+    setSaveMsg('Saving...')
+    try { await patch({ description: text.trim() }, 'Description saved'); typing.current = false; setSaveMsg('Saved') }
+    catch (e) { setSaveMsg(`Not saved: ${e.message}`) }
+  }
   return (
     <div data-testid="case-row" data-case={c.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) auto', gap: 12, padding: '8px 0',
       borderTop: '1px solid rgba(0,86,105,0.1)', opacity: c.excluded ? 0.7 : 1 }}>
@@ -74,12 +85,19 @@ function Row({ c, onPatched }) {
         </div>
       </div>
       <div>
-        <input style={input} value={text} onChange={(e) => setText(e.target.value)} aria-label={`English description of case ${c.id}`} data-testid="case-description"
-          placeholder="a short English description" />
+        <input style={input} value={text} onChange={(e) => { typing.current = true; setSaveMsg(''); setText(e.target.value) }}
+          onBlur={saveText}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); saveText() }
+            if (e.key === 'Escape') { typing.current = false; setText(c.description || ''); setSaveMsg('') }
+          }}
+          aria-label={`English description of case ${c.id}`} data-testid="case-description" placeholder="a short English description" />
         <div style={{ ...muted, marginTop: 3, display: 'flex', gap: 6, alignItems: 'center' }}>
-          {dirty ? <><Btn small onClick={() => patch({ description: text }, 'Description saved')} disabled={!text.trim()} data-testid="case-save">Save</Btn>
-            <Btn small kind="ghost" onClick={() => setText(c.description || '')}>Undo</Btn></>
+          {dirty ? <><Btn small onMouseDown={(e) => e.preventDefault()} onClick={saveText} disabled={!text.trim()} data-testid="case-save">Save</Btn>
+            <Btn small kind="ghost" onMouseDown={(e) => e.preventDefault()} onClick={() => { typing.current = false; setText(c.description || ''); setSaveMsg('') }}>Undo</Btn>
+            <span>saved when you leave the field or press Enter (Esc undoes)</span></>
             : c.description ? (c.description_source === 'edited' ? 'edited by you' : c.description_source === 'from the title' ? 'made from the title: check it' : 'written from the case page: check it') : 'no description yet'}
+          {saveMsg && <span data-testid="case-save-msg">{saveMsg}</span>}
         </div>
       </div>
       <div style={{ minWidth: 96, textAlign: 'right' }}>

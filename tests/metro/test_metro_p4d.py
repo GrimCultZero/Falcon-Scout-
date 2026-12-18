@@ -49,6 +49,7 @@ eng = create_engine(f"sqlite:///{tmp / 'scratch.db'}", connect_args={"check_same
 import db as app_db                             # noqa: E402
 app_db.Base.metadata.create_all(eng)
 
+from metro import endings as en  # noqa: E402
 from metro import chaincheck as cc             # noqa: E402
 from metro import chains as ch                 # noqa: E402
 from metro import db as mdb                    # noqa: E402
@@ -135,7 +136,7 @@ check(not cc.check_touch({"step": 1, "job": "hook", "channel": "email", "subject
 pr_style = w.style_rules_text()
 check(w.BRAD_EXAMPLE.split("\n\n")[1] in pr_style and "Hi Eric," in pr_style and "Hi Dana," in pr_style and "NEVER copy" in pr_style,
       "the prompt carries the Brad example and the Eric shapes as STYLE MODELS (never copied)")
-for rule_txt in ["THEY ARE THE EXPERTS", "No staged scenes", "not just X but Y", "at most ONCE in the whole chain", "crucial, vital, robust",
+for rule_txt in ["THEY ARE THE EXPERTS", "No staged scenes", "not just X but Y", "NO QUESTIONS on the agency line", "crucial, vital, robust",
                  "how their website is organised", "never \"a lot of\"", "SHORT PARAGRAPHS"]:
     check(rule_txt in pr_style, f"the prompt states the rule: {rule_txt}")
 
@@ -236,22 +237,22 @@ def stand_in(calls=None, angle="ok"):
         out = []
         for j in [a_ or b_ for a_, b_ in jobs]:
             if j == "li_hook":
-                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nYour plumbing work is the kind of trade account we know well. Google Ads brings in "
-                            "the urgent calls for local trades, in our experience. If a client wants it, we can take it on under your name. How do you handle it when one asks?"})
+                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nYour plumbing work is the kind of trade account we know well.\n\n"
+                            "If a client wants Google Ads and your team is full, we can take it on under your name."})
             elif j == "li_close":
-                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nYour roofing case study is the kind of account we take on. If "
-                            "search comes up for a roofing client, we can take it on. Worth a word?"})     # P9: the offer once per wave
+                out.append({"job": j, "subject": None, "body": f"Hi {first},\n\nLast note from me on this. If a home service account ever needs "
+                            "Google Ads hands, just reply here."})     # P10: the close
             elif j == "hook":
                 out.append({"job": j, "subject": "Google Ads for your home service clients", "body": (
-                    f"Hi {first},\n\nSaw that most of your client logos are home services: roofers, plumbers and HVAC companies. We've run Google Ads "
-                    "for repair businesses. Those accounts are quiet, then busy all at once. If search ever gets more than your team can carry, "
-                    "we could take it on under your name. Which of those clients asks about ads most often?\n\nArtem")})
+                    f"Hi {first},\n\nSaw that most of your client logos are home services: roofers, plumbers and HVAC companies. "
+                    "Those accounts are quiet, then busy all at once, and their Google Ads with them. When that happens and your team is full, "
+                    "we can take that Google Ads work on under your name.\n\nArtem")})
             elif j == "approach":
                 out.append({"job": j, "subject": None, "body": (
-                    f"Hi {first},\n\nYour roofing case study shows the kind of client we'd work for.\n\nYour clients only ever hear from you. Send us one account you're stretched on and we'll scope it.\n\nArtem")})   # P9: one call to action
+                    f"Hi {first},\n\nYour roofing case study shows the kind of client we know.\n\nSend us one account you'd like a hand with and we'll scope it.\n\nArtem")})   # P10: proof, one ask
             elif j == "value":
-                if "SECOND case of ours" in prompt:
-                    body = (f"Hi {first},\n\nOne more thought on your home service clients."      # P9: code puts THE case sentence in
+                if "second case of ours" in prompt:                # P10: the close; code keeps it if it holds, else its own wording
+                    body = (f"Hi {first},\n\nOne more thought on your home service clients."
                             f"\n\nIf a client ever needs more than your team has hours for, I'm here.\n\nArtem")
                 elif "practical Google Ads or SEO tip" in prompt:
                     body = (f"Hi {first},\n\nOne tip for a clinic: split brand and treatment searches into their own campaigns, so the budget goes "
@@ -274,20 +275,21 @@ with S() as s:
 by = {t["job"]: t for t in v["touches"]}
 check(r["written"] and [t["job"] for t in v["touches"]] == ["hook", "approach", "value"], f"ann: the agency email wave ({[t['job'] for t in v['touches']]})")
 pr = calls[0]
-check("practical Google Ads or SEO tip" not in pr and "SECOND case of ours" in pr, "the agency prompt has no tip job; Email 3 is the second case")
+check("practical Google Ads or SEO tip" not in pr and "second case of ours" in pr and "last note" in pr.lower(),
+      "the agency prompt has no tip job; Email 3 is the close, with the second case (P10 Part C 1)")
 check(by["approach"]["case"] and by["value"]["case"] and by["approach"]["case"]["id"] != by["value"]["case"]["id"],
       f"Email 3 carries a DIFFERENT matching case ({by['approach']['case']['title']} / {by['value']['case']['title']})")
-check(by["value"]["variant"] == "case2" and by["value"]["body"].rstrip().endswith(by["value"]["case"]["url"])
+check(by["value"]["variant"] == "close_case" and by["value"]["body"].rstrip().endswith(by["value"]["case"]["url"])
       and f"{by['value']['case']['title']}: {by['value']['case']['url']}" in by["value"]["body"], "the case line '<title>: <url>' stands under Email 3")
 check(sum(1 for t in v["touches"] if t["case"]) == 2, "at most one case link per email, never the same case twice in the wave")
 print("   flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in v["touches"] if t["checks"]], v["notes"].get("chain_flags"))
 check(v["notes"]["ok"] and v["status"]["state"] == "written", f"the agency wave passes every check ({v['status']['label']})")
 check(all(t["body"].count("\n\n") >= 3 for t in v["touches"]), "every email breathes (greeting, paragraphs, sign-off)")
 hook_paras = w.split_email(by["hook"]["text"])
-check(len(hook_paras) >= 3 and hook_paras[-1].endswith("?") and all(len(p.split()) <= w.PARA_MAX for p in hook_paras),
-      f"the hook email was split by code into {len(hook_paras)} short paragraphs, the question alone")
-check("delivery_hint" not in pr and ("this one, in your own words, and no other" in pr) and "Brad" in pr,
-      "P8 Part G 1: the approach gets ONE rotated delivery detail per lead; the prompt carries the examples")
+check(len(hook_paras) >= 3 and en.ENDING_RX.search(hook_paras[-1]) and "?" not in by["hook"]["text"] and all(len(p.split()) <= w.PARA_MAX for p in hook_paras),
+      f"the hook email was split by code into {len(hook_paras)} short paragraphs; P10: it ends on the ending line, no question")
+check("delivery_hint" not in pr and "PROOF, not a second pitch" in pr and "Brad" in pr,
+      "P10 Part F 3: the approach is the proof (fact, case, one ask), never a second pitch; the prompt carries the examples")
 
 # connected (LinkedIn first + email wave): three matching cases = L2, the approach and Email 3 each a different one
 with S() as s:
@@ -307,15 +309,15 @@ with S() as s:
         s.delete(c)
     s.commit()
     ctx = ch.wave_context(s, s.get(mdb.MetroLead, cat), s.get(mdb.MetroCampaign, CAMP))
-check(ctx["value_kind"] == "fact" and "value" in ctx["fact_for"] and ctx["fact_for"]["value"].kind == "team_size",
-      f"one case only: Email 3 takes the next unused fact ({ctx['value_kind']})")
+check(ctx["value_kind"] == "close" and "value" not in ctx["fact_for"],
+      f"P10 Part C 1: one case only: Email 3 is the plain close, no fact ({ctx['value_kind']})")
 with S() as s:
     for h in s.query(mdb.MetroHook).filter(mdb.MetroHook.company_id == A3, (mdb.MetroHook.kind == "team_size") | mdb.MetroHook.fact.like("%plumbing company%")).all():
         s.delete(h)
     s.commit()
     ctx = ch.wave_context(s, s.get(mdb.MetroLead, cat), s.get(mdb.MetroCampaign, CAMP))
     prompt_cb = ch.build_prompt(s, s.get(mdb.MetroLead, cat), s.get(mdb.MetroCampaign, CAMP), ctx)
-check(ctx["value_kind"] == "callback" and "comes back to the angle in new words" in prompt_cb, "no case and no fact left: a callback to the angle")
+check(ctx["value_kind"] == "close" and "Last note" in prompt_cb or "last note" in prompt_cb.lower(), "P10: no case and no fact left: still the close")
 
 # a fact about how their site is organised is never recited (Eric's approach fact on the copy: "filed under Paid Media")
 lay = mdb.MetroHook(id=901, fact="They publish a Family law SEO case study filed under Paid Media alongside a Google ads case study.",
@@ -335,9 +337,8 @@ check("lesson" in rules(mail("One tip: add negatives like jobs and salary to eve
 check("number" in {f["rule"] for f in cc.check_touch({"step": 3, "job": "value", "channel": "email", "subject": "x y", "body": mail("That account grew 40 percent."),
                                                       "hook_ids": []}, lead_first="Zak", hooks={}, used_elsewhere=set(), segment="agency", allowed_numbers=set())},
       "a number in the agency Email 3 is checked (an invented result), no longer 'numbers free'")
-check("Then the CASE sentence given in the message's CASE line, word for word" in w.agency_value_job("case2", "X")
-      and "Here's another one of ours" in w.agency_value_job("case2", "X"),
-      "P8 Part B / P9: the Email 3 job names the case once, in THE case sentence, never first; never 'Here's another one of ours'")
+check("second case of ours as plain evidence" in w.agency_value_job("close_case", "X") and "One more thought" in w.agency_value_job("close_case", "X"),
+      "P10 Part C 1 / H 1: the Email 3 job is the close naming the case plainly; never 'One more thought'")
 
 # ═════════════ E. the angle note is a note ═════════════
 with S() as s:

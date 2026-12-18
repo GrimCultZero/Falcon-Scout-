@@ -253,11 +253,13 @@ check(pv[0]["not_usable"] and "no bridge" in pv[0]["not_usable"] and pv[1]["not_
 
 # ═════════════ B 2. the offer once per wave, no sentence twice ═════════════
 res = wave(KOBY, jobs=("li_hook", "li_close"), channel="linkedin", cases_=(HOMES, None))
-check({"repeat_sentence", "offer_repeat"} <= chain_rules(res), f"Koby's L2 and L3 say the same offer sentence ({sorted(chain_rules(res))})")
+# P10 Part C 1: L3 is the close, so its offer again is close_repeat (the close restates the wave's offer)
+check({"repeat_sentence", "close_repeat"} <= chain_rules(res), f"Koby's L2 and L3 say the same offer sentence ({sorted(chain_rules(res))})")
 res = wave(BRIAN, jobs=("li_hook", "li_close"), channel="linkedin")
-check({"repeat_sentence", "offer_repeat"} <= chain_rules(res), f"Brian's L2 and L3 too ({sorted(chain_rules(res))})")
+check({"repeat_sentence", "close_repeat"} <= chain_rules(res), f"Brian's L2 and L3 too ({sorted(chain_rules(res))})")
 res = wave(ATAK, jobs=("hook", "approach", "value"), cases_=(None, HOMES, None))
-check("offer_repeat" in chain_rules(res) and "steps 1, 2, 3" in " ".join(f["text"] for f in res["chain"]), "David's wave says the offer in all three emails")
+check({"offer_repeat", "close_repeat"} <= chain_rules(res) and "steps 1, 2" in " ".join(f["text"] for f in res["chain"]),
+      "David's wave says the offer in all three emails (P10: Emails 1-2 offer_repeat, Email 3 close_repeat)")
 res = wave(BRAD, jobs=("hook", "approach", "value"), cases_=(None, FRIDGE, STORE))
 check("offer_repeat" in chain_rules(res), "Brad's wave says it in Email 1 and Email 2")
 check(claims.same_sentence("We can be your behind-the-scenes Google Ads and SEO team, under your name.",
@@ -267,9 +269,9 @@ check(claims.same_sentence("We can be your behind-the-scenes Google Ads and SEO 
 OK_WAVE = [mail("Your case studies include moving clients such as Oakline Moving and Lakeside Movers.",
                 "When several of them need Google Ads at once, we can be your behind-the-scenes team, under your name.",
                 "How do you handle it today?", first="Brad"),
-           mail("You're hiring a PPC specialist.", "Until that hire is in, we can carry part of those accounts.",
+           mail("You're hiring a PPC specialist.",                    # P10 Part F 3: Email 2 is the proof, never the offer again
                 f"{caseid.case_sentence(FRIDGE, 'ppc')}", "Send us one account you're stretched on and we'll scope it.", first="Brad"),
-           mail("One more thought on your moving clients.", "If one of them ever needs more Google Ads than your team can carry, I'm here.", first="Brad")]
+           mail("Last note from me on this. If a moving account ever needs a hand with Google Ads, just reply here.", first="Brad")]
 res = wave(OK_WAVE, jobs=("hook", "approach", "value"), cases_=(None, FRIDGE, None), hooks=[(4,), (6,), ()], niche="home services",
            client_niches=["home services"], service="ppc")
 p9_hits = [f["text"] for f in res["chain"] if f["rule"] in P9_WAVE] + [f["text"] for v in res["by_step"].values() for f in v if f["rule"] in P9]
@@ -411,7 +413,7 @@ def model(text_for):
 
 ANSWER = {"hook": mail("Your case studies include moving clients such as Oakline Moving and Lakeside Movers.",
                        "When several of them need Google Ads at once, we can be your behind-the-scenes team, under your name.", "How do you handle it today?", first="Bram"),
-          "approach": mail("You're hiring a PPC specialist.", "Until that hire is in, we can carry part of those accounts.",
+          "approach": mail("You're hiring a PPC specialist.",
                            "Send us one account you're stretched on and we'll scope it.",
                            f"Google Ads for {caseid.wording(FRIDGE)} took conversions up 1405%.", first="Bram"),
           "value": mail("One more thought on your HVAC clients.", "If one of them ever needs more Google Ads than your team can carry, I'm here.", first="Bram")}
@@ -437,7 +439,7 @@ flags += [(0, f["rule"], f["text"]) for f in v["notes"].get("chain_flags") or []
 check(r["written"] and not flags, f"the written chain passes every P9 check ({flags})")
 print("   all flags:", [(t["step"], [f["text"] for f in t["checks"]]) for t in v["touches"] if t["checks"]], v["notes"].get("chain_flags"))
 
-check(ch.CHECKS_VERSION == 4, "CHECKS_VERSION 4: every stored chain is checked again by the P9 rules at the next start")
+check(ch.CHECKS_VERSION >= 4, "CHECKS_VERSION 4+: every stored chain is checked again by the P9 rules at the next start (P10: 5)")
 
 print("\n" + ("ALL PASS" if not bad else f"{bad} FAILED"))
 sys.exit(1 if bad else 0)

@@ -575,6 +575,8 @@ DEFAULT_SETTINGS = {
     "shortlist_min_fit": 50,
     # P6 Part A: the rest between waves (60-90 days) and the yearly limit (METRO_PLAN Phase 6)
     "rest_days": 75,
+    # P10 Part G 1: who the messages come from (the intro says the sender RUNS IT Force); "<full name>, <role>", edited in Settings
+    "sender": "Artem Yatsuk, CEO",
     "schema_version": SCHEMA_VERSION,
 }
 SECRET_SETTINGS = ("pagespeed_api_key",)                      # entered by Oleh in Settings; never returned by GET /metro/settings

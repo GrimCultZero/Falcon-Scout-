@@ -51,6 +51,7 @@ eng = create_engine(f"sqlite:///{tmp / 'scratch.db'}", connect_args={"check_same
 import db as app_db                             # noqa: E402
 app_db.Base.metadata.create_all(eng)
 
+from metro import endings as en  # noqa: E402
 from metro import caseid, caselist, cases, claims  # noqa: E402
 from metro import chains as ch                 # noqa: E402
 from metro import db as mdb                    # noqa: E402
@@ -168,7 +169,8 @@ ZAK3 = mail("Your store clients keep growing, so I thought one more project of o
             "Here's another one of ours: an online cosmetics store.", first="Zak")
 r3 = rules(ZAK3, job="value", case=cos, niche="e-commerce", client_niches=["e-commerce"])
 check({"self_narration", "filler", "case_twice_msg"} <= r3, f"Zak's Email 3: self-narration, a filler, and the case announced twice ({sorted(r3)})")
-ONCE = mail("One more thought on your store clients.", "We ran SEO for an online cosmetics store; organic traffic grew 92%.", "If SEO comes up with one of your stores, I'm happy to look at it with you.", first="Zak")
+# P10 Part C 1 / H 1: Email 3 is the close; a second case is named plainly, close to their clients' work; never "One more thought"
+ONCE = mail("Last note from me. We also ran SEO for an online cosmetics store, close to your store work. If one of your stores ever needs more SEO hands, just reply here.", first="Zak")
 ro = rules(ONCE, job="value", case=cos, niche="e-commerce", service="seo", client_niches=["e-commerce"])
 check(ro == set(), f"the task's example shape passes: one sentence, the words, one fact; P9: after a plain line, never as the opener ({sorted(ro)})")
 
@@ -182,7 +184,7 @@ check("service_mix" in rules(mail("We run Google Ads for stores. Rankings and ba
 ERIC = "We've run SEO for legal businesses. On the ads side, clicks are expensive. Most of our effort goes into keeping spend on the case types a firm actually takes."
 re_ = rules(mail(H[1]["fact"].replace("Their", "Your"), ERIC), hooks=[1], niche="legal", client_niches=["legal"])
 check({"unbacked", "two_services"} <= re_, f"Eric's email: no legal Google Ads case (D 1) and two services (E 6) ({sorted(re_)})")
-re_ = rules(mail("Noticed your client logos include several law firms.", "We've run SEO for legal businesses.", "Which of those firms asks about SEO?"),
+re_ = rules(mail("Noticed your client logos include several law firms.", "We've run SEO for legal businesses.", en.ending(0, service="seo")),
             hooks=[1], niche="legal", service="seo", client_niches=["legal"])
 check(re_ == set(), f"Eric's SEO-only version passes ({sorted(re_)})")
 
@@ -192,14 +194,14 @@ RYAN1 = mail("Noticed your client logos include several law firms, Mithoff Law a
 rr = rules(RYAN1, hooks=[1], niche="legal", client_niches=["legal"], service="seo")
 check({"two_industries", "dangling_too", "unbacked"} <= rr, f"Ryan's Email 1 fails: opens on law firms, then talks about SaaS; 'too' refers to nothing ({sorted(rr)})")
 rr = rules(mail("Noticed your client logos include several law firms, Mithoff Law and Thiessen Law Firm among them.", "We've run SEO for law firms.",
-                "If one of those firms needs SEO, we can take that work on under your name.", "How do you handle it today?", first="Ryan"),
+                "If one of those firms needs SEO, we can take that work on under your name.", en.ending(0, service="seo"), first="Ryan"),
            hooks=[1], niche="legal", client_niches=["legal"], service="seo")
 check(rr == set(), f"the same email written around law firms passes ({sorted(rr)})")
 check("case_fit" in rules(mail("Your 4x ROAS for Texas Mattress Makers is a strong result.", "We ran SEO for an online game boosting service; growth since we started +181%."), hooks=[2], case=C[64],
                           niche="e-commerce", client_niches=["e-commerce"]), "Ryan's Email 2: a gaming SEO case under a paid search fact about a retailer does not fit")
 check("two_services" in rules(mail("When that kind of paid search work stacks up next to your SEO, we can carry part of it.")), "a bridge sentence that drags in the other service is caught")
 ZAK1 = ["You work with e-commerce clients like Feltman's Hotdogs.", "We've run SEO for online stores. We can add SEO for your clients under your name.",
-        "In store ad accounts, we find most of the work sits in the product feed and Shopping.", "How do you handle it when a store client asks about SEO?"]
+        "In store ad accounts, we find most of the work sits in the product feed and Shopping.", en.ending(0, service="seo")]   # P10: message 1 ends on the ending
 kw = dict(hooks=[6], niche="e-commerce", service="seo", client_niches=["e-commerce"], gap=True)
 z = rules(mail(*ZAK1), **kw)
 check("two_services" in z, f"Zak's Email 1: the Google Ads tip in an SEO email fails E 6 ({sorted(z)})")
@@ -248,9 +250,9 @@ check(any(f["rule"] == "case_repeat" and "steps 2, 3" in f["text"] for f in res[
 res = wave(mail("One of your case studies is for a plumber.", fr), jobs=("approach",), hooks=((),), cases_=(C[30],), earlier={IDENT[11]: [(1, 2)]}, niche="home services",
            client_niches=["home services"], service="ppc")
 check(any(f["rule"] == "case_repeat" for f in res["chain"]), f"the cross-wave ledger: the other refrigerator page was linked in wave 1 ({[f['text'] for f in res['chain']]})")
-res = wave(mail("Noticed your client logos include several law firms.", "We've run SEO for law firms.", "Who looks after SEO for them today?"),
+res = wave(mail("Noticed your client logos include several law firms.", "If one of those firms needs SEO, we can take that work on under your name.", en.ending(0, service="seo")),
            mail("Thiessen Law Firm is on your client page.", f"We ran SEO for {C[29]['description']}; traffic grew 138%.", "Your clients only ever see your name.", "Would one firm be a good place to start?"),
-           mail("If SEO comes up with one of those firms, I'm happy to look at it with you."), cases_=(None, C[29], None), hooks=((1,), (), ()), niche="legal", client_niches=["legal"], service="seo")
+           mail("Last note from me on this. If one of those firms ever needs more SEO hands, just reply here."), cases_=(None, C[29], None), hooks=((1,), (), ()), niche="legal", client_niches=["legal"], service="seo")
 check(res["chain"] == [] and all(not v for v in res["by_step"].values()), f"a clean chain passes every P8 check ({res})")
 
 # ── G. the scan of 15 Dec
@@ -293,7 +295,7 @@ check("hedged_claim" in rules(mail("We've run Google Ads or SEO for legal busine
 
 
 def sub(x, **k):
-    return rules(mail("Plain words."), subject=x, **k)
+    return rules(mail("Plain words."), subject=x, job="approach", **k)
 
 
 check("subject" in sub("More real estate work from US") and "subject_case" in sub("Your Hotel clients"), "G 12: 'from US' and Title Case subjects are caught")
@@ -305,7 +307,8 @@ check(caseid.pick_case(ROWS + [us], {**IDENT, 900: "c900"}, "real estate", "ppc"
 check(not cases.english_url(C[26]["url"]) and cases.english_url(C[30]["url"])
       and "case_url" in rules("Hi Sam,\n\nWe ran SEO for a food truck builder in California.", job="li_hook", channel="linkedin", case=C[26], niche="b2b"), "G 14: a transliterated address is caught on LinkedIn")
 check(not caseid.fits(C[26], "e-commerce", "seo")[0] and not caseid.fits(C[76], "entertainment", "ppc")[0] and not caseid.fits(C[29], "saas / tech", "seo")[0]
-      and not caseid.fits(C[74], "food & beverage", "seo")[0] and caseid.fits(C[29], "legal", "seo")[0], "G 15: the misfits of the scan (food truck, balloons, legal for SaaS, a coffee chain for brands) never fit")
+      and caseid.fits(C[74], "food & beverage", "seo")[0] and caseid.fits(C[29], "legal", "seo")[0],
+      "G 15: the misfits of the scan (food truck, balloons, legal for SaaS) never fit; P10 Part F 2: the coffee chain (#74, its sectors name food & beverage) now fits food brands")
 sel = {"ok": True, "title": "Link Building Services", "services": ["White Label Link Building Service", "Outreach"] + [f"s{i}" for i in range(8)], "geo_phrases": ["Trusted by 500+ agencies & 1,000+ businesses"]}
 check("500+ agencies" in (claims.white_label_vendor(sel) or ""), "G 6: Selfcraft (trusted by 500+ agencies) is a vendor TO agencies")
 check(claims.white_label_vendor({"ok": True, "title": "White Label SEO for agencies"}) and not claims.white_label_vendor({"ok": True, "title": "SEO agency in Austin", "services": ["SEO", "PPC", "White label SEO", "Web"]})
@@ -361,8 +364,8 @@ with S() as s:
     linked = [c["id"] for c in ctx["case_for"].values() if c]
     check(ctx["wave_niche"] == "home services" and len(linked) == 1 and linked[0] in (11, 30), f"Brad: ONE refrigerator case in the wave, never both pages ({linked})")
     link_id = linked[0]
-HOME_MAILS = {"hook": mail("Noticed your client logos include three roofers and two HVAC companies.", "We've run Google Ads for home services businesses. We can take that work on under your name.",
-                           "Who looks after ads for them today?", first="Brad"),
+HOME_MAILS = {"hook": mail("Noticed your client logos include three roofers and two HVAC companies.", "We can take that Google Ads work on under your name.",
+                           "Who looks after ads for them today?", first="Brad"),   # P10: code drops the question and puts the ending
               "approach": mail("The plumbing company in your case studies is the kind of account we'd work on.", f"We ran Google Ads for {C[link_id]['description']}.",
                                "Send us one client and we'll scope it.", first="Brad"),   # P9: one call to action
               "value": mail("You hired a paid media lead in October.", "If one of your accounts ever needs more hours than the team has, I'm happy to look at it with you.", first="Brad")}
