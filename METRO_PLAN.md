@@ -385,3 +385,11 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
     builds ("conversions grew 85%", "about 15x"), before the call to action, never the opener; no store case for a service niche; no
     niche from one title; the LinkedIn link on its own last line; "Rewrite chain" on the Review chains card (R). Details: DESIGN.md
     25, "How P9 built it".
+
+39. (Oleh, 18 Dec) The last message of every wave (Email 3 / L3) is a short close with NO new fact (2-3 sentences, one easy
+    reply, rotated hand-made variants). A wave needs 2 usable facts (messages 1-2). The strongest founder-background fact opens
+    message 1. Supersedes P6 Part A's "E3: short close on a fact".
+
+40. (Oleh, 18 Dec) No probing closing questions ("How do you handle it when ..."). Message 1 ends with a warm line plus an offer
+    to send case studies and a sample of our reporting; message 2 keeps one ask (scope one account / pilot audit); the last
+    message is the short close (39).
