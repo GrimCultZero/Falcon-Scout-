@@ -145,10 +145,18 @@ def record_inbound(s: Session, lead: MetroLead, *, channel: str, kind: str, mess
     elif kind == "bounce":
         if lead.email:
             ent = [{"kind": "email", "value": lead.email, "reason": f"hard bounce {detail}".strip()}]
+            # P11 Part B (DevScout 35b): "Message blocked" = the receiving server refuses us: the whole DOMAIN stops, every campaign
+            from . import bounces
+            bk = bounces.bounce_kind(snippet)
+            dom = bounces.company_stop_domain(bk, lead.email)
+            if dom:
+                ent.append({"kind": "domain", "value": dom, "reason": "domain blocks our mail (Message blocked)"})
+                did["domain_stopped"] = dom
             add_entries(s, ent, source="metro bounce", strength="hard")
             _harden(s, ent)
             lead.email_status = "invalid"
             did["suppressed_address"] = lead.email
+            did["bounce_kind"] = bk
     s.add(MetroReply(lead_id=lead.id, channel=channel, kind=kind, received_at=received_at or utcnow(), message_id=message_id,
                      snippet=(snippet or "")[:1000], stopped_json=__import__("json").dumps({**(stopped or {}), "tag": tag, "detail": detail, **extra}, ensure_ascii=False)))
     s.flush()
@@ -202,7 +210,7 @@ def sweep_mailbox(s: Session, m: MetroSender, *, transport=None, now: datetime |
                                received_at=p["at"], detail=c.get("code") or "")
         else:
             r = record_inbound(s, lead, channel="email", kind=kind, message_id=p["message_id"],
-                               snippet=triage.fresh_text(p["text"])[:600] if kind != "bounce" else p["text"][:400],
+                               snippet=triage.fresh_text(p["text"])[:600] if kind != "bounce" else p["text"][:1000],
                                tag=c.get("tag"), received_at=p["at"], detail=c.get("code") or c.get("why") or "",
                                from_name=parseaddr(p["from"])[0] or None, from_addr=p["from_addr"])
         if not r.get("duplicate"):

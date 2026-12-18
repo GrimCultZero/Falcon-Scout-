@@ -37,7 +37,7 @@ from ..gate import today as kyiv_today
 from ..suppression import is_suppressed
 from ..holidays import lead_is_canadian
 from ..writing import add_working_days
-from . import journal, mailboxes, render
+from . import bounces, journal, mailboxes, render
 from . import transport as tr
 
 MIN_DAYS_BETWEEN = 2            # DevScout (26 Nov, Task 50 item 8): never less than 2 calendar days after the last email to a person
@@ -106,6 +106,8 @@ def suppression_reason(s: Session, lead: MetroLead, company: MetroCompany | None
     hits = [h for h in is_suppressed(s, email=lead.email, member_id=lead.member_id, profile_url=lead.profile_url,
                                      domain=(company.domain if company else None), company=(company.name if company else lead.company_name))
             if (h.get("strength") or "hard") == "hard"]
+    if not hits and lead.email and company and company.domain and bounces.domain_of(lead.email) != (company.domain or "").lower():
+        hits = [h for h in is_suppressed(s, email=lead.email) if (h.get("strength") or "hard") == "hard"]
     return f"suppressed ({hits[0]['kind']}: {hits[0].get('reason') or 'never contact'})" if hits else None
 
 
@@ -285,11 +287,16 @@ def preflight(s: Session, mc: MetroMailCampaign, rows: list[dict] | None = None)
     no_addr = len({r["lead_id"] for r in rows if r["status"] == "blocked" and ("address" in r["reason"] or "catch-all" in r["reason"])})
     if no_addr:
         lines.append({"level": "warn", "text": f"{no_addr} leads without a sendable address (skipped)."})
+    br = bounces.bounce_rate(s, mc)                           # P11 Part B (DevScout 35c, 35d)
+    if br["over"]:
+        lines.append({"level": "warn" if br["overridden"] else "bad", "key": "bounce_rate",
+                      "text": br["text"] + (f' "{bounces.OVERRIDE_LABEL}" was pressed; a new bounce stops it again.' if br["overridden"] else "")})
+    lines.extend(bounces.quality(s, rows))
     unc = sum(1 for r in rows if r["status"] == "unconfirmed")
     if unc:
         lines.append({"level": "warn", "text": f"{unc} unconfirmed sends: check the mailbox's Sent folder by hand; they are never retried."})
     return {"lines": lines, "ok": not any(x["level"] == "bad" for x in lines), "test_mode": tm, "cap": cap.get("cap", 0), "cap_left": left,
-            "due": len(due)}
+            "due": len(due), "bounce_rate": br}
 
 
 # ───────────────────────── the send run (one at a time, in the background) ─────────────────────────
@@ -397,6 +404,9 @@ def run(mc_id: int, *, touch_ids: list[int] | None = None, test_to: str | None =
                 g = gate(s, mc)
                 if not g["ok"]:
                     raise Refused(g["reason"])
+                br = bounces.bounce_rate(s, mc)     # P11 Part B (DevScout 35c): more than 5% of the last 50 bounced = no send (button and scheduler)
+                if br["blocks"]:
+                    raise Refused(br["text"] + f' Press "{bounces.OVERRIDE_LABEL}" only after cleaning it.')
             limit = max(1, min(HARD_MAX_PER_RUN, int(max_per_run or mc.max_per_run or get_setting(s, "email_max_per_run", 10) or 10)))
             today = kyiv_today()
             rows = campaign_rows(s, mc, today)
@@ -444,6 +454,10 @@ def run(mc_id: int, *, touch_ids: list[int] | None = None, test_to: str | None =
                 if not render.valid_address(to_addr):
                     results.append({**base, "status": "skipped", "reason": "the address is not valid"})
                     continue
+                if not test_to and made > 0 and bounces.bounce_rate(s, mc)["blocks"]:   # 35c: a bounce found during the run stops it
+                    error = "stopped: " + bounces.bounce_rate(s, mc)["text"]
+                    results.append({**base, "status": "skipped", "reason": "the bounce rate passed 5% during this run"})
+                    break
                 cap = mailboxes.cap_today(cfg, today)["cap"]
                 if used_24h(s, m.id) >= cap:
                     cap_reached = True
