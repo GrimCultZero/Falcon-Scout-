@@ -154,5 +154,82 @@ check("pronoun" not in rules(mail("While that takes your team's hours, we can ca
 check(all("their team" not in v and "their name" not in v for v in ch.AGENCY_BRIDGE.values()) and "your" in w.role_words("ppc")
       and all("they're" not in x for x in w.OFFER_HINTS), "A2: the bridges, the role and the asks in the prompt speak to the reader ('your team')")
 
+
+# ═════════════ Part B. Oleh's review of Tim's chain (Right Rudder Marketing) ═════════════
+from types import SimpleNamespace                # noqa: E402
+from metro import holidays                       # noqa: E402
+from metro.mail import sender as msend           # noqa: E402
+
+# B 1: the holidays. Tim's wave started Fri 18 Dec 2026: Email 2 (working day 4) was Thu 24 Dec, Email 3 (working day 9) Thu 31 Dec
+steps = w.email_wave_steps()
+d = w.step_dates(steps, "2026-12-18")
+check([d[1], d[2], d[3]] == ["2026-12-18", "2026-12-28", "2027-01-06"],
+      f"B1: Tim's wave from Fri 18 Dec: Email 2 Mon 28 Dec (not Thu 24), Email 3 Wed 6 Jan (not Thu 31) ({d})")
+check(w.add_working_days("2026-12-23", 1) == "2026-12-28" and w.add_working_days("2026-12-24", 0) == "2026-12-28"
+      and w.add_working_days("2026-12-30", 1) == "2027-01-04", "B1: 24-26 Dec and 31 Dec-1 Jan are skipped; a send ON one moves to the next working day")
+check(w.add_working_days("2026-11-25", 1) == "2026-11-30" and w.add_working_days("2026-11-26", 0) == "2026-11-30",
+      "B1: Thanksgiving (Thu 26 Nov 2026) and the Friday after")
+check(w.add_working_days("2026-05-22", 1) == "2026-05-26" and w.add_working_days("2026-09-04", 1) == "2026-09-08"
+      and w.add_working_days("2028-07-03", 1) == "2028-07-05" and w.add_working_days("2027-07-02", 1) == "2027-07-05",
+      "B1: Memorial Day (25 May 2026), Labor Day (7 Sep 2026), 4 July (Tue 2028); a holiday on a weekend adds no day off (Mon 5 Jul 2027 is a working day)")
+check(w.add_working_days("2026-06-30", 1) == "2026-07-01" and w.add_working_days("2026-06-30", 1, canada=True) == "2026-07-02",
+      "B1: Canada Day (Wed 1 Jul 2026) only for a Canadian lead")
+check(holidays.canadian("Toronto, Ontario, Canada") and holidays.canadian(None, "Canada") and not holidays.canadian("Denver, Colorado", "United States"),
+      "B1: a lead in Canada (location or company country)")
+# the scheduler: the first email of a wave due on 24 Dec goes on Mon 28 Dec; the LinkedIn wizard and the cards use the same function
+t1 = SimpleNamespace(id=1, step=1, status="draft", sent_at=None)
+check(msend.due_date({1: {"step": 1, "day": 0, "wd": 0}}, t1, [t1], [], "2026-12-24") == "2026-12-28",
+      "B1: the email scheduler moves a send due on Christmas Eve to Monday 28 Dec")
+check(ch.touch_dates({"plan": {"steps": steps}}, [], "2026-12-18")[2]["date"] == "2026-12-28", "B1: the dates on the cards skip the holidays too")
+t2 = SimpleNamespace(id=2, step=2, status="draft", sent_at=None)
+sent1 = SimpleNamespace(id=1, step=1, status="sent", sent_at=datetime(2026, 6, 24, 9, 0))
+check(msend.due_date({1: {"step": 1, "day": 0, "day_unit": "working"}, 2: {"step": 2, "day": 5, "day_unit": "working"}}, t2, [sent1, t2], [], "2026-06-25", canada=True)
+      == "2026-07-02", "B1: a Canadian lead's next email skips Canada Day (sent Wed 24 Jun + 5 working days = Thu 2 Jul, not Wed 1 Jul)")
+
+# B 2: the offer said in near-identical words in all 3 emails (Tim's wave as written, client names made up)
+TIM = [mail("Saw that Right Rudder Marketing's client logos include flight schools like Skyway Flight and Blue Field Aviation.",
+            "We can take on Google Ads and SEO for clients like those when your team is full, as your behind-the-scenes team, under your name.",
+            "We've run SEO for schools.", "How do you handle it when several of those clients want more search work at the same time?", first="Tim"),
+       mail("Was reading about Mesa Flight Academy going from 22 to 53 inquiries a month from form fills and phone calls.",
+            "We can take on Google Ads and SEO for accounts like that one when your team is full.",
+            "You keep the client relationship and the strategy; we do the hands-on work in the account.",
+            "We ran SEO for an English language school; it grew 155% since we started.",
+            "Send us one account that needs more than your team has hours for, and we'll scope it.", first="Tim"),
+       mail("You describe yourself as a pilot who runs the digital marketing agency for flight schools.",
+            "When one of those schools needs more Google Ads and SEO capacity than your team has, send it our way and we'll take the work from there.",
+            first="Tim")]
+res = wave(TIM, jobs=["hook", "approach", "value"], cases_=[None, SCHOOL, None], hooks=[(1,), (), (2,)],
+           subjects=["Google Ads and SEO for your Flight school clients", "", "Right Rudder Marketing and Flight schools"],
+           niche="education", client_niches=["education"], company="Right Rudder Marketing", proper={"Tim", "Skyway Flight", "Blue Field Aviation"})
+cr = chain_rules(res)
+check("offer_repeat" in {f["rule"] for f in res["chain"]}, f"B2: Tim's Emails 1 and 2 both offer ('we can take on ... when your team is full'): offer_repeat")
+check("close_repeat" in cr, "B2 / H2: Email 3 says the offer again in the wave's words ('more ... than your team has'): close_repeat")
+check({"we can take on", "when your team is full"} <= claims.offer_shapes(TIM[0]) and "more than your team has" in claims.offer_shapes(TIM[2]),
+      "B2: the offer's shapes: 'we can take on', 'when your team is full', 'more ... than your team has'")
+check(not claims.offer_shapes(mail("Saw that your client logos include flight schools.", "Send us one account you're stretched on and we'll scope it.")),
+      "B2: an ask ('Send us one account ...') is not the offer")
+# B 3: the case result names its metric
+check(caseid.case_sentence(SCHOOL, "seo") == "We ran SEO for an English language school; organic traffic grew 155% since we started.",
+      f"B3: #77's growth names the metric stored before it ({caseid.case_sentence(SCHOOL, 'seo')})")
+check(caseid.result_phrase({"results": [{"label": "Growth since the start of work", "value": "+155%"}], "service_tags": ["SEO"]}) is None,
+      "B3: a growth with no metric before it: no number at all")
+check("case_metric" in rules(TIM[1], job="approach", case=SCHOOL, niche="education", client_niches=["education"]),
+      "B3: 'it grew 155%' is caught")
+# B 4: subjects in Title Case
+props = w.proper_words(H[1]["fact"].replace("Skyway Flight, Blue Field Aviation and Mesa Flight Training", "Skyway Flight, Blue Field Aviation and Mesa Flight Training")) | {"Right Rudder Marketing", "Tim"}
+check(w.subject_case("Google Ads and SEO for your Flight school clients", props) == "Google Ads and SEO for your flight school clients"
+      and w.subject_case("Right Rudder Marketing and Flight schools", props) == "Right Rudder Marketing and flight schools"
+      and w.subject_case("Skyway Flight and your other accounts", props) == "Skyway Flight and your other accounts",
+      "B4: code lower-cases common nouns after the first word ('flight' is written in lower case in the fact) and keeps names whole")
+check("subject_case" in cr, "B4: the check catches Tim's two subjects")
+r_ok = msg(mail("x"), subject="Right Rudder Marketing and flight schools", job="value", company="Right Rudder Marketing", proper=props)
+check("subject_case" not in {f["rule"] for f in r_ok}, "B4: the company's own name keeps its capitals")
+# B 5 is superseded by Part E 4 (no closing question at all)
+# B 6: a thin proof line: "We've run SEO for schools." with the English language school linked in Email 2
+check("thin_proof" in cr, "B6: 'We've run SEO for schools.' is caught (say it in the case's words or leave it to the case sentence)")
+res2 = wave([TIM[0].replace("We've run SEO for schools.", "We've done SEO for an English language school."), TIM[1]], jobs=["hook", "approach"],
+            cases_=[None, SCHOOL], niche="education", client_niches=["education"])
+check("thin_proof" not in chain_rules(res2), "B6: the same line in the case's words passes")
+
 print("\n" + ("ALL PASS" if not bad else f"{bad} FAILED"))
 sys.exit(1 if bad else 0)

@@ -261,16 +261,29 @@ _RESULT_LABEL = [(re.compile(r"^(?:purchase )?conversions?$", re.I), "conversion
                  (re.compile(r"^views$", re.I), "store page views"), (re.compile(r"^leads$", re.I), "leads")]
 
 
+SINCE = " since we started"
+
+
 def case_result(c: dict) -> str | None:
     """One result from the case page a message may state ("conversions +1405%"): growth in a percentage under a plain English
-    label (conversions, traffic, revenue, orders, ROAS ...); never money, a cost, a rate or a ranking count."""
+    label (conversions, traffic, revenue, orders, ROAS ...); never money, a cost, a rate or a ranking count.
+    P10 Part B 3 (Oleh, 18 Dec: "it grew 155% since we started": it = what?): a "growth since the start of work" result names the
+    metric of the result stored before it ("Traffic 3406", then "Growth since the start of work +155%" = "organic traffic ... since
+    we started" on an SEO case); with no metric before it, it is not stated at all (no metric name, no number)."""
+    metric = None
     for r in c.get("results") or []:
         lab, val = str(r.get("label") or "").strip(), str(r.get("value") or "").strip()
+        name = next((n for rx, n in _RESULT_LABEL if rx.search(lab)), None)
+        if name == "growth since we started":
+            name = (metric + SINCE) if metric else None
+        elif name:
+            metric = name
         if "%" not in val or _MONEY.search(lab + " " + val) or re.search(r"[^\x00-\x7f]", lab + val) or val.startswith("-"):
             continue
-        name = next((n for rx, n in _RESULT_LABEL if rx.search(lab)), None)
         if not name or (name != "ROAS" and not val.startswith("+")):
             continue
+        if name.startswith("traffic") and (cases.case_services(c) & {"ppc", "seo"}) == {"seo"}:
+            name = "organic " + name             # the traffic an SEO case grew is organic traffic
         v = val.replace(",", ".").replace(" ", "")
         return f"{name} {v}"
     return None
@@ -281,8 +294,8 @@ SERVICE_DONE = {"ppc": "ran Google Ads", "seo": "ran SEO", "social": "ran social
 
 # P9 Part B 5 (16 Dec): a case result reads as a person would say it. "Google Ads for a residential complex developer took conversions
 # up 84.97%" (no subject, two decimals) and "conversions grew 1405%" (reads as hype) were the model's. A whole number; above 300%
-# "about Nx" (1405% growth = 15.05 times = "about 15x"); never two decimals. The label is the thing that grew.
-_GREW_AS = {"growth since we started": ("it", " since we started")}
+# "about Nx" (1405% growth = 15.05 times = "about 15x"); never two decimals. The label is the thing that grew (P10 B 3: always a
+# metric, never "it").
 
 
 def _pct(val: str) -> float | None:
@@ -303,7 +316,7 @@ def result_phrase(c: dict) -> str | None:
     if name == "ROAS" and not val.startswith("+"):          # an absolute ROAS: revenue per unit of spend, never "growth"
         x = n / 100
         return f"ROAS reached about {round(x)}x" if x >= 3 else f"ROAS reached {round(n)}%"
-    subj, tail = _GREW_AS.get(name, (name, ""))
+    subj, tail = (name[: -len(SINCE)], SINCE) if name.endswith(SINCE) else (name, "")
     amount = f"about {round(1 + n / 100)}x" if n > 300 else f"{round(n)}%"
     return f"{subj} grew {amount}{tail}"
 

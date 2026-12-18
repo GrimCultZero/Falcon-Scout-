@@ -1100,7 +1100,8 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
                       "leadin": ctx["leadin_for"].get(key),
                       "subject": None if (st.get("reply") or st["channel"] == "linkedin") else (str(t.get("subject") or "").strip() or None),
                       "body": str(t.get("body") or "")})
-    proper = writing.proper_words(*(h.fact for h in ctx["facts"])) | {company, *company.split(" "), first} - {""}
+    # P10 Part B 4: the company's own words are kept capitalised only as its name ("Right Rudder Marketing"), never one by one
+    proper = writing.proper_words(*(h.fact for h in ctx["facts"])) | {company, first} - {""}
     titles = [c["title"] for c in ctx["case_for"].values() if c]
     items = writing.apply_rules(items, first=first, company=company, seed=ctx["seed"], sender=ctx["sender"],
                                 protect_extra=titles, proper=proper)
@@ -1482,14 +1483,21 @@ def kyiv_today() -> str:
     return today()
 
 
-def touch_dates(notes: dict, touches: list[MetroTouch], start_iso: str | None = None) -> dict[int, dict]:
+def lead_canadian(s: Session, lead: MetroLead) -> bool:
+    """P10 Part B 1: Canada Day is skipped for a lead in Canada (its location, or its company's country)."""
+    from .holidays import lead_is_canadian
+    return lead_is_canadian(lead, s.get(MetroCompany, lead.company_id) if lead.company_id else None)
+
+
+def touch_dates(notes: dict, touches: list[MetroTouch], start_iso: str | None = None, canada: bool = False) -> dict[int, dict]:
     """P4b: {step: {"wd", "date", "wave"}} for a wave planned in working days (LinkedIn first): L1 on `start_iso` (default: today,
-    Kyiv; a weekend start moves to Monday), every other message `wd` working days later."""
+    Kyiv; a weekend start moves to Monday), every other message `wd` working days later. P10: holidays are skipped (Canada Day too
+    for a Canadian lead)."""
     p = notes.get("plan") or {}
     steps = [x for x in p.get("steps") or [] if x.get("wd") is not None]
     if not steps:
         return {}
-    dates = writing.step_dates(steps, start_iso or kyiv_today())
+    dates = writing.step_dates(steps, start_iso or kyiv_today(), canada)
     return {int(x["step"]): {"wd": x["wd"], "date": dates.get(int(x["step"])), "wave": x.get("wave")} for x in steps}
 
 
@@ -1530,7 +1538,7 @@ def chain_view(s: Session, lead: MetroLead) -> dict:
     notes["channel"] = has_channel(lead)
     # P4b: the dates of a LinkedIn-first plan (if L1 goes today), and why an old mixed wave keeps its shape
     start = kyiv_today()
-    dates = touch_dates(notes, ts, start)
+    dates = touch_dates(notes, ts, start, lead_canadian(s, lead))
     out = []
     for t in ts:
         d = touch_dict(s, t, ledger, jobs)

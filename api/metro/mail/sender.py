@@ -35,6 +35,7 @@ from ..db import (MetroCaseLink, MetroCompany, MetroLead, MetroMailCampaign, Met
 from ..emailfinder import email_sendable
 from ..gate import today as kyiv_today
 from ..suppression import is_suppressed
+from ..holidays import lead_is_canadian
 from ..writing import add_working_days
 from . import journal, mailboxes, render
 from . import transport as tr
@@ -124,6 +125,7 @@ def lead_rows(s: Session, lead: MetroLead, today: str, log: dict[str, MetroSendL
     """Every email touch of the lead's current cycle with its status and reason. Pure reading."""
     steps = _steps(lead)
     company = s.get(MetroCompany, lead.company_id) if lead.company_id else None
+    ca = lead_is_canadian(lead, company)        # P10 Part B 1: Canada Day too
     touches = s.query(MetroTouch).filter(MetroTouch.lead_id == lead.id, MetroTouch.cycle == lead.current_cycle).order_by(MetroTouch.step).all()
     emails = [t for t in touches if t.channel == "email"]
     lis = [t for t in touches if t.channel == "linkedin"]
@@ -162,13 +164,13 @@ def lead_rows(s: Session, lead: MetroLead, today: str, log: dict[str, MetroSendL
         elif prev_unsent is not None:
             row.update(status="waiting", reason=f"waiting for step {prev_unsent} to go first")
         else:
-            due = due_date(steps, t, emails, lis, today)
+            due = due_date(steps, t, emails, lis, today, ca)
             if due is None:
                 row.update(status="waiting", reason=REASON_TEXT["li_wave"])
             else:
                 if last_sent is not None:
                     due = max(due, (date.fromisoformat(_day(last_sent)) + timedelta(days=MIN_DAYS_BETWEEN)).isoformat())
-                    due = add_working_days(due, 0)
+                    due = add_working_days(due, 0, ca)
                 row["due"] = due
                 if due > today:
                     row.update(status="not_due", reason=f"due {due}")
@@ -180,8 +182,10 @@ def lead_rows(s: Session, lead: MetroLead, today: str, log: dict[str, MetroSendL
     return out
 
 
-def due_date(steps: dict[int, dict], t: MetroTouch, emails: list[MetroTouch], lis: list[MetroTouch], today: str) -> str | None:
-    """The Kyiv day this email is due (working days; a weekend moves to Monday), or None while the LinkedIn wave is not over."""
+def due_date(steps: dict[int, dict], t: MetroTouch, emails: list[MetroTouch], lis: list[MetroTouch], today: str,
+             canada: bool = False) -> str | None:
+    """The Kyiv day this email is due (working days; a weekend or a US holiday moves to the next working day; Canada Day too for a
+    Canadian lead), or None while the LinkedIn wave is not over."""
     st = steps.get(t.step) or {}
     sent = [e for e in emails if e.status == "sent" and e.sent_at]
     first = emails[0] if emails else t
@@ -192,16 +196,16 @@ def due_date(steps: dict[int, dict], t: MetroTouch, emails: list[MetroTouch], li
         end = max((x.sent_at for x in live_li), default=None)
         li_wd = max([int((steps.get(x.step) or {}).get("wd") or 0) for x in live_li] or [0])
         anchor = _day(end) if end else today
-        return add_working_days(anchor, max(0, int(st.get("wd") or 0) - li_wd))
+        return add_working_days(anchor, max(0, int(st.get("wd") or 0) - li_wd), canada)
     if t.id == first.id or not sent:
-        return add_working_days(today, 0) if t.id == first.id else None
+        return add_working_days(today, 0, canada) if t.id == first.id else None
     f_st = steps.get(first.step) or {}
     if first.sent_at is None:
         return None
     gap = int(st.get("day") or 0) - int(f_st.get("day") or 0)
     if st.get("day_unit") == "working":
-        return add_working_days(_day(first.sent_at), max(0, gap))
-    return add_working_days((date.fromisoformat(_day(first.sent_at)) + timedelta(days=max(0, gap))).isoformat(), 0)
+        return add_working_days(_day(first.sent_at), max(0, gap), canada)
+    return add_working_days((date.fromisoformat(_day(first.sent_at)) + timedelta(days=max(0, gap))).isoformat(), 0, canada)
 
 
 def campaign_rows(s: Session, mc: MetroMailCampaign, today: str | None = None) -> list[dict]:

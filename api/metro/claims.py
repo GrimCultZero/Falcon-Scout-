@@ -154,7 +154,16 @@ WEAK_FACT = re.compile(r"\b(?:running|runs?|ran)\b[^.?!\n]{0,25}\bads?\b[^.?!\n]
                        r"\b(?:their|your|its) own (?:google )?ads\b|\b\d[\d,]* ads\b|\bads? transparency\b|\bpartner badges?\b|"
                        r"\bgoogle partner\b|\b(?:hubspot|meta|microsoft|bing|shopify|semrush|salesforce)(?: \w+)? partner\b(?! status)|"
                        r"\b\d(?:\.\d)? (?:rating|stars?)\b|\b(?:a|its|their|your) (?:\d(?:\.\d)? )?rating\b|\b\d[\d,]* (?:google )?reviews\b|"
-                       r"\bgoogle business profile\b|\blisted as an? \w+|\blisted skills\b|\bskills include\b|\b(?:their|his|her|its) own skills\b", re.I)
+                       r"\bgoogle business profile\b|\blisted as an? \w+|\blisted skills\b|\bskills include\b|\b(?:their|his|her|its) own skills\b|"
+                       # P10 Part D 3 (Jason): press / publication logos on THEIR site are their clients' coverage, not a need for search
+                       # capacity; an "Inc 5000" logo the same (Mark: "so more client work may be on its way" was a guess)
+                       r"\b(?:publication|press|media|news) logos?\b|\blogos? of (?:publications|press|media outlets)\b|\bas (?:seen|featured) (?:in|on)\b|"
+                       r"\bfeatured in (?:fortune|forbes|techcrunch|inc|entrepreneur|the )|\binc\.? ?5000\b|"
+                       # P10 Part H 3 (Hayley): a generic leadership bio says nothing specific and ties to no need
+                       r"\b(?:guides?|leads?|drives?|oversees?|shapes?) (?:the )?(?:agency's|company's|team's|firm's)? ?(?:overall )?(?:vision|strategy|direction|growth)\b|"
+                       r"\bvision, team and partnerships\b|\bbuilt (?:the )?processes\b|\bhelp(?:s)? the team do its best work\b|"
+                       r"\b(?:worked|spent|has|have|with) (?:for )?(?:more than |over |nearly |almost )?(?:a|one|two|three|\d+\+?) (?:decades?|years?)(?: of experience)? "
+                       r"(?:across|in) (?:paid media|digital marketing|marketing|digital|the industry|advertising)\b(?! for)", re.I)
 # B 2: the offer stated (behind the scenes / white-label, or "under your name"): once per wave; later messages refer to it in other
 # words ("that offer", "the overflow idea"). The real P8 chains said it in every message: ATAK's Email 1 "...the behind-the-scenes
 # Google Ads and SEO team for your real estate clients, under your name" and Email 3 "...for your real estate clients, under your name".
@@ -199,6 +208,22 @@ def is_personal_fact(text: str) -> bool:
     return bool(PERSONAL.search(text or ""))
 
 
+# P10 Part D 1 (Jason, The Profound Agency): its "client logos" were PRESS logos (Tech Advisor, Tech Crunch, Fortune, GQ,
+# VentureBeat), and "tech" in two of them made "your SaaS clients"; their_clients did not fire because SaaS counted as a client niche
+PRESS_NAMES = re.compile(r"^\s*(?:the )?(?:fortune|forbes|gq|venture ?beat|tech ?crunch|tech advisor|techradar|wired|the verge|mashable|"
+                         r"fast company|inc\.?(?: 5000| magazine)?|entrepreneur|business insider|insider|bloomberg|reuters|cnbc|cnn|bbc|"
+                         r"huff(?:ington )?post|usa today|new york times|nyt|wall street journal|wsj|washington post|the guardian|guardian|"
+                         r"times|the times|miami herald|yahoo(?: finance| news)?|marketwatch|adweek|ad ?age|search engine (?:journal|land)|"
+                         r"engadget|zdnet|cnet|the next web|tnw|axios|politico|vice|buzzfeed|time|newsweek|forbes advisor|abc|nbc|cbs|fox(?: news)?|"
+                         r"npr|the atlantic|vogue|elle|cosmopolitan|men's health|women's health)\s*$|"
+                         r"\b(?:news|times|post|herald|journal|magazine|tribune|gazette|daily|weekly|digest|chronicle|courier)\s*$", re.I)
+PRESS_FACT = re.compile(r"\b(?:publication|press|media|news) logos?\b|\bas (?:seen|featured) (?:in|on)\b|\bfeatured in\b", re.I)
+
+
+def is_press_name(name: str) -> bool:
+    return bool(PRESS_NAMES.search(name or ""))
+
+
 def client_niches(hooks: dict[int, dict], scan: dict | None = None) -> list[str]:
     """Part E 5 / G 7: the client niches their CLIENT facts show (logos, case studies, reviews), most shown first. A menu page,
     a niche word count or their own description is never one.
@@ -209,13 +234,15 @@ def client_niches(hooks: dict[int, dict], scan: dict | None = None) -> list[str]
     counts: dict[str, int] = {}
     stated: set[str] = set()
     for h in hooks.values():
-        if is_client_fact(h):
+        if is_client_fact(h) and not PRESS_FACT.search(h.get("fact") or ""):
             for n in dict.fromkeys(niches_named(h.get("fact") or "")):
                 counts[n] = counts.get(n, 0) + 1
                 stated.add(n)
     listed: dict[str, int] = {}
     for k in ("client_logos", "case_studies"):
         for x in (scan or {}).get(k) or []:
+            if k == "client_logos" and is_press_name(str(x)):
+                continue                       # P10 Part D 1: a publication logo ("Tech Crunch") is not a client in tech
             for n in dict.fromkeys(niches_named(str(x))):
                 listed[n] = listed.get(n, 0) + 1
     for n, c in listed.items():
@@ -397,6 +424,7 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
         comp = str(ctx.get("company") or "").strip()
         if comp and len(re.findall(re.escape(comp), body, re.I)) > 1:
             flags.append(_f("intro_company", "the intro names the company twice"))
+        flags += sender_flags(text)
         return flags
     if job == "pointer":
         return flags
@@ -538,10 +566,16 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
     if subject and t.get("channel") == "email":
         if SUBJECT_FROM_US.search(subject):
             flags.append(_f("subject", f'the subject says "{SUBJECT_FROM_US.search(subject).group(0)}" (reads as "from the US")'))
-        props = {x.lower() for p in w.PROPER for x in p.split(" ")} | {x.lower() for x in ctx.get("proper") or set()}
         comp = str(ctx.get("company") or "")
-        props |= {x.lower() for x in re.findall(r"[\w&'-]+", comp)}
-        for i, word in enumerate(subject.split()):
+        # P10 Part B 4: a name of several words ("Skyway Flight", the company's own name) is kept whole; any other capitalised
+        # word after the first must be a name of one word ("Flight school clients" is not)
+        phrases = [x for x in list(w.PROPER) + list(ctx.get("proper") or set()) + [comp] if x and " " in x]
+        subj = subject
+        for ph in sorted(phrases, key=len, reverse=True):
+            subj = re.sub(rf"(?<![\w]){re.escape(ph)}(?![\w])", lambda m: ("X" if not m.start() else "x") + "x" * (len(m.group(0)) - 1), subj, flags=re.I)
+        props = {x.lower() for x in list(w.PROPER) + list(ctx.get("proper") or set()) if x and " " not in x}
+        props |= {x.lower() for x in re.findall(r"[\w&'-]+", comp) if x not in w.COMMON_CAPS}
+        for i, word in enumerate(subj.split()):
             core = re.sub(r"^[^\w]+|[^\w]+$", "", word)
             core = re.sub(r"'s$", "", core)
             if i and core[:1].isupper() and not core.isupper() and core.lower() not in props and not re.search(r"\d", core):
@@ -615,16 +649,187 @@ def p9_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hooks
 # ───────────────────────── P10 (Oleh, 18 Dec: the rewritten chains) ─────────────────────────
 # A 2: "While that takes their hours" in a message to David about HIS team: "their" for the reader's own team, hours or agency
 THEIR_TEAM = re.compile(r"\btheir (?:own )?(?:team(?:'s)?|hours|staff|agency|people|bandwidth|capacity|week|desk|plate|roster|calendar)\b", re.I)
+# B 2 / D 2 / H 2: the offer in any of its shapes
+OFFER_SHAPES = {
+    "full offer": FULL_OFFER,
+    "we can take on": re.compile(r"\bwe(?: can|'d| could| would)(?: also)? (?:take on|take over|take (?:part|a share|some|on part)|carry|handle|run|"
+                                 r"be your|cover|pick up|absorb|step in|add|do the|look after|help (?:with|on|carry))\b", re.I),
+    "when your team is full": re.compile(r"\bwhen (?:your|the) team(?:'s| is) (?:full|stretched|at capacity|maxed(?: out)?|busy|swamped|short)\b|"
+                                         r"\bwhen (?:that|the) work (?:piles up|outgrows)|\bwhen the work outgrows\b", re.I),
+    "more than your team has": re.compile(r"\bmore\b[^.?!\n]{0,60}\bthan (?:your|the) team (?:has|can)\b|\b(?:runs?|goes) past what (?:your|the) team can\b", re.I),
+}
+OFFER_SENT = re.compile(OFFER_SHAPES["we can take on"].pattern + "|" + FULL_OFFER.pattern, re.I)
+FIRST_JOBS = ("hook", "li_hook")
+LAST_JOBS = ("value", "value4", "li_close")
+# D 4: the send date is not known when the text is written
+DATE_BOUND = re.compile(r"\bthis (?:quarter|month|year|week|season|spring|summer|fall|autumn|winter)\b|\brest of the (?:year|quarter|month)\b|"
+                        r"\bbefore the (?:holidays?|new year|end of the (?:year|quarter|month)|year (?:ends|is out))\b|\bnext (?:quarter|month|year)\b|"
+                        r"\b(?:end|start) of the (?:year|quarter|month)\b|\bholiday season\b|\bin the new year\b|\bQ[1-4]\b|\bthese holidays\b", re.I)
+# E 4: the probing-question shapes (they sound AI-generated)
+PROBE = re.compile(r"\bhow do (?:you|they) (?:handle|cover|deal with|manage|keep up|juggle|staff)\b|\bwho looks after\b|"
+                   r"\bwhere does (?:your|the) team get stretched\b|\bwhat happens on your (?:side|end)\b|"
+                   r"\bdo (?:your|any of your)\b[^.?!\n]{0,60}\bclients (?:ever )?ask (?:you )?(?:about|for)\b|\bhow are you covering\b", re.I)
+# G 1: Artem RUNS IT Force
+SELF_INTRO_BAD = re.compile(r"\bI(?:'m| am) (?:with|part of|on(?: the)?) (?:the )?IT Force\b|\bI work (?:at|for|with|in) IT Force\b|"
+                            r"\bIT Force,? where I work\b|\bI(?:'m| am) on the IT Force team\b|\bI(?:'m| am) part of (?:the )?IT Force\b", re.I)
+# E 5: help WHILE they hire, never instead of the hire they chose to make
+INSTEAD_HIRE = re.compile(r"\binstead of (?:the |a |that |this |making the |your |a new )?(?:hire|hiring|new hire|role|seat)\b|"
+                          r"\brather than (?:hiring|a hire|the hire)\b|\bor instead\b|\bskip the hire\b|\bno need to hire\b", re.I)
+# H 1: framing lines that promise something the message does not deliver
+FRAMING = re.compile(r"\b(?:one more thought|a quick (?:idea|thought|tip|note)|one more (?:thing|idea)|something i noticed|one thought|"
+                     r"a thought on|another thought)\b", re.I)
+# C 4: a bio read back to them
+DESCRIBE = re.compile(r"\byou describe yourself\b|\byou call yourself\b|\byour (?:summary|bio|profile|headline) (?:says|describes)\b", re.I)
+BIO = re.compile(r"^\s*(?:you(?:'ve| have)? spent\b|you went from\b|you(?:'ve| have) (?:worked|been working|built|been in)\b|you worked\b|"
+                 r"you started (?:out|your career)\b|you(?:'ve| have) been\b[^.?!]{0,40}\byears\b|your (?:background|career)\b|"
+                 r"as a former\b|with (?:over |more than )?(?:\d+|two|three|a) (?:decades?|years?)\b)", re.I)
+# C 1: the last message carries no new fact and no guess
+CLOSE_FACT = re.compile(r"^\s*(?:your (?:site|website|team|agency|summary|profile|linkedin|case stud\w*|clients?|logos?|page|blog|post|work)\b|"
+                        r"you(?:'re| are| have|'ve| run| work| spent| went| describe| started| built| recently| just)\b|saw (?:that|your)|"
+                        r"read (?:that|your)|noticed\b|i see (?:that|your)|i noticed\b)", re.I)
+GUESS_CLOSE = re.compile(r"\bmay be on (?:its|the) way\b|\bmust be\b|\bprobably\b|\bi(?:'d| would) guess\b|\bi imagine\b|\bchances are\b|"
+                         r"\bi bet\b|\blikely\b|\bmay (?:soon )?(?:need|bring|have)\b", re.I)
+# B 3: the case result names its metric
+CASE_IT = re.compile(r"\bit (?:grew|rose|went up|increased|doubled|tripled|jumped)\b", re.I)
+# F 1 / B 6: a sector track record ("We've run SEO for food and drink brands")
+TRACK = re.compile(r"\b(?:we(?:'ve| have)(?: also| already)?|we(?: also)?)\s+(?:run|ran|done|did|worked (?:on|for|with)|handled|managed|built|"
+                   r"grown|grew|helped|delivered)\b", re.I)
+# F 3: the offer in the words "<service> for your <niche> clients / accounts like those"
+REPITCH = re.compile(r"\b(?:google ads|seo|ppc|search)\b[^.?!\n]{0,50}\bfor (?:your (?:[\w&/'-]+ ){0,3}(?:clients|accounts)|(?:accounts|clients) "
+                     r"like (?:those|that one|these|that|theirs))\b|\b(?:accounts|clients) like (?:those|that one|these)\b", re.I)
+
+
+def offer_shapes(text: str) -> set[str]:
+    low = (text or "").replace("’", "'")
+    return {k for k, rx in OFFER_SHAPES.items() if rx.search(low)}
+
+
+def _is_last(t: dict, ts: list[dict]) -> bool:
+    if t.get("job") in LAST_JOBS:
+        return True
+    return bool(t.get("last")) and t is ts[-1]
+
+
+def sender_flags(text: str) -> list[dict]:
+    m = SELF_INTRO_BAD.search((text or "").replace("’", "'"))
+    return [_f("self_intro", f'"{m.group(0)}": Artem RUNS IT Force ("I run IT Force, ...")')] if m else []
 
 
 def p10_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hooks: list[dict], seg: str) -> list[dict]:
     """P10 on one message the model wrote (not the built intro or pointer). Pure."""
     flags: list[dict] = []
+    job = t.get("job")
     low = (text or "").replace("’", "'")
     m = THEIR_TEAM.search(low)
     if m:
         flags.append(_f("pronoun", f'"{m.group(0)}" in a message to them about their own team: say "your team" ("your team\'s hours")'))
+    m = DATE_BOUND.search(low)
+    if m:
+        flags.append(_f("date_bound", f'"{m.group(0)}": the send date is not known when the text is written (holidays move it)'))
+    m = PROBE.search(low)
+    if m:
+        flags.append(_f("probe", f'a probing question ("{m.group(0)}"): it sounds generated; end on a warm plain line instead'))
+    flags += sender_flags(low)
+    last = job in LAST_JOBS
+    m = FRAMING.search(low)
+    if m and (last or not fact_hooks):
+        flags.append(_f("framing", f'"{m.group(0)}" announces something the message does not deliver' +
+                        (': the last message says plainly it is the last note ("Last note from me on this ...")' if last else "")))
+    case = t.get("case")
+    words = caseid.wording(case).lower() if case else ""
+    for snt in sents:
+        if CASE_IT.search(snt) and (not words or words in snt.lower() or re.search(r"\d\s*%|\d+x\b", snt)):
+            flags.append(_f("case_metric", f'"{CASE_IT.search(snt).group(0)}": the case result names its metric ("organic traffic grew 155%"); '
+                                           "no metric, no number"))
+            break
+    if seg != "agency":
+        return flags
+    offers = [x for x in sents if OFFER_SENT.search(x.replace("’", "'"))]
+    if len(offers) > 1:
+        flags.append(_f("two_offers", f'two offer sentences in one message ("{offers[0][:50]}" / "{offers[1][:50]}"): one'))
+    m = INSTEAD_HIRE.search(low)
+    if m:
+        flags.append(_f("instead_of_hire", f'"{m.group(0)}": with a hiring fact we help WHILE they hire, never instead of the hire'))
+    m = DESCRIBE.search(low)
+    if m:
+        flags.append(_f("bio", f'"{m.group(0)}" reads their bio back to them: tie the background to the offer in one sentence'))
+    else:
+        for i, snt in enumerate(sents):
+            if BIO.search(snt) and not (OFFER_SENT.search(snt) or offer_shapes(snt) or
+                                         (i + 1 < len(sents) and (OFFER_SENT.search(sents[i + 1]) or offer_shapes(sents[i + 1])))):
+                flags.append(_f("bio", f'a bio sentence not tied to the offer ("{snt[:70]}"): the offer in the same or the next sentence'))
+                break
+    # D 1: an industry no client fact of theirs names ("your SaaS clients", "more SaaS work", "for SaaS companies")
+    cn = {caseid.family(x) for x in ctx.get("client_niches") or []}
+    own = {caseid.family(n) for h in fact_hooks for n in niches_named(h.get("fact") or "")}
+    plain = re.sub(re.escape(words), " ", low, flags=re.I) if words else low
+    for n in niches_named(plain):
+        f = caseid.family(n)
+        if f not in cn and f not in own:
+            flags.append(_f("assumed_niche", f'talks about {caseid.NICHE_WORDS.get(n, n)}, but no client fact of theirs is in {n}: '
+                                             "never assume whom they serve"))
+            break
+    if job in FIRST_JOBS:
+        if "?" in text:
+            flags.append(_f("question", "message 1 ends on a warm line and a small offer (case studies, a sample report), not a question"))
+        paras = [p for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+        from .endings import ENDING_RX
+        if paras and not ENDING_RX.search(paras[-1]):
+            flags.append(_f("ending", "message 1 ends with a warm line and a concrete small offer (a couple of case studies and a "
+                                      "sample of our reporting)"))
+    if last:
+        if t.get("hook_ids"):
+            flags.append(_f("close_fact", "the last message carries a fact: it is a short close with no new fact"))
+        else:
+            bad = next((x for x in sents if CLOSE_FACT.search(x) or GUESS_CLOSE.search(x)), None)
+            if bad:
+                flags.append(_f("close_fact", f'a new fact or a guess in the last message ("{bad[:70]}"): it is a short close'))
+        if "?" in text or w.SOFTENER_ANY.search(low):
+            flags.append(_f("close_question", "the last message has no question and no softener: one easy reply"))
+        if len(sents) > 3 or w._wc(text) > 60:
+            flags.append(_f("close_long", f"the last message has {len(sents)} sentences / {w._wc(text)} words: 2-3 short sentences"))
+        from .endings import CLOSE_OPEN_RX
+        if not CLOSE_OPEN_RX.search(low):
+            flags.append(_f("close_open", 'the last message says plainly it is the last note ("Last note from me on this ...")'))
     return flags
+
+
+def p10_wave_flags(ts: list[dict], wv: str, sender: str, ctx: dict) -> list[dict]:
+    """P10 over one wave: the close points back in its own words (H 2), a sector claim has its case in the wave and says it in the
+    case's words (F 1, B 6), Email 2 proves and does not pitch again (F 3). Pure."""
+    out: list[dict] = []
+    body = [t for t in ts if t.get("job") not in ("intro", "pointer")]
+    if not body:
+        return out
+    last = next((t for t in reversed(body) if _is_last(t, body)), None)
+    if last is not None and (last.get("segment") or ctx.get("segment") or "agency") == "agency":
+        before = set().union(*[offer_shapes(_content(t, sender)) for t in body if t is not last]) if len(body) > 1 else set()
+        same = offer_shapes(_content(last, sender)) & before
+        if same:
+            out.append(_f("close_repeat", f'the last message (step {last["step"]}) says the offer in the wave\'s earlier words '
+                                          f'("{sorted(same)[0]}"): it points back briefly in words of its own'))
+    cases_ = [t["case"] for t in ts if t.get("case")]
+    case_words = [caseid.wording(c).lower() for c in cases_ if caseid.wording(c)]
+    for t in body:
+        for snt in _sents(_content(t, sender)):
+            lowc = snt.lower()
+            if not TRACK.search(snt) or not niches_named(snt) or any(cw in lowc for cw in case_words):
+                continue
+            if not cases_:
+                out.append(_f("claim_no_link", f'step {t["step"]}: "{snt[:80]}" is a track record with no case linked in the {wv} wave: '
+                                               "link the case that backs it, or leave the line out"))
+            else:
+                out.append(_f("thin_proof", f'step {t["step"]}: "{snt[:80]}": say it in the case\'s words ("{case_words[0]}") or leave it '
+                                            "to the case sentence"))
+            break
+    first = next((t for t in body if t.get("job") == "hook"), None)
+    second = next((t for t in body if t.get("job") == "approach"), None)
+    if first is not None and second is not None:
+        a, b = REPITCH.search(_content(first, sender)), REPITCH.search(_content(second, sender))
+        if a and b:
+            out.append(_f("proof_repitch", f'Email 2 pitches again ("{b.group(0)}" after Email 1\'s "{a.group(0)}"): Email 2 is the proof '
+                                           "(their client fact, our case, the one ask)"))
+    return out
 
 
 _CLAUSE = re.compile(r",\s+and\s+|;\s+|\s+[—–]\s+|\s+-\s+|,\s+so\s+")
@@ -688,10 +893,15 @@ def p9_wave_flags(touches: list[dict], wv: str, sender: str) -> list[dict]:
                 seen.add((a["step"], b["step"]))
                 out.append(_f("repeat_sentence", f'steps {a["step"]} and {b["step"]} say the same sentence ("{hit[1][:70]}"): '
                                                  "say it once per wave"))
-    offer = [t["step"] for t in ts if FULL_OFFER.search(_content(t, sender))]
+    # P10 Part B 2 (Tim: "We can take on Google Ads and SEO for clients like those when your team is full" in Email 1, the same for
+    # "accounts like that one" in Email 2, "more Google Ads and SEO capacity than your team has" in Email 3): the offer in ANY of its
+    # shapes counts; the full offer once per wave. The last message is the close (Part C): its own check is close_repeat (p10).
+    body_ts = [t for t in ts if not _is_last(t, ts)]
+    offer = [t["step"] for t in body_ts if offer_shapes(_content(t, sender))]
     if len(offer) > 1:
-        out.append(_f("offer_repeat", f"the offer (behind the scenes, white-label, under your name) is said in {len(offer)} messages of the {wv} wave (steps "
-                                      f"{', '.join(str(x) for x in offer)}): state it once, then refer to it in other words"))
+        out.append(_f("offer_repeat", f"the offer (we can take on / when your team is full / more than your team has / behind the scenes / "
+                                      f"under your name) is said in {len(offer)} messages of the {wv} wave (steps {', '.join(str(x) for x in offer)}): "
+                                      "the full offer once per wave; later messages only a short pointer in other words, or none"))
     return out
 
 
@@ -740,6 +950,7 @@ def check_chain(touches: list[dict], ctx: dict) -> dict:
             if len(steps) > 1:
                 chain.append(_f("once_per_wave", f"{name} is in {len(steps)} messages of the {wv} wave (steps {', '.join(str(s) for s in steps)}): once per wave"))
         chain += p9_wave_flags(ts, wv, sender)
+        chain += p10_wave_flags(ts, wv, sender, ctx)
     return {"by_step": by_step, "chain": chain}
 
 

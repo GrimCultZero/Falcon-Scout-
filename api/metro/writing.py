@@ -167,7 +167,7 @@ DELIVERY_PAIRS = [(0, 1), (0, 2), (1, 2), (0, 3), (2, 3), (1, 3)]
 OFFER_HINTS = ["send us one account you're stretched on and we'll scope it",         # P9 Part B 4: ONE ask per message, no "or" second offer
                "pick one client you're struggling to deliver for and we'll scope it",
                "start with a free pilot audit on one of your accounts",
-               "hand us one account that needs more than your team has hours for, and we'll scope it"]
+               "hand us one account you would like a hand with, and we'll scope it"]
 
 
 def delivery_hint(seed: int) -> str:
@@ -260,21 +260,24 @@ def linkedin_first_steps(*, email: bool) -> list[dict]:
     return out
 
 
-def step_dates(steps: list[dict], start_iso: str) -> dict[int, str]:
-    """{step: ISO date} for steps planned in working days (`wd`), L1 on `start_iso` (a weekend start moves to Monday)."""
-    first = add_working_days(start_iso, 0)
-    return {int(st["step"]): add_working_days(first, int(st["wd"])) for st in steps if st.get("wd") is not None}
+def step_dates(steps: list[dict], start_iso: str, canada: bool = False) -> dict[int, str]:
+    """{step: ISO date} for steps planned in working days (`wd`), L1 on `start_iso` (a weekend or holiday start moves to the next
+    working day)."""
+    first = add_working_days(start_iso, 0, canada)
+    return {int(st["step"]): add_working_days(first, int(st["wd"]), canada) for st in steps if st.get("wd") is not None}
 
 
-def add_working_days(iso: str, n: int) -> str:
-    """n working days after a date (Mon-Fri only): Friday + 2 = Tuesday. n = 0 moves a weekend date to Monday (DevScout)."""
+def add_working_days(iso: str, n: int, canada: bool = False) -> str:
+    """n working days after a date: Friday + 2 = Tuesday. n = 0 moves a weekend date to Monday (DevScout). P10 Part B 1: a US holiday
+    (and Canada Day for a Canadian lead) is not a working day either (holidays.py): Wed 23 Dec 2026 + 1 = Mon 28 Dec."""
+    from .holidays import off
     d = date.fromisoformat(iso)
     left = n
     while left > 0:
         d += timedelta(days=1)
-        if d.weekday() < 5:
+        if not off(d, canada):
             left -= 1
-    while d.weekday() >= 5:
+    while off(d, canada):
         d += timedelta(days=1)
     return d.isoformat()
 
@@ -412,7 +415,8 @@ DELIVERY_CLAIM = re.compile(r"\b(?:done|delivered|ready|finished|turned around|h
 MEETING_MINUTES = re.compile(r"\b\d{1,3}\s*(?:-\s*)?(?:minutes?|mins?)\b", re.I)
 APOLOGY_PHRASES = ["sorry about that", "we never made it", "we didn't make it", "never got back to you", "that's on us", "a miss on our side"]
 # P4d: "we could take" left the list: Oleh's APPROVED example says "we could take it on under your name"
-SALES_HINT_PHRASES = ["extra hands", "in case a project comes up", "if you need", "we'd be glad to help", "we could help",
+# P10 Part C (Oleh, 18 Dec): "extra hands" left the list: his own close examples say "If an account ever needs extra hands, just reply here"
+SALES_HINT_PHRASES = ["in case a project comes up", "if you need", "we'd be glad to help", "we could help",
                       "take that off your hands"]
 # Generalisations about THEIR clients or money written as if known (planning chat, 27 Nov: "Cases like those usually come with ad budgets").
 GENERALISATIONS = ["usually come with", "come with ad budgets", "ad budgets", "big budgets", "budgets to", "must have budget",
@@ -912,15 +916,26 @@ def build_pointer(*, first: str, subject: str | None, company: str = "", seed: i
 
 
 def proper_words(*texts: str) -> set[str]:
-    """Proper nouns: words written capitalised NOT at the start of a sentence in the given texts (the facts, the company)."""
+    """Proper nouns: words written capitalised NOT at the start of a sentence in the given texts (the facts, the company).
+    P10 Part B 4 (Oleh, 18 Dec: "Google Ads and SEO for your Flight school clients"): a word the same texts also write in lower case
+    is a common noun ("Skyway Flight" and "flight school client logos": "flight" is not a name), so a subject never keeps it capitalised."""
     out: set[str] = set()
+    lower: set[str] = set()
     for t in texts:
         for sent in _sentences(str(t or "")):
             ws = re.findall(r"[A-Za-z][A-Za-z0-9&'.-]*", sent)
+            for w in ws:
+                if w[0].islower():
+                    lower.add(w.strip(".'").lower())
             for w in ws[1:]:
                 if w[0].isupper() and w.strip(".'") not in COMMON_CAPS:
                     out.add(w.strip(".'"))
-    return out
+            # a name of 2+ capitalised words ("Skyway Flight", "Mesa Flight Training") is kept whole
+            for m in re.finditer(r"(?<![A-Za-z])[A-Z][A-Za-z0-9&'-]*(?: (?:&|of|and) )?(?: ?[A-Z][A-Za-z0-9&'-]*)+", sent):
+                run = m.group(0).strip()
+                if m.start() > 0 and " " in run and not re.search(r"\b(?:and|of)$", run):
+                    out.add(run)
+    return {w for w in out if " " in w or w.lower() not in lower or w.isupper()}
 
 
 # capitalised in a site's own wording ("Search, PMax and YouTube"), but common words in a subject
