@@ -140,12 +140,17 @@ check(client.patch(f"/metro/crm/cards/{CARD}", json={"temperature": "boiling"}).
 check(client.patch(f"/metro/crm/cards/{CARD}", json={"next_due": "2026-13-45"}).status_code == 400, "a bad day is refused")
 with S() as s:
     col = s.get(mdb.MetroLead, COL)
-    sweep.record_inbound(s, col, channel="linkedin", kind="reply", message_id="li-2", snippet="Actually not now.", tag="not_interested",
+    sweep.record_inbound(s, col, channel="linkedin", kind="reply", message_id="li-2", snippet="Actually not now.", tag="follow_up_later",   # P11 Part B: a soft no (a "no" makes no card, DevScout 39)
                          received_at=NOW + timedelta(minutes=5))
     s.commit()
     c = s.get(mdb.MetroCrmCard, CARD)
     check(c.temperature == "hot" and c.next_step == "Call on Tuesday" and len(json.loads(c.notes_json)) == 1 and c.temperature_suggested == "cold",
           "a later reply never overwrites Oleh's temperature, next step or notes (only the suggestion moves)")
+    sweep.record_inbound(s, col, channel="linkedin", kind="reply", message_id="li-3", snippet="We already work with an agency.", tag="not_interested",
+                         received_at=NOW + timedelta(minutes=6))
+    s.commit()
+    c = s.get(mdb.MetroCrmCard, CARD)
+    check(c.no_answer_at is not None and not c.archived and c.temperature == "hot", "P11 Part B: a later no on a card Oleh touched asks Archive / Keep, nothing else moves")
     # an auto-reply: no card
     l5 = s.get(mdb.MetroLead, L[5])
     sweep.record_inbound(s, l5, channel="email", kind="auto_reply", message_id="<a1@x>", snippet="Out of office", received_at=NOW)
@@ -192,8 +197,8 @@ check(lst["counts"] == {"replied": 2, "prospect": 0, "archived": 1} and [c["pers
 check(client.get("/metro/crm/cards?view=archived").json()["cards"][0]["archived_reason"] == "opted out", "the Archived view")
 d = client.get(f"/metro/crm/cards/{CARD}").json()
 conv = d["conversation"]
-check([m["who"] for m in conv] == ["us", "them", "them"] and conv[0]["subject"] == "Your roofing clients" and d["line"] == "agency",
-      "the card: our email first, then their two replies (both channels), the line")
+check([m["who"] for m in conv] == ["us", "them", "them", "them"] and conv[0]["subject"] == "Your roofing clients" and d["line"] == "agency",
+      "the card: our email first, then their replies (both channels; P11 Part B: the later no too), the line")
 check(d["unseen"] is True, "a reply not opened yet is unseen (the CRM dot)")
 
 # ═════════════ the reminders ═════════════

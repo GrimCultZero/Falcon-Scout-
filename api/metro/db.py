@@ -385,6 +385,10 @@ class MetroCrmCard(MetroBase):
     # its date) | "oleh" (his own; Metro never touches it again, an empty one included) | None (none yet). `next_step_held` = why
     # the default's date waits (a wave or a rest runs for the company).
     next_step_origin = Column(String, nullable=True)
+    # P11 Part B (DevScout 36d, 39): the contact a reply suggests (the person they point to, or the colleague who answered for a lead who
+    # left): {"name", "email", "why"}; `no_answer_at` = a card Oleh had touched got a no ("Their answer was a no: archive?" until Archive / Keep).
+    suggested_contact_json = Column(Text, nullable=True)
+    no_answer_at = Column(DateTime, nullable=True)
     next_step_held = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
@@ -735,6 +739,7 @@ def init_db(eng: Engine) -> None:
     p4c_recheck_chains(eng)
     p7_line_recheck(eng)
     p11_seed(eng)
+    p11_retriage(eng)
 
 
 P8_SEED_VERSION = 1
@@ -819,6 +824,56 @@ def p11_seed(eng: Engine) -> dict | None:
     except Exception as e:                        # noqa: BLE001 - the app must start
         print(f"[metro] P11 seed skipped: {type(e).__name__}: {e}", flush=True)
         return None
+
+
+def p11_retriage(eng: Engine) -> dict | None:
+    """P11 Part B (DevScout 36e): when the reply rules change (mail.triage.TRIAGE_VERSION), the stored email / LinkedIn replies are read
+    again ONCE: the stored tag is updated, and a CRM card whose newest reply it is gets the new tag and suggestion; a reply that is now a
+    no archives an untouched card or asks on a touched one (DevScout 39). Hand marks are never re-read. Never blocks the start."""
+    try:
+        from .mail import triage
+        with Session(eng) as s:
+            if int(get_setting(s, "triage_version", 0) or 0) >= triage.TRIAGE_VERSION:
+                return None
+            r = retriage(s)
+            put_setting(s, "triage_version", triage.TRIAGE_VERSION)
+            s.commit()
+            if r["changed"]:
+                print(f"[metro] replies re-read with triage v{triage.TRIAGE_VERSION}: {r['changed']} changed, {r['cards']} card(s)", flush=True)
+            return r
+    except Exception as e:                        # noqa: BLE001 - the app must start
+        print(f"[metro] re-triage skipped: {type(e).__name__}: {e}", flush=True)
+        return None
+
+
+def retriage(s: Session) -> dict:
+    from .mail import triage
+    from .mail.sweep import suggest_temperature
+    from . import crm
+    changed = cards = 0
+    for rp in s.query(MetroReply).filter(MetroReply.kind == "reply").all():
+        if (rp.message_id or "").startswith("hand:") or not rp.snippet:
+            continue
+        try:
+            meta = json.loads(rp.stopped_json) if rp.stopped_json else {}
+        except ValueError:
+            meta = {}
+        tr = triage.triage_reply(rp.snippet)
+        if tr["tag"] == meta.get("tag"):
+            continue
+        meta.update({"tag": tr["tag"], "review": tr["review"], "left_company": tr["left_company"], "in_house": tr["in_house"],
+                     "points_elsewhere": tr["points_elsewhere"], "triage_version": triage.TRIAGE_VERSION, "retriaged_from": meta.get("tag")})
+        rp.stopped_json = json.dumps(meta, ensure_ascii=False)
+        changed += 1
+        lead = s.get(MetroLead, rp.lead_id) if rp.lead_id else None
+        c = crm.card_for(s, lead) if lead else None
+        if c is None or c.archived or c.stage != "replied" or c.last_reply_at != rp.received_at:
+            continue
+        cards += 1
+        if crm.is_no(tr["tag"], tr["points_elsewhere"], tr["left_company"], crm.suggested_contact(c)):
+            crm.on_no(s, lead, rp.received_at)
+        c.triage_tag, c.temperature_suggested = tr["tag"], suggest_temperature(tr["tag"], rp.snippet)
+    return {"changed": changed, "cards": cards}
 
 
 def p4c_recheck_chains(eng: Engine) -> dict | None:

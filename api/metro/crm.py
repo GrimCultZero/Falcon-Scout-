@@ -119,6 +119,79 @@ def on_opt_out(s: Session, lead: MetroLead) -> bool:
     return True
 
 
+# P11 Part B: DevScout items 36d and 39 (replies from someone else, a no never becomes a card)
+SOFT_NO_DAYS = 180
+SOFT_NO_STEP = "Write again: they said not now"
+NO_ARCHIVED = "Removed: their answer was a no"
+
+
+def touched(c: MetroCrmCard) -> bool:
+    """Oleh worked on the card: a temperature, a note, or a next step of his own."""
+    return bool(c.temperature or _notes(c) or c.next_step_origin == "oleh")
+
+
+def is_no(tag: str | None, points_elsewhere: str | None = None, left_company: bool = False, suggested: dict | None = None) -> bool:
+    """DevScout 39: a no, or a wrong person with no new contact, makes NO card (the reply is still stored and still stops the company)."""
+    if tag == "not_interested":
+        return True
+    return tag == "wrong_person" and not points_elsewhere and not suggested
+
+
+def on_no(s: Session, lead: MetroLead, at: datetime | None = None) -> str | None:
+    """A no: never a new card. An untouched card the company had is archived ("Removed: their answer was a no"); a card Oleh touched
+    asks "Their answer was a no: archive?" (Archive / Keep). Returns what it did."""
+    c = card_for(s, lead)
+    if c is None or c.archived:
+        return None
+    if touched(c):
+        c.no_answer_at = at or utcnow()
+        return "asked"
+    c.archived, c.archived_at, c.archived_reason = True, utcnow(), NO_ARCHIVED
+    return "archived"
+
+
+def keep_after_no(c: MetroCrmCard) -> None:
+    c.no_answer_at = None
+
+
+def _add_note(c: MetroCrmCard, text: str, at: datetime | None = None) -> None:
+    notes = _notes(c)
+    if any(n.get("text") == text for n in notes):
+        return
+    c.notes_json = json.dumps([*notes, {"at": (at or utcnow()).isoformat(), "text": text[:4000], "by": "metro"}], ensure_ascii=False)
+
+
+def reply_extras(s: Session, c: MetroCrmCard, lead: MetroLead, *, tag: str | None, at: datetime, who: dict | None, points: str | None,
+                 left_company: bool, from_addr: str | None) -> None:
+    """36d: a reply that says the lead left adds the note "Jane left the company (reply from Vincent, 11 Dec 2026)" and a suggested
+    contact (the person they point to, else the colleague who answered from the same address); the lead's address is not touched.
+    A soft no ("not now") gets a next step to write again in 180 days, unless Oleh set his own step."""
+    first = (lead.first_name or (lead.full_name or "").split(" ")[0] or "The lead").strip()
+    who = who or {}
+    day = f"{at.day} {at.strftime('%b %Y')}"
+    if left_company:
+        by = f"reply from {who['name']}, {day}" if who.get("name") else f"reply of {day}"
+        _add_note(c, f"{first} left the company ({by})", at)
+    name = None
+    if points:
+        m = __import__("re").search(r"([A-ZÀ-ÖØ-Þ][a-zß-öø-ÿ]+)$", points)
+        name = m.group(1) if m else None
+    if name or (who.get("someone_else") and who.get("name")):
+        sug = {"name": name or who.get("name"), "email": None if name else (from_addr or None),
+               "why": "they pointed to this person" if name else f"answered for {first}"}
+        c.suggested_contact_json = json.dumps(sug, ensure_ascii=False)
+    if tag == "follow_up_later" and c.next_step_origin != "oleh":
+        c.next_step, c.next_due, c.next_step_origin, c.next_step_held = SOFT_NO_STEP, _plus_days(kyiv_today(), SOFT_NO_DAYS), "default", None
+
+
+def suggested_contact(c: MetroCrmCard) -> dict | None:
+    try:
+        v = json.loads(c.suggested_contact_json) if c.suggested_contact_json else None
+        return v if isinstance(v, dict) else None
+    except ValueError:
+        return None
+
+
 # ───────────────────────── Prospect cards and the archive ─────────────────────────
 
 def prospect_ids(s: Session, campaign: MetroCampaign) -> list[int]:
@@ -275,6 +348,7 @@ def card_row(s: Session, c: MetroCrmCard, today: str | None = None) -> dict:
             "next_step_origin": c.next_step_origin, "next_step_held": c.next_step_held,
             "due": bool(c.next_due and c.next_due <= today and not c.archived), "unseen": unseen(c),
             "archived": c.archived, "archived_reason": c.archived_reason, "archived_at": _iso(c.archived_at),
+            "ask_archive": bool(c.no_answer_at and not c.archived), "suggested_contact": suggested_contact(c),
             "notes": len(_notes(c)), "created_at": _iso(c.created_at), "audit": _audit_info(s, c.lead_id)}
 
 
@@ -336,6 +410,13 @@ def update(s: Session, c: MetroCrmCard, body: dict) -> MetroCrmCard:
     note = str(body.get("note") or "").strip()
     if note:
         c.notes_json = json.dumps([*_notes(c), {"at": utcnow().isoformat(), "text": note[:4000]}], ensure_ascii=False)
+    after = body.get("after_no")                              # P11 Part B (DevScout 39): "Their answer was a no: archive?"
+    if after == "archive":
+        c.archived, c.archived_at, c.archived_reason, c.no_answer_at = True, utcnow(), NO_ARCHIVED, None
+    elif after == "keep":
+        keep_after_no(c)
+    elif after not in (None, ""):
+        raise ValueError("after_no is archive or keep")
     return c
 
 

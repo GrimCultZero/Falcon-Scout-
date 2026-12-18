@@ -97,20 +97,37 @@ def suggest_temperature(tag: str | None, text: str) -> str:
 
 
 def record_inbound(s: Session, lead: MetroLead, *, channel: str, kind: str, message_id: str | None = None, snippet: str = "",
-                   tag: str | None = None, received_at: datetime | None = None, detail: str = "") -> dict:
+                   tag: str | None = None, received_at: datetime | None = None, detail: str = "", from_name: str | None = None,
+                   from_addr: str | None = None) -> dict:
     """Store one inbound event and act on it (see the module docstring). Returns what it did. Idempotent by message_id."""
     if message_id and s.query(MetroReply.id).filter(MetroReply.message_id == message_id, MetroReply.channel == channel).first():
         return {"duplicate": True}
     did: dict = {"lead_id": lead.id, "kind": kind}
     stopped = None
+    extra: dict = {}
     if kind == "reply":
         stopped = accounts.stop_company(s, lead, f"replied by {channel}")
-        # P6 Part E: one card per company (crm.on_reply): made, moved from Prospect to Replied, or brought back from the archive;
-        # Oleh's temperature, next step and notes are never touched
+        # P11 Part B (DevScout 36a/36b/36d/39): the triage's signals and who wrote it, read from the stored text (every caller)
         from .. import crm
-        crm.on_reply(s, lead, channel=channel, at=received_at or utcnow(), snippet=snippet, tag=tag,
-                     suggested=suggest_temperature(tag, snippet))
-        did["crm_card"] = True
+        from . import replier
+        tr = triage.triage_reply(snippet)
+        tag = tag or tr["tag"]
+        who = replier.replier_name(from_name=from_name, text=snippet, lead_first=lead.first_name or (lead.full_name or "").split(" ")[0],
+                                   company=getattr(lead, "company_name", "") or "", email=from_addr or lead.email or "")
+        extra = {"review": tr["review"], "left_company": tr["left_company"], "points_elsewhere": tr["points_elsewhere"],
+                 "in_house": tr["in_house"], "replier": who, "from_name": from_name, "triage_version": triage.TRIAGE_VERSION}
+        at = received_at or utcnow()
+        if crm.is_no(tag, tr["points_elsewhere"], tr["left_company"], None if not who.get("someone_else") else who):
+            # DevScout 39: a no (or a wrong person with no new contact) makes no card; an untouched card is archived, a touched one asks
+            did["crm_no"] = crm.on_no(s, lead, at) or "none"
+        else:
+            # P6 Part E: one card per company (crm.on_reply): made, moved from Prospect to Replied, or brought back from the archive;
+            # Oleh's temperature, next step and notes are never touched
+            c = crm.on_reply(s, lead, channel=channel, at=at, snippet=snippet, tag=tag, suggested=suggest_temperature(tag, snippet))
+            s.flush()
+            crm.reply_extras(s, c, lead, tag=tag, at=at, who=who, points=tr["points_elsewhere"], left_company=tr["left_company"],
+                             from_addr=from_addr)
+            did["crm_card"] = True
     elif kind == "opt_out":
         stopped = accounts.stop_company(s, lead, f"opted out by {channel}")
         from .. import crm
@@ -133,7 +150,7 @@ def record_inbound(s: Session, lead: MetroLead, *, channel: str, kind: str, mess
             lead.email_status = "invalid"
             did["suppressed_address"] = lead.email
     s.add(MetroReply(lead_id=lead.id, channel=channel, kind=kind, received_at=received_at or utcnow(), message_id=message_id,
-                     snippet=(snippet or "")[:1000], stopped_json=__import__("json").dumps({**(stopped or {}), "tag": tag, "detail": detail})))
+                     snippet=(snippet or "")[:1000], stopped_json=__import__("json").dumps({**(stopped or {}), "tag": tag, "detail": detail, **extra}, ensure_ascii=False)))
     s.flush()
     if stopped:
         did["stopped"] = stopped
@@ -186,7 +203,8 @@ def sweep_mailbox(s: Session, m: MetroSender, *, transport=None, now: datetime |
         else:
             r = record_inbound(s, lead, channel="email", kind=kind, message_id=p["message_id"],
                                snippet=triage.fresh_text(p["text"])[:600] if kind != "bounce" else p["text"][:400],
-                               tag=c.get("tag"), received_at=p["at"], detail=c.get("code") or c.get("why") or "")
+                               tag=c.get("tag"), received_at=p["at"], detail=c.get("code") or c.get("why") or "",
+                               from_name=parseaddr(p["from"])[0] or None, from_addr=p["from_addr"])
         if not r.get("duplicate"):
             counts[kind] = counts.get(kind, 0) + 1
     mailboxes.put_state(m, sweep_uid=got["last_uid"], sweep_uidvalidity=got["uidvalidity"],
