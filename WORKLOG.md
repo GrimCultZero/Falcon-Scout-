@@ -11975,3 +11975,16 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   strings; Python tests lift handlers from main.py and need `_fit` / `_scrub_stale_facts` in their namespaces; `test_country_codes`
   fails on live data (25 unknown 3-letter countries), unrelated to this task.
 - Proof on a scratch copy through the CLI bridge: 14 `/claude` calls for 7 letters plus classifications. The live dist was not rebuilt.
+
+## 2026-12-18: Metro P10 finished (branch metro/phase-10)
+- The previous session hit its usage limit after four commits (A, B, C-E, F-H + tests) and wrote no handoff. This session checked
+  Parts A-H against the code and tests (all present; nothing missing found), ran the full suite (97 JS ok; Python 76 suites, only
+  the known live-data `test_country_codes` failing), and checked the two changed screens on a scratch copy (Settings "Messages come
+  from", Cases list saves a description when you leave the field).
+- Re-measure on a copy (18 Dec): of the 55 writable agency leads, 38 get a chain (36 one wave, 2 two waves), 17 get none (P9: 9).
+  Jason (The Profound Agency) and Hayley (Digital Hot Sauce) are among the 17: Jason's only usable fact is the founder career
+  ("tech startups and PR firms"), which names no client niche, so it cannot stand in a wave with no niche; Hayley's facts are a
+  location, her role, two generic bios (weak) and her niche menu read back (P8 G3).
+- The real-model trial could NOT run: the CLI bridge's Claude login answered "You've hit your 5-hour limit · resets 1:10am".
+  It runs after the reset; until then the P10 handoff entry is PARTIAL.
+- Oleh's case descriptions #50/#61/#23 are still not in the live database (the save fix is in; he must type them again).

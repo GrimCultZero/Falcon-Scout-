@@ -1865,3 +1865,62 @@ which reads the newest entry, checks it against METRO_PLAN.md and writes the nex
 - Suggested next task: rewrite the 55 flagged chains on a copy and read them; teach niches_named "assisted living", "coaching" and
   "mortgage" so the one-thread check sees AGENCY NEXT's L2.
 
+
+### 2026-12-18 22:10 Kyiv - P10, holidays, the closing message, how messages end, claim needs its link, the CEO intro (Parts A-H) - PARTIAL (code, tests and the re-measure done; the real-model trial waits for the CLI bridge's usage limit)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code; the task asked for xhigh; the effort setting is not visible to me.
+  The code was written by the previous session (it hit its usage limit before the handoff); this session checked it and finished.
+- Branch / commits: metro/phase-10 from main, merged into main and pushed.
+  - c1ed7c8 feat(metro P10 A): client words assisted living/coaching/mortgage map to niches; 'their team' pronoun check; prompt bridges speak to the reader
+  - 1d46606 feat(metro P10 B): US/Canada holidays in every send date; the offer in any shape once per wave; case results name their metric; subjects keep only names capitalised; thin proof / claim with no link
+  - 6d09c2e feat(metro P10 C-E): the last message is a short close with no fact; message 1 ends on a warm line and a small offer; facts for messages 1-2 only; no probing questions or date-bound words
+  - bf32622 feat(metro P10 F-H, tests): Email 1 ends in other words than L2; our own ending and close lines are left out of the wave's repeat check; sender hint in Settings; older suites brought to the P10 shape
+  - (this session) docs(metro): P10 finished: DESIGN.md 25 "How P10 built it", WORKLOG, this entry; then the merge commit.
+- Done (Part 0 of the P11 task: each Part checked against the code and tests/metro/test_metro_p10.py; NOTHING was found missing):
+  - A 1 niches_named knows assisted living (senior living), coaching (professional services), mortgage (finance), flight schools
+    (education), vet offices; AGENCY NEXT's L2 is now caught (two_industries). A 2 `pronoun`: "their hours/team" to the reader.
+  - B 1 holidays.py (Dec 24-26, Dec 31-Jan 1, Thanksgiving Thu+Fri, July 4, Memorial Day, Labor Day; Canada Day for Canadian leads)
+    in writing.add_working_days, so the scheduler (mail/sender.due_date), the LinkedIn wizard and the card dates agree. Tim's wave
+    from Fri 18 Dec: E2 Mon 28 Dec, E3 Wed 6 Jan. B 2 claims.offer_shapes + offer_repeat / close_repeat. B 3 caseid.case_sentence
+    names the metric ("organic traffic grew 155%"); a result with no metric name gets no number. B 4 subject_case. B 5 superseded by
+    E 4. B 6 thin_proof.
+  - C 1 endings.CLOSES (6) + CLOSES_CASE (6), rotated; checks close_fact / close_question / close_long / close_open. C 2 facts for
+    messages 1-2 only (LinkedIn wave 1, email wave 2). C 3 strong_founder opens message 1. C 4 `bio`.
+  - D 1 press logos make no client niche; D 2 two_offers; D 3 press logos / Inc 5000 = weak facts; D 4 date_bound.
+  - E 1 endings.ENDINGS (6) placed by code on message 1; E 2 one ask; E 4 `probe`; E 5 instead_of_hire.
+  - F 1 claim_no_link; F 2 the coffee shop chain (#74) now fits food & beverage brands, the Irish pub still does not; F 3
+    proof_repitch; F 3b the car insurance seller (#14) backs Joe's finance claim, also on LinkedIn; "I like knowing the people who
+    run them" is gone. F 4 why #50/#61/#23 were lost: the row saved ONLY on its Save button, so text typed and left (Tab, a click
+    elsewhere, a filter change, the list reloading) was dropped. Now it saves on leaving the field and on Enter (Esc undoes).
+  - G 1 Setting "sender" (default "Artem Yatsuk, CEO", Settings > "Messages come from"); intros say "I run IT Force" (6 variants);
+    self_intro check. G 2 Mark's L2/L3 are fixtures.
+  - H 1 `framing`; H 2 close_repeat; H 3 generic bios are weak facts; H 4 fixtures.
+  - CHECKS_VERSION 5 (on the copy at start: "41 chains checked again, flagged 12 -> 41").
+- Re-measure on a copy (C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261218-214810\upwork_jobs_copy.db, 18 Dec 21:48):
+  the campaign has 55 writable agency leads (shortlisted or written, status new, a channel, not held): 38 get a chain (36 one wave,
+  2 two waves), 17 get none: leads 8, 16, 22, 24, 29, 57, 66, 96, 107, 133, 169, 268, 272, 278, 434, 450, 456 (P9: 9 got none).
+  Of 10 connected leads with an email, 2 get both waves. Average usable facts in the wave: 2.0. The live DB has 41 written chains
+  (P9 counted 55).
+  - Two of the 8 trial leads now get NO chain: Jason (29): his one usable fact is the founder career ("two decades building
+    technology startups and PR firms"); it names a field (tech) but no client niche of theirs, so it cannot stand in a wave with no
+    niche (P10 D 1: no SaaS assumed); his industry pages and "home services is the niche they name most" are their niche menu
+    read back (P8 G3), the press logos are weak (D 3). Hayley (169): location, role, two generic bios (H 3), and "their clients are
+    mainly home services businesses" read from their menu (P8 G3).
+- Real-model trial (Part 0 step 3): NOT RUN YET. The scratch backend (:8002 on the copy above, --provider cli) reached the bridge,
+  which answered: "You've hit your 5-hour limit · resets 1:10am (Europe/Kyiv)". I did not switch to the paid API without Oleh's
+  OK. The trial runs after the reset; its chains will be appended as a separate entry below.
+- Acceptance checks:
+  - Tests for each Part: PASSED (tests/metro/test_metro_p10.py; the older suites brought to the P10 shape in bf32622).
+  - Scratch check on a COPY where a screen changed (scratch backend :8002, Vite :5191): PASSED. Settings > "Messages come from":
+    typed "Artem Yatsuk, Founder", Save, GET /metro/settings returned it. Settings > Cases: typed "an online store for coffee and
+    coffee machines" into #50 and pressed Tab (no Save click): the row showed "edited by you · Saved".
+  - Real-model trial of the 8 leads: NOT RUN (above). Re-measure: DONE (above).
+- Tests: node tests/run_all.mjs --python: 97 JS suites, 0 failing; 76 Python suites, 1 failing: test_country_codes.py (reads the live
+  job feed's countries; the same failure P9 reported; not Metro).
+- Files changed this session: DESIGN.md (25, "How P10 built it"), WORKLOG.md, METRO_TASK.md (the P11 task text, as found), this file.
+- Decisions made on my own (need Oleh's OK): none new in code. The 17 "no chain" leads follow from the rules as written.
+- Questions for Oleh:
+  - 17 of 55 agencies now get no chain. Hayley's "their clients are mainly home services businesses" is refused because it is read
+    from her own niche menu (P8 G3). Should a sentence where the agency says who its clients ARE count as a client fact?
+- What Oleh must do by hand: type the descriptions of cases #50, #61 and #23 again in Settings > Cases (they never reached the live
+  database; now they save when you leave the field). Restart Metro so CHECKS_VERSION 5 re-checks every stored chain.
+- Suggested next task / the next session starts at: the real-model trial of the 8 leads (after 1:10 Kyiv), then P11 Part A.

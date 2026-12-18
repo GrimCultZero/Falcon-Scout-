@@ -2657,6 +2657,30 @@ to L2's case (the approach); the card says which case was left out and why.
   and the scan's gap line say the same thing on screen (ATAK, AGENCY NEXT: Google Ads likely missing).
 - `chains.CHECKS_VERSION` = 4: the first start re-checks every stored chain (on the copy: 51 -> 55 of 55 flagged).
 
+### How P10 built it (2026-12-18): holidays, the closing message, how messages end, a claim needs its link, the CEO intro
+- **No send on a US / Canadian holiday** (`api/metro/holidays.py`, used by `writing.add_working_days`, so the scheduler, the
+  LinkedIn Wizard and the dates on the cards agree): Dec 24-26, Dec 31-Jan 1, Thanksgiving Thu + Fri, July 4, Memorial Day,
+  Labor Day; Canada Day for a lead whose location or company country is Canada. Exact dates only (no "observed" days).
+- **How a message ends** (`api/metro/endings.py`, hand-written wordings rotated across the campaign by least use, stored as
+  `chain_json.variants`): message 1 ends on a warm line + a small concrete offer (case studies, a sample of our reporting), no
+  question; message 2 is the proof (their fact, our case sentence, ONE ask); the LAST message of a wave is a short close with no
+  new fact (6 closes without a case, 6 with a second case "introduced plainly as evidence"). Code places the ending and falls back
+  to the close wording when the model's adaptation fails its checks. Probing questions ("How do you handle ...") are banned.
+- **Facts for messages 1-2 only**: the LinkedIn wave needs 1 fact (L2), the email wave 2 (E1, E2); the close takes none. The
+  founder's background in their clients' field (`chains.strong_founder`) opens message 1. Generic leadership bios, press logos
+  and an Inc 5000 logo are weak facts. A niche word in a founder's career ("tech startups") does not make a client niche.
+- **A claim gets its proof**: a sector track-record sentence in a wave with no case linked = `claim_no_link`; a close-but-not-
+  identical case may back it (a coffee shop chain for "food and drink brands"; not an Irish pub). Messages 1 and 2 must not both
+  pitch (`proof_repitch`); any shape of the offer ("we can take on", "when your team is full", "more ... than your team has")
+  counts once per wave (`offer_repeat`, `close_repeat`); two "we can ..." sentences in one message = `two_offers`.
+- **The sender is the CEO**: one Setting `sender` ("Artem Yatsuk, CEO"); the intro says "I run IT Force ..." (6 variants);
+  "I work at / I'm with / I'm part of IT Force" = `self_intro`.
+- Other checks: `date_bound` ("this quarter", "before the holidays" ...), `framing` ("One more thought" ...), `bio`,
+  `instead_of_hire` (help WHILE they hire), `subject_case` (only names capitalised), `case_metric` (the result names its metric),
+  `thin_proof`, `pronoun` ("their team" to the reader). Cases list: a description saves on leaving the field and on Enter.
+- `chains.CHECKS_VERSION` = 5. Measured on a copy of 18 Dec: of the 55 writable agency leads, 38 get a chain (36 one wave, 2 two
+  waves) and 17 get none (P9: 9 none).
+
 ## 26. Catch-up scan: score the backlog with the analyser, best first (owner design 2026-12-08, Task 12)
 
 **Problem.** After a night or a few hours away the feed holds dozens of unread jobs. The owner trusts the analyser's score
