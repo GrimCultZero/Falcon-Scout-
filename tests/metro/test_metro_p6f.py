@@ -301,7 +301,7 @@ check("walled()" in jobs_fn and "limited()" in jobs_fn and ".click(" not in jobs
 check("sign-in wall" in scrape and liscrape.WALL.search("LinkedIn showed a sign-in wall") and liscrape.LIMIT.search("LinkedIn commercial use limit reached"),
       "the extension's wall and limit errors are the ones the backend pauses on")
 man = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-check(man["version"] in ("0.4.0", "0.5.0") and "Jobs" in man["description"], "manifest 0.4.0 says it reads Jobs pages and posts")
+check(man["version"] in ("0.4.0", "0.5.0", "0.5.1") and "Jobs" in man["description"], "manifest 0.4.0 says it reads Jobs pages and posts")
 check("https://*/*" not in man["host_permissions"], "no new standing host permission")
 
 # ── the UI ──

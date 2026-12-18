@@ -234,8 +234,10 @@
 
   // Who wrote a message group? Compare the group's name with the person whose
   // profile this is: a name that matches them is "them", anything else is "me".
+  // P11 Part B (DevScout item 38f): credentials, pronouns, emojis and titles are dropped first (li-limits.js cleanPersonName, injected before this file)
+  const cleanName = n => (self.BLLimits && self.BLLimits.cleanPersonName ? self.BLLimits.cleanPersonName(n) : String(n || ''))
   function nameTokens(s) {
-    return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    return String(cleanName(s) || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
       .replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 1)
   }
   function sameNamed(groupName, partner) {
@@ -542,9 +544,10 @@
     return { labels, rect: rectOf(btn) }
   }
   function cdpThreadTarget(name) {
-    const want = norm(name).toLowerCase()
+    const key = n => nameTokens(n).join(' ')
+    const want = key(name)
     const rows = inboxRows()
-    const hit = rows.filter(r => norm(r.name).toLowerCase() === want)
+    const hit = rows.filter(r => key(r.name) === want)
     const labels = rows.map(r => r.name).slice(0, 8)
     if (hit.length !== 1) return { labels, rect: null }
     const li = hit[0].li

@@ -102,7 +102,7 @@ async function limsDetectAccount() {
     await sleep(4000)
     const url = (await chrome.tabs.get(tab.id)).url || ''
     if (/linkedin\.com\/(login|checkpoint|authwall|uas\/)/i.test(url)) return limsPublish({ error: 'not-signed-in' })
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['li-page-actions.js'] })
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['li-limits.js', 'li-page-actions.js'] })
     const me = await limsCall(tab.id, 'readMe')
     if (!me?.ok) return limsPublish({ error: `account-not-read:${me?.why || 'unknown'}` })
     const id = (me.slug || me.name).toLowerCase()
@@ -437,7 +437,7 @@ async function limsInboxLookup(name) {
     await sleep(3000 + Math.round(limsRand() * 3000))
     const url = (await chrome.tabs.get(tabId)).url || ''
     if (/linkedin\.com\/(login|checkpoint|authwall|uas\/)/i.test(url)) return { warning: 'auth-wall' }
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['li-page-actions.js'] })
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['li-limits.js', 'li-page-actions.js'] })
     return await limsCall(tabId, 'readInbox', [name])
   } finally {
     try { await chrome.tabs.remove(tabId) } catch (_) { /* already closed */ }
@@ -474,7 +474,7 @@ async function limsSignedIn() {
     await incLiVisitsToday('account check', 'https://www.linkedin.com/feed/')
     await limsWaitComplete(tab.id, 45000)
     await sleep(3000)
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['li-page-actions.js'] })
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['li-limits.js', 'li-page-actions.js'] })
     const me = await limsCall(tab.id, 'readMe')
     if (!me?.ok) return ''
     const id = (me.slug || me.name).toLowerCase()
@@ -501,7 +501,13 @@ async function limsProcessItem(run, item, cfg) {
   //    link only opens a blank "New message" window and shows no history).
   const words = String(item.name || '').trim().split(/\s+/).filter(w => w.length > 1)
   if (words.length < 2) return { status: 'REVIEW', technical: false, detail: 'The name in the list is incomplete, so earlier conversations could not be checked. Nothing was sent.' }
-  const inbox = await limsInboxLookup(item.name)
+  let inbox = await limsInboxLookup(item.name)
+  // P11 Part B (DevScout item 55d, "Miroslav Pražma"): nothing found -> search again with the name in plain letters ("Prazma")
+  const plainName = BLLimits.asciiName(item.name)
+  if (inbox && inbox.found === 0 && !inbox.rowsSeen && plainName !== item.name) {
+    const again = await limsInboxLookup(plainName)
+    if (again && (again.found > 0 || again.rowsSeen > 0)) inbox = { ...again, plainSearch: plainName }
+  }
   if (run.mode === 'send') { const c = await limsCounters(); c.convos = (c.convos || 0) + 1; await chrome.storage.local.set({ [LIMS_CNT]: c }) }
   const stopIn = limsWarnOutcome(inbox?.warning); if (stopIn) return stopIn
   if (!inbox) return { status: 'REVIEW', technical: true, detail: 'The Messages page could not be read, so earlier conversations were not checked. Nothing was sent.' }
@@ -565,7 +571,7 @@ async function limsProcessItem(run, item, cfg) {
     await sleep(4000 + Math.round(limsRand() * 4000))
     const url = (await chrome.tabs.get(tabId)).url || t.url || ''
     if (/linkedin\.com\/(login|checkpoint|authwall|uas\/)/i.test(url)) return { status: 'FAILED', detail: 'LinkedIn showed a login or security page.', stop: 'auth-wall' }
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['li-experience.js', 'li-page-actions.js'] })
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['li-limits.js', 'li-experience.js', 'li-page-actions.js'] })
     blPretendVisible(tabId)
     return null
   }
@@ -621,7 +627,7 @@ async function limsProcessItem(run, item, cfg) {
         if (hasThread) {
           msgTab = (await chrome.tabs.create({ url: 'https://www.linkedin.com/messaging/?searchTerm=' + encodeURIComponent(item.name), active: false })).id
           await limsWaitComplete(msgTab, 45000); await sleep(4000)
-          await chrome.scripting.executeScript({ target: { tabId: msgTab }, files: ['li-page-actions.js'] })
+          await chrome.scripting.executeScript({ target: { tabId: msgTab }, files: ['li-limits.js', 'li-page-actions.js'] })
           r = await BLCdp.sendViaCdp(cdp, msgTab, { path: 'thread', name: item.name, text: item.text, wait: sleep, call: (fn, a) => limsCall(msgTab, fn, a) })
           const c2 = await limsCounters(); c2.convos = (c2.convos || 0) + 1; await chrome.storage.local.set({ [LIMS_CNT]: c2 })
           if (!r.ok && r.stage === 'no-thread-row') { await dbg('LIMS cdp: no single thread row for', item.name, JSON.stringify(r.seen || {}), '-> profile button'); how0 = 'profile-button (no thread row)'; r = null }
@@ -635,7 +641,7 @@ async function limsProcessItem(run, item, cfg) {
           const seenBefore = r.seen
           msgTab = (await chrome.tabs.create({ url: 'https://www.linkedin.com/messaging/?searchTerm=' + encodeURIComponent(item.name), active: false })).id
           await limsWaitComplete(msgTab, 45000); await sleep(4000)
-          await chrome.scripting.executeScript({ target: { tabId: msgTab }, files: ['li-page-actions.js'] })
+          await chrome.scripting.executeScript({ target: { tabId: msgTab }, files: ['li-limits.js', 'li-page-actions.js'] })
           const r2 = await BLCdp.sendViaCdp(cdp, msgTab, { path: 'thread', name: item.name, text: item.text, wait: sleep, call: (fn, a) => limsCall(msgTab, fn, a) })
           const c3 = await limsCounters(); c3.convos = (c3.convos || 0) + 1; await chrome.storage.local.set({ [LIMS_CNT]: c3 })
           if (r2.ok || r2.stage !== 'no-thread-row') { r = { ...r2, seen: { ...(r2.seen || {}), profileButtons: seenBefore && seenBefore.buttons } }; how0 = 'thread (profile had no Message button)' }

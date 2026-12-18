@@ -213,5 +213,16 @@ with S() as s:
     check(cc.triage_tag == "follow_up_later" and not cc.archived, "36e: the card of the newest reply gets the new tag")
     check(r1 and r1["changed"] >= 1 and r2 is None, f"36e: runs once per TRIAGE_VERSION ({r1}, {r2})")
 
+# ── DevScout 57: a step already sent (by hand too) is never written over by an "unconfirmed" result ──
+from metro import liwizard as lw               # noqa: E402
+with S() as s:
+    t = mdb.MetroTouch(lead_id=L["int"], cycle=1, step=1, channel="linkedin", body="Hi", day=0, status="sent", sent_at=NOW)
+    s.add(t)
+    s.flush()
+    it = {"touch_id": t.id, "status": "SENDING"}
+    lw._set_unconfirmed(s, None, it, "not found in Messages")
+    check(t.status == "sent" and it["status"] == "SENT" and "already marked sent" in it["detail"], "57: UNCONFIRMED never overwrites a sent step")
+    s.rollback()
+
 print(f"\n{'ALL PASS' if not bad else f'{bad} FAILED'}")
 sys.exit(1 if bad else 0)
