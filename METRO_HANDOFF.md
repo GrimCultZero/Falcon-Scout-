@@ -2279,6 +2279,7 @@ checks: []
   - A soft no puts "Write again: they said not now" 180 days out on the card (Metro-made, replaced by any step Oleh sets).
 - Questions for Oleh:
   - 37: do you want a "Send now (fast)" in Metro (8-12 s gaps, no per-run limit)? It goes against the locked 60-180 s gaps.
+    ANSWERED 19 Dec: No, keep the gaps. DevScout item 37 is not ported; do not offer it again.
   - 34d/34e: do you want a "Needs you" list of held LinkedIn rows (Open chat / I answered / Skip)?
 - What Oleh must do by hand: restart Falcon Scout (new columns, the re-triage at start, new routes); reload the Metro LinkedIn extension
   (0.5.1) at chrome://extensions; rebuild / reload the page (frontend/dist was NOT rebuilt this time, so the live :5180 still shows the
