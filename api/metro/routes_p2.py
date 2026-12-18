@@ -5,6 +5,7 @@ Nothing here sends a message; nothing here visits a page itself (the extension d
 from __future__ import annotations
 
 import json
+import re
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
@@ -34,6 +35,8 @@ EDITABLE = {
     "cache_days": lambda v: isinstance(v, dict) and all(isinstance(x, int) and 1 <= x <= 365 for x in v.values()),
     "pagespeed_api_key": lambda v: v is None or (isinstance(v, str) and len(v) <= 200),
     "rest_days": lambda v: isinstance(v, int) and not isinstance(v, bool) and 60 <= v <= 90,     # P6: the rest between waves
+    # P10 Part G 1: the sender, "<full name>, <role>" (the L1 intro and the prompt say who writes; the sign-off is the first name)
+    "sender": lambda v: isinstance(v, str) and bool(re.match(r"^\s*[^\W\d_][\w' .-]{1,60},\s*\S[^\n]{0,60}$", v)),
 }
 
 

@@ -392,8 +392,11 @@ def fits(c: dict, niche: str | None, service: str | None) -> tuple[bool, str]:
         return False, f"its client is not {NICHE_WORDS.get(niche, niche)}"
     if niche in SERVICE_NICHES and is_store(c):
         return False, f"its client sells goods ({wording(c)}), it is not one of {NICHE_WORDS.get(niche, niche)}"
-    if niche in cases.NICHE_TAGS and cases.niche_client_type(niche) == "brand" and cases.case_client_type(c) == "local":
-        # P5 Part 0 (kept): a pub or a coffee shop is not the same kind of client as food and beverage BRANDS
+    if (niche in cases.NICHE_TAGS and cases.niche_client_type(niche) == "brand" and cases.case_client_type(c) == "local"
+            and niche not in (c.get("sectors") or [])):
+        # P5 Part 0 (kept): a pub is not the same kind of client as food and beverage BRANDS. P10 Part F 2 (Oleh, 18 Dec): a case
+        # whose HAND-SET sectors name the niche itself is a fair proof all the same: the coffee shop chain (#74, sectors "restaurants /
+        # hospitality, food & beverage") for "SEO for food and drink brands", the car insurance seller (#14, finance) for finance
         return False, "a local business, their clients are brands"
     want = _SERVICE_OF.get(service or "both", {"ppc", "seo"})
     if not (cases.case_services(c) & want):

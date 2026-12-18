@@ -43,19 +43,22 @@ WAVE_JOBS = {
     # backed track record or the plain capability; the role names only the service the message is about
     # P9 Part B 1-4 (16 Dec): the fact must lead to the offer (its BRIDGE, given with the fact), the offer is stated in full ONCE
     # per wave, never two sentences in a row saying the same thing, ONE call to action per message, the case before it
-    "hook": ("First email of the wave, a NEW thread (write a subject): the observed fact F1 about their clients or their work, stated "
-             "plainly in one sentence (open on it, as in the approved example, or with the lead-in given; never their tagline, never "
-             "their service list or menu, never something they do NOT have); then ONE sentence that ties THIS fact to the offer by its "
-             "BRIDGE (given with the fact) and states the offer (we can take that work on as {role}); then ONE proof sentence ({proof}) "
-             "only if it adds something new, never a second sentence that says the same as the one before; then ONE plain question "
-             "about how THEY handle it, the one call to action. This is the only message of the wave that states the offer in full. "
-             "No tip about their niche. 45-80 words, 3-4 short paragraphs."),
-    "approach": ("A reply in the same thread (NO subject): the second fact F2 stated plainly and tied to the work in one sentence by its "
-                 "BRIDGE. Never the first email's offer sentence again: refer to the offer in a few NEW words (\"that kind of work\", "
-                 "\"part of those accounts\"), never \"behind-the-scenes\", \"white-label\" or \"under your name\" again. Then ONE delivery detail, in 1 sentence of your OWN words ({delivery}); never two of them, "
-                 "never the stock list \"under your name / never contact your client / European time zone / done by morning\". {case} "
-                 "Then ONE call to action as the LAST sentence ({offer_hint}); no question after it, no second ask. At most 5 short "
-                 "paragraphs, 50-100 words (UNDER 120, counted by code)."),
+    # P10 (Oleh, 18 Dec): message 1 ends on a warm line and a concrete small offer ({ending}, placed by code), never a question;
+    # no track-record sentence without its case linked in the wave (Part F 1); the strongest founder fact opens it when it ties
+    # to the offer (Part C 3); with a hiring fact, help WHILE they hire, never instead (Part E 5)
+    "hook": ("First email of the wave, a NEW thread (write a subject): the observed fact F1 about their clients, their work or their own "
+             "background in their clients' field, stated plainly in one sentence (open on it, or with the lead-in given; never their "
+             "tagline, never their service list or menu, never something they do NOT have, never \"You describe yourself as\"); then "
+             "ONE sentence that ties THIS fact to the offer by its BRIDGE and states the offer (we can take that work on as {role}); "
+             "{proof}; then END with this line, word for word, as its own last paragraph: \"{ending}\". No question anywhere in this "
+             "email. This is the only message of the wave that states the offer. No tip about their niche. 40-75 words, 3 short "
+             "paragraphs."),
+    # P10 Part F 3: Email 2's job is PROOF: their client fact + our case sentence + the one ask; it never pitches again
+    "approach": ("A reply in the same thread (NO subject). Its job is PROOF, not a second pitch: the second fact F2 (a client of theirs "
+                 "or their work) stated plainly in one sentence; {case} Then ONE call to action as the LAST sentence ({offer_hint}). "
+                 "Never the offer again in any words: no \"we can take on\", \"we can carry\", \"when your team is full\", \"more ... than "
+                 "your team has\", \"for accounts like those\", \"for your <niche> clients\", \"behind-the-scenes\", \"under your name\". "
+                 "No question. At most 4 short paragraphs, 35-90 words."),
     "value": ("A NEW thread (write a subject): one practical Google Ads or SEO tip for THEIR clients ({niche}) that they can use "
               "without us. No re-sell, no delivery details, no new fact about them. It closes this 3-email wave, so end with ONE "
               "soft way back (no question needed). 55-85 words."),
@@ -67,37 +70,30 @@ WAVE_JOBS = {
               "re-sell, one soft way back, graceful, never a compliment."),
     # P4b, LinkedIn FIRST for a connected lead: the hook email's content written for chat, then a short close
     "li_hook": ("LinkedIn message L2 (chat, NO subject, opens \"Hi <first name>,\", no sign-off): the observed fact about their "
-                "clients or their work stated plainly (F), then ONE sentence that ties THIS fact to the offer by its BRIDGE and states "
-                "the offer (we can be {role}), then ONE proof sentence ({proof}) only if it adds something new, never a second sentence "
-                "that says the same as the one before, then ONE plain question about them (the one call to action). This is the only "
-                "message of the LinkedIn wave that states the offer in full. No tip about their niche. UNDER 90 words, short "
-                "paragraphs. {case}"),
-    "li_close": ("LinkedIn message L3 (chat, NO subject, opens \"Hi <first name>,\", no sign-off): UNDER 50 words. {anchor} in one "
-                 "short clause, then the offer referred to in a few NEW words (never L2's offer sentence again, never \"behind-the-"
-                 "scenes\", \"white-label\" or \"under your name\" a second time) and an easy way to answer (a plain question they can answer in a "
-                 "word, the one call to action). No gimmick (\"send me the word ...\"), no \"I'll keep this short\", \"I'll leave this "
-                 "with you\" or \"one thought with you\", no compliment, no claim about their time zone or location."),
+                "clients, their work or their own background in their clients' field, stated plainly (F), then ONE sentence that ties "
+                "THIS fact to the offer by its BRIDGE and states the offer (we can be {role}), then {proof}, then END with this line, "
+                "word for word, as its own last paragraph: \"{ending}\". No question anywhere. This is the only message of the LinkedIn "
+                "wave that states the offer. No tip about their niche. UNDER 90 words, short paragraphs. {case}"),
+    # P10 Part C 1 / H 1-2: the last message is a short close with NO new fact, built on a hand-written wording ({close})
+    "li_close": ("LinkedIn message L3 (chat, NO subject, opens \"Hi <first name>,\", no sign-off), the LAST message of the wave: "
+                 "{close_job}"),
 }
+# P10 Part C 1 (Oleh, 18 Dec): the LAST message of every wave is a short, low-pressure close that knows it is the last one. No new
+# fact, 2-3 short sentences, one easy reply, no question and no softener, never "One more thought" / "A quick idea" (Part H 1); it
+# points back to the offer in words of its own (Part H 2). The wording is one of endings.CLOSES / CLOSES_CASE, rotated across the
+# campaign; the model adapts a few words for the niche and the company, code checks it and falls back to the wording itself.
+CLOSE_JOB = ("write THIS close, adapting only a few words so it reads naturally for their clients ({niche}) and {company}: "
+             "\"{close}\". Keep its first words (it says plainly it is the last note), keep it to 2-3 short sentences, UNDER 50 words. "
+             "No new fact about them, no question, no softener, no compliment, nothing about their time zone, never \"One more "
+             "thought\", \"A quick idea\", \"One more thing\", \"Something I noticed\".")
 # P4d (METRO_PLAN 32-33, Oleh's note c): the AGENCY line has no tip email. A PPC agency taught PPC basics is "tutoring the expert".
 # Email 3 carries a SECOND, different matching case for the same client niche; with none, a short soft follow-up on another fact.
 AGENCY_VALUE = {
-    # P8 Part B 2 / B 4: the case introduced ONCE, plainly: one sentence naming the work with its stored words (the link goes on
-    # them) and one stored fact; no lead-in about us ("made me want to share", "one more piece of our work", "Here's another one")
-    # P9 Part B 6 (16 Dec): Email 3 opened straight on the case ("We ran Google Ads for an online store for construction
-    # equipment" to a home-services agency): it opens on ONE plain line about them (the wave's fact or angle, in new words), then
-    # the case sentence, then the soft line
-    "case2": ("A NEW thread (write a subject): Email 3 carries a SECOND case of ours for the same kind of client. Open on ONE plain "
-              "line about THEM (a callback to the wave's fact or angle in new words, no new fact), never on the case. Then the CASE "
-              "sentence given in the message's CASE line, word for word. Then one soft line of the offer in new words (never the "
-              "first email's offer sentence) or a plain question. No lead-in about us (never \"made me want to\", \"I thought you "
-              "might like\", \"one more piece of our work\", \"Here's another one of ours\"), no second sentence about the case. No "
-              "tip, no lesson, no delivery details, no new fact about them. 30-65 words."),
-    "fact": ("A NEW thread (write a subject): a short soft follow-up built on the fact named for it (F, stated plainly in a few "
-             "words), tied to the work in one sentence by its BRIDGE, then a soft way back in new words (never the first email's "
-             "offer sentence). No tip, no lesson (they are the experts), no delivery details. No question needed. 30-60 words."),
-    "callback": ("A NEW thread (write a subject): a short soft follow-up that comes back to the angle in new words (no new fact, "
-                 "never the first email's offer sentence, no tip, no lesson, no delivery details), then a soft way back. No question "
-                 "needed. 25-50 words."),
+    # P10 Part C 1 (supersedes P4d's tip-free Email 3 and P9 B 6's callback): Email 3 is the wave's close; with a second case of ours
+    # (another identity, the same niche) the close names it plainly as evidence, never as "a thought"
+    "close": ("A NEW thread (write a subject: short, sentence case, plain), the LAST email of the wave: " + CLOSE_JOB),
+    "close_case": ("A NEW thread (write a subject: short, sentence case, plain), the LAST email of the wave, carrying a second case of "
+                   "ours as plain evidence (no result number, the case's words as given): " + CLOSE_JOB),
 }
 # P6 Part B (Oleh, 1 Dec): the DIRECT (niche) line writes to business owners, not marketers. Every message: ONE thing we noticed on
 # their site or in Google, why it costs them customers in plain words, and a SMALL next step tied to that observation (never "book a
@@ -185,8 +181,8 @@ def role_words(service: str | None) -> str:
 
 
 def agency_value_job(kind: str, case_title: str | None = None) -> str:
-    """Email 3 of an AGENCY wave (P4d): the second case, a follow-up on another fact, or a callback."""
-    return AGENCY_VALUE[kind].replace("{case2}", case_title or "")
+    """Email 3 of an AGENCY wave (P10 Part C 1): the close, with a second case of ours or without one."""
+    return AGENCY_VALUE["close_case" if kind == "close_case" else "close"]
 LI_JOBS = ("intro", "li_hook", "li_close", "pointer")
 
 # Day offsets (DevScout wave-3e-v1 / wave-4e-v1; its LinkedIn "thought" touch is not part of Metro's agency wave).
@@ -311,20 +307,23 @@ HAS_LEADIN = re.compile(r"^(So I'm curious|So I wanted to ask|Which made me wond
 # the company twice and read robotic; its closes were cheesy or date-bound ("Who knows where our paths cross next", "Good luck with
 # the rest of the year", "Just glad to be in touch"). Now: hand-written WHOLE wordings, rotated by lead; the "Hi <first name>,"
 # greeting always from code; the company named at most once; the one service of the angle ({svc}); no date, no question, no pitch.
+# P10 Part G 1 (Oleh, 18 Dec): messages go out as Artem Yatsuk, CEO of IT Force: every self-introduction says he RUNS the company,
+# never "I work at / I'm with / I'm part of IT Force" (claims.SELF_INTRO_BAD flags those). {me} = "I run IT Force" for a role that
+# runs the company (endings.sender_parts), else "I'm the <role> of IT Force". Rotated across the campaign (least used first).
 INTRO_AGENCY = [
-    "Good to be connected. I'm with IT Force: agencies bring us in as their behind-the-scenes {svc} team, under their own name.",
-    "Nice to connect. At IT Force we do {svc} work for agencies, behind the scenes, so I like knowing the people who run them.",
-    "Glad we're connected. IT Force is a {svc} team that agencies use behind the scenes; their clients only ever see the agency.",
-    "Good to have you in my network. We're IT Force, a behind-the-scenes {svc} team for agencies.",
-    "Nice to be connected. I'm on the IT Force team; we take on {svc} work for agencies and it goes out under their name.",
-    "Glad to be connected. A word on me: I work at IT Force, where we run {svc} for agencies, behind the scenes.",
+    "Good to be connected. {me}, a Google Ads and SEO agency; for other agencies we do the {svc} work behind the scenes.",
+    "Nice to connect. {me}: agencies bring us in as their behind-the-scenes {svc} team, under their own name.",
+    "Glad we're connected. {me}, a {svc} team that agencies use behind the scenes; their clients only ever see the agency.",
+    "Good to have you in my network. {me}, a behind-the-scenes {svc} team for agencies.",
+    "Glad to be connected. A word on me: {me_lc}, where we do {svc} for agencies, behind the scenes.",
+    "Nice to be connected. {me}; we take on {svc} work for agencies and it goes out under their name.",
 ]
 INTRO_DIRECT = [
-    "Good to be connected. I'm with IT Force; we run Google Ads and SEO for businesses like {company}.",
-    "Nice to connect. At IT Force we look after Google Ads and SEO for local and online businesses.",
-    "Glad we're connected. I work at IT Force, a Google Ads and SEO team.",
-    "Good to have you in my network. IT Force, where I work, runs Google Ads and SEO for business owners.",
-    "Nice to be connected. We're IT Force: Google Ads, SEO and websites for businesses like yours.",
+    "Good to be connected. {me}; we look after Google Ads and SEO for businesses like {company}.",
+    "Nice to connect. {me}, a Google Ads and SEO team for local and online businesses.",
+    "Glad we're connected. {me}, a Google Ads and SEO agency.",
+    "Good to have you in my network. {me}; we run Google Ads and SEO for business owners.",
+    "Nice to be connected. {me}: Google Ads, SEO and websites for businesses like yours.",
 ]
 INTRO_CLOSES: list[str] = []          # P8: no closing line (every one of them read as a template)
 POINTERS = [
@@ -878,7 +877,7 @@ def _wc(t: str) -> int:
 
 
 def build_intro(*, first: str, title: str | None, company: str, families: list[str], seed: int = 0, segment: str = "agency",
-                service: str | None = None) -> dict:
+                service: str | None = None, sender: dict | None = None, variant: int | None = None) -> dict:
     """The LinkedIn intro L1 (Artem's invitations were EMPTY), built by code, never by the model. P8 Part G 9: "Hi <first name>,"
     then ONE hand-written wording rotated by lead (INTRO_AGENCY / INTRO_DIRECT), naming the angle's one service ("Google Ads and
     SEO" only for capacity on both) and the company at most once. No question, no pitch, no date, under 50 words and 300
@@ -888,11 +887,16 @@ def build_intro(*, first: str, title: str | None, company: str, families: list[s
         return {"text": "", "missing": missing}
     svc = {"ppc": "Google Ads", "seo": "SEO"}.get(str(service or ""), "Google Ads and SEO")
     lines = INTRO_AGENCY if segment == "agency" else INTRO_DIRECT
+    from .endings import sender_parts
+    who = sender or sender_parts(None)
+    me = "I run IT Force" if who.get("runs", True) else f"I'm the {who.get('role') or 'founder'} of IT Force"
+    start = variant if variant is not None else seed
     for k in range(len(lines)):
-        text = f"Hi {first},\n\n" + fill(pick(lines, seed, k), svc=svc, company=company)
+        i = (start + k) % len(lines)
+        text = f"Hi {first},\n\n" + fill(lines[i], svc=svc, company=company, me=me, me_lc=me)
         if _wc(text) <= WORDS_MAX["intro"] and len(text) <= 300:
-            return {"text": text, "missing": []}
-    return {"text": f"Hi {first},\n\n" + fill(lines[3], svc=svc, company=company), "missing": []}
+            return {"text": text, "missing": [], "variant": i}
+    return {"text": f"Hi {first},\n\n" + fill(lines[3], svc=svc, company=company, me=me, me_lc=me), "missing": [], "variant": 3}
 
 
 def pointer_topic(subject: str | None, company: str = "") -> str:
@@ -1075,6 +1079,26 @@ def apply_rules(touches: list[dict], *, first: str, company: str, seed: int = 0,
             t["subject"] = None if t.get("reply") else t.get("subject")
         out.append(t)
     return out
+
+
+# P10 Part E 1 (Oleh, 18 Dec): message 1 ends on the warm line + small offer (endings.py), never a question. Code makes it true after
+# the model: every question goes (no closing question is written any more), the model's own version of the ending goes, and the
+# ending given stands as the last paragraph, once.
+ENDING_LIKE = re.compile(r"\b(?:happy|glad|ready) to (?:send|share)\b|\bi can (?:send|share)\b|\ba sample (?:of our|report|monthly|seo|google)\b|"
+                         r"\bwould be (?:glad|good|happy) to (?:work|team)\b|\b(?:glad|good|happy) to work together\b|\bhope we get to work\b|"
+                         r"\bwould be good to team up\b|\bready to send if\b", re.I)
+
+
+def place_ending(body: str, channel: str, line: str, *, first: str, sender: str = "Artem") -> str:
+    paras = split_email(body, sender) if channel == "email" else _li_paras(body)
+    out = []
+    for p in paras:
+        ss = [x for x in split_sentences(p) if x.strip() and not x.rstrip(" \"”’')").endswith("?") and not ENDING_LIKE.search(x)]
+        if ss:
+            out.append(" ".join(ss))
+    if line:
+        out.append(line)
+    return join_email(first, out, sender) if channel == "email" else join_linkedin(first, out)
 
 
 # ───────────────────────── 7. Checks (lintChain + lintBlockers + P3b) ─────────────────────────
@@ -1431,21 +1455,18 @@ def niche_why(niche: str | None) -> str:
 
 # P4d (METRO_PLAN 33): Oleh's APPROVED example (1 Dec, Brad L. / NetConnect Digital Agency, Email 1) and the Eric shapes of his
 # review notes (b) and (c). STYLE MODELS in the prompt, never copied word for word into another lead's message.
+# P10 (Oleh, 18 Dec): the approved Brad email ends on the warm line and the small offer, no longer on a question (Part E 1); Email 2
+# is the proof, never a second pitch (Part F 3); Email 3 is the close, the second case named plainly as evidence (Part C 1, H 1)
 BRAD_EXAMPLE = ("Hi Brad,\n\nSaw that most of NetConnect's clients are home services: movers, HVAC, plumbing, roofing.\n\n"
-                "We've run Google Ads for repair and home-service businesses, often behind other agencies' names.\n\n"
                 "If search ever gets more than your team can carry, we could take it on under your name.\n\n"
-                "How do you handle it when several of those clients want more at the same time?\n\nArtem")
-# P9 Part B 4 (16 Dec): ONE call to action per message (the old example had "Send us one account ..." AND a question after it);
-# the offer referred to in new words, the case before the ask
-ERIC_APPROACH_EXAMPLE = ("Hi Eric,\n\nSaw you've done SEO for a family law firm. When a few of those accounts need work at the same "
-                         "time, we can take part of it on.\n\nWe never talk to your client.\n\nWe ran SEO for a law firm for IT "
+                "Would be glad to work together. Happy to send a couple of case studies and a sample of our monthly reporting if "
+                "useful.\n\nArtem")
+# P9 Part B 4 (16 Dec): ONE call to action per message, the case before the ask
+ERIC_APPROACH_EXAMPLE = ("Hi Eric,\n\nSaw you've done SEO for a family law firm.\n\nWe ran SEO for a law firm for IT "
                          "companies; its search traffic grew 138%.\n\nSend us one account you're stretched on and we'll scope it."
                          "\n\nArtem")
-# P8 Part B 2 / B 4: the case named once, its stored words carry the link (code), one stored fact; no lead-in about us.
-# P9 Part B 6: Email 3 opens on a plain line about THEM (the wave's fact, in new words), never on the case
-ERIC_CASE2_EXAMPLE = ("Hi Dana,\n\nOne more thought on your HVAC clients.\n\nWe ran Google Ads for a refrigerator repair service "
-                      "in Orange County, California; conversions grew about 15x.\n\nIf one of them ever needs more Google Ads than your "
-                      "team can carry, I'm here.\n\nArtem")
+ERIC_CASE2_EXAMPLE = ("Hi Dana,\n\nLast note from me. We also ran Google Ads for a refrigerator repair service in Orange County, "
+                      "California, close to your HVAC work. If an account ever needs extra hands, just reply here.\n\nArtem")
 
 
 def _quote_example(t: str) -> str:
@@ -1467,17 +1488,35 @@ def style_rules_text(sender: str = "Artem", segment: str = "agency") -> str:
 
 def _style_models() -> str:
     return f"""- STYLE MODELS (Oleh approved them; learn the voice, NEVER copy their sentences into this person's messages):
-  The approved hook email:
+  The approved hook email (its last line is the ENDING given for this person's message 1, never these words):
 {_quote_example(BRAD_EXAMPLE)}
-  An approach email in the right shape (the delivery facts in 1-2 sentences of its own words):
+  An approach email in the right shape (Email 2 is the proof: their client fact, our case, the one ask):
 {_quote_example(ERIC_APPROACH_EXAMPLE)}
-  The agency Email 3 with a second case (the case line itself is added under the signature by code):
+  The agency Email 3, the close, with a second case (the case line itself is added under the signature by code):
 {_quote_example(ERIC_CASE2_EXAMPLE)}"""
 
 
+QUESTIONS_P10 = """(P10) NO QUESTIONS on the agency line: never a probing question ("How do you handle it when ...", "How do you cover ...", "Who
+  looks after ...", "Where does your team get stretched ...", "What happens on your side when ...", "Do your ... clients ask you
+  about ..."): they read as generated. Message 1 ends on the ENDING line given, Email 2 on its one ask, the last message on the CLOSE
+  given. No softener ("Just curious,", "Out of curiosity,", "I'm curious,", "I was wondering,")."""
+QUESTIONS_DIRECT = """Questions: ONE per message at most, PLAIN. A softener ("Just curious,", "Out of curiosity,", "I'm curious,", "I was
+  wondering,") at most ONCE in the whole chain; code takes out the extra ones."""
+# P10 (18 Dec): the agency line's new rules in one bullet (the direct line leaves it out)
+P10_BULLET = """- (P10, code checks every one) THE OFFER IN ANY SHAPE COUNTS ("we can take on ...", "when your team is full", "more ... than
+  your team has", "behind-the-scenes", "under your name"): it is said in message 1 only, in ONE sentence; Email 2 never offers again;
+  the last message points back in the CLOSE's own words. Never two "we can ..." sentences in one message. A sector track record
+  ("We've run SEO for food and drink brands") only when the case that backs it is linked in the wave, and in the case's words. Never
+  a date-bound word ("this quarter", "this month", "this year", "before the holidays", "rest of the year"): the send date is not
+  known. Never read their bio back ("You describe yourself as ...", "You spent X years ..." on its own): a background fact is tied
+  to the offer in the same or the next sentence. With a hiring fact we help WHILE they hire, never "instead of the hire". Never
+  "their team" / "their hours" for the reader's own team: "your team". The sender RUNS IT Force: never "I work at / I'm with /
+  I'm part of IT Force"."""
 # P6 Part B: the bullets the DIRECT line swaps (old text of the agency rules -> the business-owner version). No direct example is
 # approved yet, so the direct prompt carries no style model (the agency ones would pull it back to the agency offer).
 DIRECT_STYLE = [
+    (QUESTIONS_P10, QUESTIONS_DIRECT),
+    (P10_BULLET, ""),
     (ONE_ANGLE_RULE,
      "One business = ONE angle (what we noticed and what it costs them in customers), carried through every message of the wave. "
      "Each message states only the fact named for it, never a second angle. Check the premise against the facts: if a fact "
@@ -1519,8 +1558,10 @@ def _style_rules_agency(sender: str) -> str:
   that gets the call"), no announcer lines ("That matters:", "Here's how it would work:", "Here's the thing").
 - No balanced pairs and triads in every sentence: one list per message at most. Vary the sentence length: put a short sentence next
   to a longer one. Plain verbs.
-- Questions: ONE per message at most, PLAIN ("How do you handle it when ...?"). A softener ("Just curious,", "Out of curiosity,",
-  "I'm curious,", "I was wondering,") at most ONCE in the whole chain; code takes out the extra ones.
+- (P10) NO QUESTIONS on the agency line: never a probing question ("How do you handle it when ...", "How do you cover ...", "Who
+  looks after ...", "Where does your team get stretched ...", "What happens on your side when ...", "Do your ... clients ask you
+  about ..."): they read as generated. Message 1 ends on the ENDING line given, Email 2 on its one ask, the last message on the CLOSE
+  given. No softener ("Just curious,", "Out of curiosity,", "I'm curious,", "I was wondering,").
 - Never these words: crucial, vital, robust, streamline, elevate, unlock, tailored, seamless, leverage, navigate, landscape,
   game-changer, "don't hesitate", "I'd love to", "excited to", moreover, furthermore, "it's worth noting", "that said".
 - STATE THE OBSERVED FACT PLAINLY, in one sentence, and make it about THEIR CLIENTS or THEIR WORK, leading to the offer. Never a fact
@@ -1551,6 +1592,7 @@ def _style_rules_agency(sender: str) -> str:
   6+ words twice in a wave. NO STUTTER: never two sentences in a row with the same
   subject, verb and service ("We've run Google Ads for X. We ran Google Ads for Y."). ONE CALL TO ACTION per message: a question OR
   an ask ("Send us one account ..."), never both; the case sentence comes before it. Email 2: at most 5 short paragraphs.
+{P10_BULLET}
 - A case result is said as a person says it: "We ran Google Ads for <words>; conversions grew 85%." A whole number, never two
   decimals; above 300% "about Nx". Use the CASE sentence you are given word for word.
 - No filler openers: never "Came across", "I came across", "I stumbled upon", "Hope you're well". Every follow-up opens on THIS company
@@ -1571,4 +1613,4 @@ def _style_rules_agency(sender: str) -> str:
 - LinkedIn messages: "Hi <first name>," on the first line, no subject, no sign-off, chat-short.
 - Never: a price, a fee or a rate; a URL or a domain (a case link is added by code); an em dash or "!"; "from Ukraine";
   {', '.join(sorted({b for b in BANNED if "ukrain" not in b and b not in ("decision makers", "decision-makers")}))}; also: likely,
-  probably, I'd guess, extra hands, if you need, we could help, "cases like those usually come with ad budgets"."""
+  probably, I'd guess, if you need, we could help, "cases like those usually come with ad budgets"."""

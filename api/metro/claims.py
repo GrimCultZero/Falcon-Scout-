@@ -38,7 +38,8 @@ PPC_IDEA = re.compile(r"\bbudgets?\b|\bad spend\b|\bspend(?:ing)?\b|\bbids?\b|\b
 SEO_IDEA = re.compile(r"\brankings?\b|\brank(?:s|ed)? (?:on|in|for|higher|first)\b|\borganic\b|\bbacklinks?\b|\blink building\b|"
                       r"\bsearch console\b|\bon-page\b|\bindexing\b", re.I)
 # the role phrase naming both services: allowed only when the angle is capacity on both (Part G 8)
-ROLE_BOTH = re.compile(r"\b(?:google ads|ppc) and seo\b|\bseo and (?:google ads|ppc)\b|\bsearch and seo\b", re.I)
+# P10: "more Google Ads or SEO hands than your team has" (Oleh's close for Tim) names the capacity on both too
+ROLE_BOTH = re.compile(r"\b(?:google ads|ppc) (?:and|or) seo\b|\bseo (?:and|or) (?:google ads|ppc)\b|\bsearch and seo\b", re.I)
 HEDGED_BOTH = re.compile(r"\b(?:we|we've|we have|we've run|our team)\b[^.?!\n]{0,40}\b(?:google ads|ppc|seo) or (?:google ads|ppc|seo)\b", re.I)
 # a claim about OUR work: a track record ("we've run SEO for ...", "we do Google Ads for ...") or what we see in it
 CLAIM = re.compile(r"\b(?:we(?:'ve| have)?(?: been| also| already| mostly| usually| often)?|our team(?:'s| has)?|i've)\s+"
@@ -492,7 +493,7 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
             flags.append(_f("service_mix", f'an SEO idea in a Google Ads sentence ("{SEO_IDEA.search(sn).group(0)}")'))
         here_all = niches_with_case(snt, case)
         # E 2: "too" / "also" about an industry nobody mentioned before
-        if TOO_ALSO.search(snt):
+        if TOO_ALSO.search(snt) and job not in LAST_JOBS:     # P10: the close's "we also ran ..." is about the wave's earlier work
             new = [n for n in here_all if caseid.family(n) not in {caseid.family(x) for x in seen_niches}]
             if new:
                 flags.append(_f("dangling_too", f'"{TOO_ALSO.search(snt).group(0)}" about {caseid.NICHE_WORDS.get(new[0], new[0])} '
@@ -652,8 +653,8 @@ THEIR_TEAM = re.compile(r"\btheir (?:own )?(?:team(?:'s)?|hours|staff|agency|peo
 # B 2 / D 2 / H 2: the offer in any of its shapes
 OFFER_SHAPES = {
     "full offer": FULL_OFFER,
-    "we can take on": re.compile(r"\bwe(?: can|'d| could| would)(?: also)? (?:take on|take over|take (?:part|a share|some|on part)|carry|handle|run|"
-                                 r"be your|cover|pick up|absorb|step in|add|do the|look after|help (?:with|on|carry))\b", re.I),
+    "we can take on": re.compile(r"\bwe(?: can|'d| could| would)(?: also)? (?:take|carry|handle|run|be your|cover|pick up|absorb|step in|"
+                                 r"add|do the|look after|help (?:with|on|carry))\b", re.I),
     "when your team is full": re.compile(r"\bwhen (?:your|the) team(?:'s| is) (?:full|stretched|at capacity|maxed(?: out)?|busy|swamped|short)\b|"
                                          r"\bwhen (?:that|the) work (?:piles up|outgrows)|\bwhen the work outgrows\b", re.I),
     "more than your team has": re.compile(r"\bmore\b[^.?!\n]{0,60}\bthan (?:your|the) team (?:has|can)\b|\b(?:runs?|goes) past what (?:your|the) team can\b", re.I),
@@ -705,9 +706,8 @@ def offer_shapes(text: str) -> set[str]:
 
 
 def _is_last(t: dict, ts: list[dict]) -> bool:
-    if t.get("job") in LAST_JOBS:
-        return True
-    return bool(t.get("last")) and t is ts[-1]
+    """The wave's close (L3, Email 3): by its job."""
+    return t.get("job") in LAST_JOBS
 
 
 def sender_flags(text: str) -> list[dict]:

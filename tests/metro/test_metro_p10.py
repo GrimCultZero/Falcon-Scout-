@@ -231,5 +231,282 @@ res2 = wave([TIM[0].replace("We've run SEO for schools.", "We've done SEO for an
             cases_=[None, SCHOOL], niche="education", client_niches=["education"])
 check("thin_proof" not in chain_rules(res2), "B6: the same line in the case's words passes")
 
+
+# ═════════════ Parts C, D, E: the close, Jason's slips, how a message ends ═════════════
+from metro import endings as en                  # noqa: E402
+
+# C 1: the last message carries no new fact; a short close that knows it is the last one
+TIM_E3 = TIM[2]
+r = rules(TIM_E3, job="value", hooks=(2,), niche="education", client_niches=["education"])
+check({"close_fact", "bio", "close_open"} <= r, f"C1 / C4: Tim's Email 3 (his bio read back, a fact in the last message) is caught ({sorted(r)})")
+JASON_L3 = li("You spent more than two decades building tech startups and PR firms before The Profound Agency.",
+              "Would spare Google Ads and SEO capacity for your SaaS clients be useful this quarter?", first="Jason")
+r = rules(JASON_L3, job="li_close", channel="linkedin", hooks=(9,), client_niches=[])
+check({"close_fact", "close_question", "date_bound", "assumed_niche", "their_clients"} & r >= {"close_fact", "close_question", "date_bound"}
+      and ("assumed_niche" in r or "their_clients" in r), f"C1 / D1 / D4: Jason's L3 (a bio, SaaS, 'this quarter', a question) ({sorted(r)})")
+OLEH_TIM = mail("Last note from me on this. If a flight school account ever needs more Google Ads or SEO hands than your team has, just reply here. "
+                "Happy to help under Right Rudder's name.", first="Tim")
+r = rules(OLEH_TIM, job="value", niche="education", client_niches=["education"], company="Right Rudder Marketing")
+check(not r & {"close_fact", "close_question", "close_long", "close_open", "framing", "date_bound"}, f"C1: Oleh's own close for Tim passes ({sorted(r)})")
+OLEH_CHRIS = mail("Last note from me. We also ran SEO for a laser medicine and surgery clinic, close to your dental work. If an account ever needs extra hands, "
+                  "just reply here.", first="Chris")
+r = rules(OLEH_CHRIS, job="value", case=LASER, niche="dental", client_niches=["dental"], company="KickStart Dental Marketing")
+check(not r & {"close_fact", "close_question", "close_long", "close_open", "framing", "case_sentence", "case_opener", "blocker"},
+      f"C1: Oleh's close with a second case for Chris passes ({sorted(r)})")
+check(len(en.CLOSES) >= 6 and len(en.CLOSES_CASE) >= 6 and len(en.ENDINGS) >= 6 and len(w.INTRO_AGENCY) >= 4,
+      "C1 / E1 / G1: 6+ closes (with and without a case), 6+ endings, 4+ intros, all hand-written")
+for i in range(len(en.CLOSES)):
+    t_ = mail(en.close(i, service=None, niche="dental", company="KickStart"), first="Chris")
+    rr = rules(t_, job="value", niche="dental", client_niches=["dental"], company="KickStart")
+    rr |= {f["rule"] for f in w.lint_message({"job": "value", "channel": "email", "body": t_, "segment": "agency"})}
+    check(not rr - {"this_company"}, f"C1: close {i} passes every check ({sorted(rr)}): {en.close(i, service=None, niche='dental', company='KickStart')}")
+for i in range(len(en.CLOSES_CASE)):
+    t_ = mail(en.close(i, service="seo", niche="dental", company="KickStart", case_words=caseid.wording(LASER)), first="Chris")
+    rr = rules(t_, job="value", case=LASER, niche="dental", client_niches=["dental"], company="KickStart")
+    rr |= {f["rule"] for f in w.lint_message({"job": "value", "channel": "email", "body": t_, "segment": "agency"})}
+    check(not rr - {"this_company"}, f"C1: close {i} with a case passes every check ({sorted(rr)})")
+for i in range(len(en.ENDINGS)):
+    e_ = en.ending(i, service="seo")
+    t_ = mail("Saw that your client logos include dental practices like Midtown Dental and Elite Smiles.",
+              "We can take on SEO for practices like those, as your behind-the-scenes team, under your name.", e_, first="Chris")
+    rr = rules(t_, job="hook", hooks=(), niche="dental", client_niches=["dental"])
+    rr |= {f["rule"] for f in w.lint_message({"job": "hook", "channel": "email", "body": t_, "segment": "agency"})}
+    check(not rr and "?" not in e_, f"E1: ending {i} passes every check, no question ({sorted(rr)}): {e_}")
+
+# C 2: facts for messages 1-2 only: the LinkedIn wave needs 1 (L2), the email wave 2 (E1, E2); the close takes none
+L = lambda **kw: mdb.MetroLead(**{"status": "new", **kw})                     # noqa: E731
+p = ch.plan(L(invite_status="connected"), 1)
+check(not p["too_few"] and [x["job"] for x in p["steps"]] == ["intro", "li_hook", "li_close"], "C2: a connected lead with 1 fact gets its LinkedIn wave")
+p = ch.plan(L(invite_status="connected", email="a@b.example", email_status="domain_ok"), 3)
+check(p["email_part"], "C2: connected + email + 3 facts: both waves (L2 takes 1, E1 and E2 take 2)")
+p = ch.plan(L(invite_status="invited", email="a@b.example", email_status="domain_ok"), 1)
+check(p["too_few"], "C2: the email wave still needs 2 facts (E1, E2)")
+p = ch.plan(L(invite_status="connected"), 0)
+check(p["too_few"] and "1 usable fact" in p["waiting"], f"C2: no fact at all: not written ({p['waiting'][:60]})")
+mk = lambda i, kind, fact, path="website.case_studies": mdb.MetroHook(id=i, kind=kind, fact=fact, source_field=path, scope="company")  # noqa: E731
+facts = [mk(1, "case_study", "They publish a case study for Orchard Dental Care."), mk(2, "clients_niche", "Their client logos include Midtown Dental.", "website.client_logos"),
+         mk(3, "hiring", "They are hiring an SEO specialist.", "website.careers")]
+a = ch.allocate(facts, w.linkedin_first_steps(email=True))
+check("li_close" not in a and "value" not in a and [a[j].id for j in ("li_hook", "hook", "approach")] == [1, 2, 3], "C2: L3 and Email 3 carry no fact")
+d = w.direct_next_step  # the direct line keeps P6's slots
+check("li_close" in ch.allocate(facts, w.linkedin_first_steps(email=False), segment="direct"), "C2: the direct line keeps its L3 fact")
+# C 3: the strongest founder fact (the field their clients are in) opens message 1
+tim_f = [mk(1, "clients_niche", H[1]["fact"], "website.client_logos"), mk(2, "founder_background", H[2]["fact"], "person.summary")]
+check(ch.strong_founder(tim_f[1]) and ch.order_facts(tim_f)[0].id == 2, "C3: Tim's 'a pilot who runs the agency for flight schools' goes first")
+joe_f = mk(3, "founder_background", "Joe is a programmer-turned-marketer who later worked as lead programmer at a San Diego agency.", "person.summary")
+check(not ch.strong_founder(joe_f), "C3: a career line that names no field is not the strongest fact")
+# C 4 / H 3: bios
+check("bio" in rules(mail("You spent more than two decades building tech startups and PR firms.", "Send us one account."), job="approach")
+      and "bio" not in rules(mail("You spent two decades building tech startups, so we can take on the SEO for accounts like those while your team is full.")),
+      "C4: a bio sentence not tied to the offer is caught; tied in the same sentence it passes")
+check(claims.is_weak_fact(H[4]) and claims.is_weak_fact(H[5]), "H3: Hayley's generic leadership bios are weak facts (not used)")
+
+# D 1: SaaS assumed from press logos
+check(claims.client_niches({}, {"client_logos": ["Tech Advisor", "Tech Crunch", "Fortune", "GQ", "VentureBeat"]}) == [],
+      "D1: press logos (Tech Crunch, Tech Advisor) never make 'your SaaS clients'")
+JASON_L2 = li("Your site shows publication logos including Fortune and VentureBeat.",
+              "If that coverage brings in more SaaS work, we can be your behind-the-scenes Google Ads and SEO team, under your name.",
+              "We can take on Google Ads and SEO work for SaaS companies.", "How do you handle it when several new clients start at once?", first="Jason")
+r = rules(JASON_L2, job="li_hook", channel="linkedin", hooks=(3,), client_niches=[])
+check({"assumed_niche", "two_offers", "weak_fact", "probe"} <= r, f"D1-3 / E4: Jason's L2: SaaS assumed, two offers, press logos, a probing question ({sorted(r)})")
+check(claims.is_weak_fact(H[3]) and claims.is_weak_fact(H[6]), "D3 / G2: press logos and an Inc 5000 logo are weak facts")
+for phrase in ("this quarter", "this month", "this year", "rest of the year", "before the holidays"):
+    check("date_bound" in rules(mail(f"Happy to help {phrase}.")), f'D4: "{phrase}" is caught')
+
+# E 4: probing shapes; E 5: instead of the hire
+for q in ("How do you handle it when several clients want more SEO?", "How do you cover your clients' SEO until that seat is filled?",
+          "Who looks after Google Ads for your clients?", "Where does your team get stretched?", "What happens on your side when a launch lands?",
+          "Do your dental clients ask you about Google Ads?"):
+    check("probe" in rules(mail(q), client_niches=["dental"]), f"E4: '{q}' is caught")
+ONUR_E1 = mail("I see that Gourmet Marketing has an open SEO Specialist role on its careers page.",
+               "While you hire, or instead of the hire, we can take that work on as your behind-the-scenes SEO team, under your name.", first="Onur")
+check("instead_of_hire" in rules(ONUR_E1, hooks=(7,)), "E5: 'or instead of the hire' is caught")
+check("instead_of_hire" not in rules(mail("While you hire, we can take that work on as your behind-the-scenes SEO team, under your name.")), "E5: 'while you hire' passes")
+# E 1: code puts the ending on message 1 (any question goes)
+b = w.place_ending(TIM[0], "email", en.ending(0, service=None), first="Tim")
+check(b.rstrip().endswith("Artem") and "?" not in b and en.ending(0, service=None) in w.split_email(b)[-1], f"E1: code ends message 1 on the ending, no question\n{b}")
+
+
+# ═════════════ the writer end to end (stand-in model): Chris's email wave, Mark's LinkedIn wave ═════════════
+SCAN = {"ok": True, "version": 2, "services": ["SEO", "Paid search", "Web Design"], "pages_read": ["home", "services"], "industries": [], "title": "KickStart"}
+CHRIS_HOOKS = [("Their client logos include Midtown Dental, Aurora Family Dentistry and Elite Smiles of Louisville.", "clients_niche", "website.client_logos"),
+               ("They publish an Orchard Dental Care case study showing +40% new-patient leads after an acquisition.", "case_study", "website.case_studies"),
+               ("Their summary says they guide the agency's vision, team and partnerships, and have built processes that help the team do its best work.",
+                "founder_background", "person.summary")]
+MARK_HOOKS = [("They publish case studies for Bonfire Ventures, KOHA, Point One Navigation and Smartrecruiters.", "case_study", "website.case_studies"),
+              ("Their site shows an Inc 5000 logo among its client and recognition logos.", "public_voice", "website.client_logos")]
+with S() as s:
+    camp = mdb.MetroCampaign(name="P10 agency", type="agency", status="active", brief_json="{}")
+    s.add(camp)
+    s.flush()
+    ids = {}
+    for key, name, first, hooks_, extra in (("chris", "KickStart Dental Marketing", "Chris", CHRIS_HOOKS,
+                                             {"invite_status": "invited", "email": "c@kickstart.example", "email_status": "domain_ok", "email_type": "business"}),
+                                            ("mark", "Growth Marketing Pro", "Mark", MARK_HOOKS, {"invite_status": "connected",
+                                             "profile_url": "https://www.linkedin.com/in/example-mark"})):
+        c = mdb.MetroCompany(name=name, name_key=name.lower(), domain=key + ".example", website_scan_json=json.dumps(SCAN), website_scan_at=DAY)
+        s.add(c)
+        s.flush()
+        x = mdb.MetroLead(campaign_id=camp.id, company_id=c.id, full_name=f"{first} Test", first_name=first, last_name="Test", title="Founder",
+                          company_name=name, status="new", persona_score=70, persona_verdict="keep", fit_score=70, source_file="t.csv",
+                          created_at=DAY, **extra)
+        s.add(x)
+        s.flush()
+        for fact, kind, path in hooks_:
+            s.add(mdb.MetroHook(company_id=c.id, fact=fact, kind=kind, source_field=path, seen_at=DAY, scope="company", campaign_id=camp.id,
+                                evidence_json=json.dumps([{"id": "E1", "path": path, "value": "x", "at": "2026-12-01"}])))
+        ids[key] = x.id
+    s.commit()
+    CAMP10 = camp.id
+prompts = []
+
+
+def model(text_for):
+    def m(prompt, **kw):
+        prompts.append(prompt)
+        jobs = re.findall(r"^  (hook|approach|value|L2|L3) \((?:job|email)", prompt, re.M)
+        out = []
+        for j in jobs:
+            k = {"L2": "li_hook", "L3": "li_close"}.get(j, j)
+            out.append({"job": k, "subject": "Google Ads and SEO for your Dental clients" if k in ("hook", "value") else None, "body": text_for[k]})
+        return json.dumps({"angle_check": {"verdict": "ok"}, "touches": out})
+    return m
+
+
+# the model's answer, as the P9 writer wrote Chris's chain (a closing question, "One more thought", the offer again)
+CHRIS_ANSWER = {"hook": mail("Saw that Midtown Dental and Aurora Family Dentistry are among KickStart's clients.",
+                             "When your team is full, we can take on Google Ads and SEO for clients like those as your behind-the-scenes team, under your name.",
+                             "How do you handle it when several of those practices want more at the same time?", first="Chris"),
+                "approach": mail("Was reading about your Orchard Dental Care case study, with new-patient leads up 40% after an acquisition.",
+                                 "We ran SEO for a dental clinic.", "Send us one account you're stretched on and we'll scope it.", first="Chris"),
+                "value": mail("One more thought on the dental practices you work for.", "We ran SEO for a laser medicine and surgery clinic.",
+                              "If one of those accounts ever needs more search work than your team can carry, send it over.", first="Chris")}
+with S() as s:
+    lead = s.get(mdb.MetroLead, ids["chris"])
+    wc = ch.wave_context(s, lead, s.get(mdb.MetroCampaign, CAMP10))
+    check([h.kind for h in wc["facts"]] == ["clients_niche", "case_study"] and "value" not in wc["fact_for"],
+          f"C2 / H3: Chris's wave: E1 and E2 carry a fact, Email 3 none, the generic bio is not used ({[h.kind for h in wc['facts']]})")
+    r = ch.write_chain(s, lead, s.get(mdb.MetroCampaign, CAMP10), ask=model(CHRIS_ANSWER))
+    s.commit()
+    v = ch.chain_view(s, s.get(mdb.MetroLead, ids["chris"]))
+    ts = {t.step: t for t in s.query(mdb.MetroTouch).filter_by(lead_id=ids["chris"])}
+    notes = json.loads(s.get(mdb.MetroLead, ids["chris"]).chain_json)
+P = prompts[-1] if prompts else ""
+e1, e2, e3 = (ch._model_text(ts[k]) for k in (1, 2, 3))
+check("?" not in e1 and any(x in w.split_email(e1)[-1] for x in ("case stud",)), f"E1: Email 1 ends on the ending, no question\n{e1}")
+check(ts[2].case_link_id == 59 and "?" not in e2, f"F3: Email 2 carries the dental clinic case and one ask\n{e2}")
+check(ts[3].case_link_id == 62 and en.CLOSE_OPEN_RX.search(e3) and "One more thought" not in e3 and "?" not in e3
+      and caseid.wording(LASER) in e3, f"C1 / H1: Email 3 is the close, the laser clinic named plainly ({notes.get('close_source')})\n{e3}")
+check(notes.get("variants", {}).get("ending") is not None and notes.get("variants", {}).get("close_email") is not None,
+      f"E1 / C1: the chain stores which wordings it used ({notes.get('variants')})")
+check('word for word, as its own last paragraph' in P and 'Last note' in P or 'last note' in P.lower(), "the prompt gives the ending and the close")
+flags = [(t["step"], f["rule"]) for t in v["touches"] for f in t["checks"]]
+chain_f = [f["rule"] for f in v["notes"].get("chain_flags") or []]
+print("   Chris flags:", flags, chain_f)
+check(not {"ending", "question", "probe", "close_fact", "close_question", "close_long", "close_open", "framing", "close_repeat"}
+      & ({x[1] for x in flags} | set(chain_f)), "E1 / C1 / H1-2: none of the P10 ending and close flags is left")
+check("offer_repeat" not in chain_f and "proof_repitch" not in chain_f, "B2 / F3: Email 2 as written (proof, one ask) does not pitch again")
+
+MARK_ANSWER = {"li_hook": li("I saw Growth Marketing Pro publishes case studies for Bonfire Ventures and KOHA.",
+                             "When accounts like those fill your team's week, we can be your behind-the-scenes Google Ads and SEO team, under your name.",
+                             "How do you handle it when several clients want more Google Ads and SEO at the same time?", first="Mark"),
+               "li_close": li("Your site shows an Inc 5000 logo, so more client work may be on its way.",
+                              "Would it help to hand us part of the Google Ads and SEO side when it lands?", first="Mark")}
+with S() as s:
+    lead = s.get(mdb.MetroLead, ids["mark"])
+    wc = ch.wave_context(s, lead, s.get(mdb.MetroCampaign, CAMP10))
+    check([h.kind for h in wc["facts"]] == ["case_study"], f"C2 / G2: Mark's LinkedIn wave: L2 carries the case-study fact; the Inc 5000 logo is not used "
+                                                           f"({[h.kind for h in wc['facts']]})")
+    r = ch.write_chain(s, lead, s.get(mdb.MetroCampaign, CAMP10), ask=model(MARK_ANSWER))
+    s.commit()
+    ts = {t.step: t for t in s.query(mdb.MetroTouch).filter_by(lead_id=ids["mark"])}
+    v = ch.chain_view(s, s.get(mdb.MetroLead, ids["mark"]))
+l1, l2, l3 = (ch._model_text(ts[k]) for k in sorted(ts))
+check("I run IT Force" in l1 and not claims.SELF_INTRO_BAD.search(l1), f"G1: L1 says Artem runs IT Force\n{l1}")
+check("?" not in l2 and "case stud" in w._li_paras(l2)[-1], f"E1 / G2: L2 ends on the ending, the probing question is gone\n{l2}")
+check("Inc 5000" not in l3 and en.CLOSE_OPEN_RX.search(l3) and "?" not in l3, f"C1 / G2: L3 is the close, no Inc 5000 guess\n{l3}")
+flags = {f["rule"] for t in v["touches"] for f in t["checks"]} | {f["rule"] for f in v["notes"].get("chain_flags") or []}
+check(not flags & {"ending", "question", "probe", "close_fact", "close_question", "close_open", "self_intro", "close_repeat"}, f"Mark's wave: no P10 flag left ({sorted(flags)})")
+
+
+# ═════════════ Part F: a claim gets its proof; Email 2 proves, it does not pitch again ═════════════
+AGATHA = [mail("Noticed GRAIN Group is hiring a Media Buying Analyst.",
+               "While you hire, or instead of the hire, we can take the SEO for your food and drink clients on as your behind-the-scenes team, "
+               "under your name. We've run SEO for food and drink brands.", "How are you covering that work in the meantime?", first="Agatha"),
+          mail("Was looking at your client list: mostly food and beverage brands, like Oatfield and Honeybee Bars.",
+               "When your team is full, we can take on the SEO for accounts like those.", "Your clients only ever hear from you, never from us.",
+               "Send us one account you're stretched on and we'll scope it.", first="Agatha")]
+res = wave(AGATHA, jobs=["hook", "approach"], hooks=[(7,), (8,)], niche="food & beverage", client_niches=["food & beverage"], service="seo")
+cr = chain_rules(res)
+check({"claim_no_link", "proof_repitch", "offer_repeat"} <= cr and "instead_of_hire" in cr,
+      f"F1 / F3 / E5: Agatha's wave: a track record with no case linked, Email 2 pitches again, 'instead of the hire' ({sorted(cr)})")
+check(caseid.fits(COFFEE, "food & beverage", "seo")[0] and caseid.pick_case([r for r in ROWS], IDENT, "food & beverage", "seo") is not None,
+      "F2: the coffee shop chain (#74, sectors food & beverage) now fits 'SEO for food and drink brands'")
+check(not caseid.fits(PUB, "food & beverage", "seo")[0], "F2: the Irish pub (sector restaurants only) still does not fit food and drink BRANDS")
+check(caseid.fits(INSURANCE, "finance", "ppc")[0] and INSURANCE.get("english_url", True), "F3b: the car insurance seller (#14) fits Joe's finance clients, on LinkedIn too")
+JOE_L2 = li("Saw that Digitopia published a case study for First Harbor.",
+            "When an account like that one needs Google Ads and your team is full, we can be your behind-the-scenes Google Ads team, under your name.",
+            "We've run Google Ads for financial services firms.", "Who handles Google Ads for your financial services clients today?", first="Joe")
+cr = chain_rules(wave([JOE_L2], jobs=["li_hook"], channel="linkedin", niche="finance", client_niches=["finance"], service="ppc"))
+check("claim_no_link" in cr, f"F3b: Joe's L2 claims a finance track record with no case linked ({sorted(cr)})")
+JOE_L1 = li("Nice to connect. At IT Force we do Google Ads work for agencies, behind the scenes, so I like knowing the people who run them.", first="Joe")
+check(all("I like knowing" not in x for x in w.INTRO_AGENCY), "F3b / G1: 'so I like knowing the people who run them' is gone from the intros")
+check("bio" in rules(li("You went from lead programmer at a San Diego agency to running an agency.", "Does it ever come up?", first="Joe"), job="li_close",
+                     channel="linkedin") or "close_fact" in rules(li("You went from lead programmer at a San Diego agency to running an agency.", first="Joe"),
+                                                                  job="li_close", channel="linkedin"), "F3b / C1: Joe's L3 bio fact in the last message is caught")
+
+# ═════════════ Part G: the sender is the CEO ═════════════
+check({"self_intro"} <= {f["rule"] for f in msg(li("Glad to be connected. A word on me: I work at IT Force, where we run Google Ads and SEO for agencies.", first="Mark"),
+                                                job="intro", channel="linkedin")}, "G1: 'I work at IT Force' in the intro is caught")
+for bad_intro in ("I'm with IT Force: agencies bring us in.", "I'm part of IT Force.", "IT Force, where I work, runs Google Ads."):
+    check("self_intro" in rules(li(bad_intro)), f"G1: '{bad_intro}' is caught")
+for i in range(len(w.INTRO_AGENCY)):
+    b = w.build_intro(first="Mark", title="CEO", company="Growth Marketing Pro", families=[], segment="agency", service=None, variant=i)["text"]
+    rr = {f["rule"] for f in msg(b, job="intro", channel="linkedin")} | {f["rule"] for f in w.lint_message({"job": "intro", "channel": "linkedin", "body": b})}
+    check("I run IT Force" in b and not rr, f"G1: intro {i} says Artem runs IT Force and passes ({sorted(rr)}): {b.splitlines()[-1]}")
+b = w.build_intro(first="Mark", title="CEO", company="X", families=[], segment="agency", sender=en.sender_parts("Dana Example, Head of Partnerships"), variant=0)["text"]
+check("I'm the Head of Partnerships of IT Force" in b and "I run" not in b, "G1: another role is said as it is (only a CEO / founder / owner 'runs' it)")
+check(en.sender_parts(None) == {"full": "Artem Yatsuk", "first": "Artem", "role": "CEO", "runs": True}, "G1: the default sender is 'Artem Yatsuk, CEO'")
+with S() as s:
+    from metro.db import put_setting                     # noqa: E402
+    check(ch.sender_of(s)["full"] == "Artem Yatsuk", "G1: the sender comes from the one Setting (default)")
+    put_setting(s, "sender", "Artem Yatsuk, Founder")
+    s.commit()
+    check(ch.sender_of(s) == {"full": "Artem Yatsuk", "first": "Artem", "role": "Founder", "runs": True}, "G1: the Setting is read")
+    put_setting(s, "sender", "Artem Yatsuk, CEO")
+    s.commit()
+from metro import routes_p2                               # noqa: E402
+check(routes_p2.EDITABLE["sender"]("Artem Yatsuk, CEO") and not routes_p2.EDITABLE["sender"]("Artem") and not routes_p2.EDITABLE["sender"](""),
+      "G1: Settings accepts '<name>, <role>' and refuses a value with no role")
+MARK_L2 = li("I saw Growth Marketing Pro publishes case studies for Bonfire Ventures and KOHA.",
+             "When accounts like those fill your team's week, we can be your behind-the-scenes Google Ads and SEO team, under your name.",
+             "How do you handle it when several clients want more Google Ads and SEO at the same time?", first="Mark")
+MARK_L3 = li("Your site shows an Inc 5000 logo, so more client work may be on its way.",
+             "Would it help to hand us part of the Google Ads and SEO side when it lands?", first="Mark")
+check({"probe", "question", "ending"} <= rules(MARK_L2, job="li_hook", channel="linkedin"), "G2: Mark's L2 ends on a banned probing question")
+check({"close_fact", "close_question"} <= rules(MARK_L3, job="li_close", channel="linkedin", hooks=(6,)), "G2: Mark's L3: a new fact and a guess in the last message")
+
+# ═════════════ Part H: no false framing; generic bios are weak facts ═════════════
+HAYLEY = [mail("Read that you've worked more than a decade across paid media, email, CRO and SEO.",
+               "If SEO work for your clients ever outgrows your team's week, we can take it on as your behind-the-scenes SEO team, under your name.",
+               "How do you handle it when several clients want more SEO at the same time?", first="Hayley"),
+          mail("Was reading about how you guide the agency's vision, team and partnerships, and have built processes that help the team do its best work.",
+               "When part of those accounts needs more Google Ads and SEO hours than the team has, we can take that part on.",
+               "You keep the client relationship and the strategy; we do the hands-on work in the account.",
+               "Send us one account you're stretched on and we'll scope it.", first="Hayley"),
+          mail("One more thought on Digital Hot Sauce.",
+               "When Google Ads and SEO work for your clients runs past what the team can carry, we can take a share of it. Reach out whenever that happens.",
+               first="Hayley")]
+res = wave(HAYLEY, jobs=["hook", "approach", "value"], hooks=[(5,), (4,), ()], company="Digital Hot Sauce")
+cr = chain_rules(res)
+r3 = {f["rule"] for f in res["by_step"][3]}
+check({"framing", "close_open"} <= r3 and "close_repeat" in cr, f"H1 / H2: Hayley's Email 3 announces a thought, then pitches again in the wave's words ({sorted(r3)})")
+check("weak_fact" in {f["rule"] for f in res["by_step"][1]} and "weak_fact" in {f["rule"] for f in res["by_step"][2]},
+      "H3 / H4: Hayley's Email 1 and 2 open on generic bios: weak facts")
+check(all(not claims.FRAMING.search(x) for x in en.CLOSES + en.CLOSES_CASE), "H1: no close wording announces a thought")
+for fr in ("A quick idea", "One more thing", "A quick tip", "Something I noticed"):
+    check("framing" in rules(mail(f"{fr} on your clients.", "If an account ever needs a hand, just reply here."), job="value"), f"H1: '{fr}' is caught")
+check(ch.CHECKS_VERSION == 5, "CHECKS_VERSION 5: every stored chain is checked again by the P10 rules at the next start")
+
 print("\n" + ("ALL PASS" if not bad else f"{bad} FAILED"))
 sys.exit(1 if bad else 0)
