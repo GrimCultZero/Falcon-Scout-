@@ -94,14 +94,17 @@ NO_FACT_KINDS = {"role"}       # the intro says the role; it is not a fact to re
 # profile, where they are, how old they are, their own site) is not a fact a message states. The direct line is not touched: there
 # their ads, reviews and site ARE the observation.
 AGENCY_BRIDGE = {
-    "hiring": "they are hiring for this work: we are a team they can use while they hire, or instead of the hire",
-    "case_study": "a client of theirs in this line of work: we can take on {svc} for accounts like that one when their team is full",
-    "clients_niche": "the clients they work for: we can take on {svc} for clients like those when their team is full",
-    "services": "a service they sell: when that work piles up, we carry part of the {svc} under their name",
-    "public_voice": "news of more work (a launch, a new client, growth): more work coming, so extra hands on {svc} help",
-    "team_size": "the size or growth of their team: when the work outgrows the team, we take on {svc} under their name",
-    "founder_background": "only what shows where their team's time goes (a new focus, a certification, a launch) or whom they serve: "
-                          "then capacity on {svc}, or help on those clients",
+    # P10 Part A 2 (18 Dec): the bridges speak to the reader ("your team"): the third-person wording ("when their team is full")
+    # came back as "While that takes their hours" in a message to David about his own team. Part E 5: help WHILE they hire, never
+    # instead of the hire they chose to make.
+    "hiring": "you are hiring for this work: we can take part of it on while you hire (never \"instead of the hire\")",
+    "case_study": "a client of yours in this line of work: help on {svc} for accounts like that one when your team is full",
+    "clients_niche": "the clients you work for: help on {svc} for clients like those when your team is full",
+    "services": "a service you sell: when that work piles up, we carry part of the {svc}",
+    "public_voice": "news of more work (a launch, a new client, growth): more work coming, so help on {svc}",
+    "team_size": "the size or growth of your team: when the work outgrows the team, we take on part of the {svc}",
+    "founder_background": "your own background in the field your clients are in (tie it to the offer in the SAME or the NEXT sentence): "
+                          "you know their work, we add hands on {svc}",
 }
 NO_BRIDGE = {"runs_ads": "their own ads: it shows they run ads for themselves, not why they would need us",
              "partner_badge": "a partner badge: nothing ties it to the offer", "reviews": "a review rating or profile category: nothing ties it to the offer",

@@ -157,16 +157,17 @@ PARA_FLAG = 60                # a paragraph still longer than this (one very lon
 # P4d (note b): the delivery paragraph keeps its facts but is worded differently per chain: each lead gets two of these, rotated
 # P8 Part G 1 (Oleh, 15 Dec): ONE delivery detail per message, rotated from these (the same lines in every chain were a template
 # prospects compare); "we already work behind a few agencies" is TRUE (METRO_PLAN 36) and is one of them, at most once per wave
-DELIVERY_FACTS = ["the reports and the work carry only their agency's name, never ours",   # P9: "under your name" is the offer, said once
-                  "we never talk to their client: the client only ever hears from their agency",
-                  "we work on a European time zone, so what they hand over at the end of their day is back by their morning",
+DELIVERY_FACTS = ["the reports and the work carry only your agency's name, never ours",   # P9: "under your name" is the offer, said once
+                  "we never talk to your client: the client only ever hears from you",
+                  "we work on a European time zone, so what you hand over at the end of your day is back by your morning",
                   "we already work behind a few agencies (say only that, vaguely)",
-                  "they keep the client relationship and the strategy; we do the hands-on work in the account"]
+                  "you keep the client relationship and the strategy; we do the hands-on work in the account"]
 DELIVERY_PAIRS = [(0, 1), (0, 2), (1, 2), (0, 3), (2, 3), (1, 3)]
-OFFER_HINTS = ["send one account they're stretched on and we'll scope it",         # P9 Part B 4: ONE ask per message, no "or" second offer
-               "pick one client they're struggling to deliver for and we'll scope it",
-               "start with a free pilot audit on one of their accounts",
-               "hand us one account that needs more than their team has hours for, and we'll scope it"]
+# P10 Part A 2: written to the reader ("you", "your team"), as the message says it
+OFFER_HINTS = ["send us one account you're stretched on and we'll scope it",         # P9 Part B 4: ONE ask per message, no "or" second offer
+               "pick one client you're struggling to deliver for and we'll scope it",
+               "start with a free pilot audit on one of your accounts",
+               "hand us one account that needs more than your team has hours for, and we'll scope it"]
 
 
 def delivery_hint(seed: int) -> str:
@@ -180,7 +181,7 @@ def offer_hint(seed: int) -> str:
 def role_words(service: str | None) -> str:
     """P8 Part G 8: "Google Ads and SEO" only when the angle is capacity on both; else the one service."""
     svc = {"ppc": "Google Ads", "seo": "SEO"}.get(str(service or ""), "Google Ads and SEO")
-    return f"their behind-the-scenes {svc} team, under their name"
+    return f"your behind-the-scenes {svc} team, under your name"
 
 
 def agency_value_job(kind: str, case_title: str | None = None) -> str:

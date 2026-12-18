@@ -532,6 +532,8 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
                                         "address, or no link on LinkedIn"))
     # ── P9 (16 Dec): what the first real P8 rewrites showed
     flags += p9_message_flags(t, ctx, text, sents, fact_hooks, seg)
+    # ── P10 (18 Dec): Oleh's review of the rewritten chains
+    flags += p10_message_flags(t, ctx, text, sents, fact_hooks, seg)
     # ── Part G 12: subjects
     if subject and t.get("channel") == "email":
         if SUBJECT_FROM_US.search(subject):
@@ -607,6 +609,21 @@ def p9_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hooks
         bad = next((ln for ln in full.splitlines() if URL_ANY.search(ln) and URL_ANY.sub("", ln).strip(" ()[]:.,-")), None)
         if bad is not None:
             flags.append(_f("li_url_inline", "the link is inside a sentence: on LinkedIn it goes on its own last line"))
+    return flags
+
+
+# ───────────────────────── P10 (Oleh, 18 Dec: the rewritten chains) ─────────────────────────
+# A 2: "While that takes their hours" in a message to David about HIS team: "their" for the reader's own team, hours or agency
+THEIR_TEAM = re.compile(r"\btheir (?:own )?(?:team(?:'s)?|hours|staff|agency|people|bandwidth|capacity|week|desk|plate|roster|calendar)\b", re.I)
+
+
+def p10_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hooks: list[dict], seg: str) -> list[dict]:
+    """P10 on one message the model wrote (not the built intro or pointer). Pure."""
+    flags: list[dict] = []
+    low = (text or "").replace("’", "'")
+    m = THEIR_TEAM.search(low)
+    if m:
+        flags.append(_f("pronoun", f'"{m.group(0)}" in a message to them about their own team: say "your team" ("your team\'s hours")'))
     return flags
 
 

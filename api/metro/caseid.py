@@ -207,7 +207,7 @@ NICHE_WORDS = {
     "automotive": "automotive businesses", "manufacturing": "manufacturers", "education": "schools", "food & beverage": "food and drink brands",
     "construction": "contractors", "entertainment": "entertainment businesses", "professional services": "professional services firms",
     "travel": "travel businesses", "finance": "financial services firms", "furniture": "furniture stores", "gifts": "gift and flower shops",
-    "hr / staffing": "staffing agencies",
+    "hr / staffing": "staffing agencies", "senior living": "senior living communities", "veterinary": "veterinary practices",
 }
 
 
