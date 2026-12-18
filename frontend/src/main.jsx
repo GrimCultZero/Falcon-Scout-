@@ -2,6 +2,9 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import SideShell from './metro/SideShell.jsx'   // Falcon Scout | Metro; renders App.jsx unchanged as the Falcon Scout side
 import './index.css'
+import { installClientLog } from './metro/lib/clientLog.js'   // P11 Part B (DevScout 42a/42d)
+
+installClientLog()
 
 const ZOOM = 1.2
 

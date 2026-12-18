@@ -224,5 +224,17 @@ with S() as s:
     check(t.status == "sent" and it["status"] == "SENT" and "already marked sent" in it["detail"], "57: UNCONFIRMED never overwrites a sent step")
     s.rollback()
 
+# ── P10 trial fix (19 Dec, Tim): the agency's shortened name keeps its capitals in a subject ──
+from metro import writing as mw                # noqa: E402
+r = mw.apply_rules([{"step": 3, "channel": "email", "job": "close", "subject": "Last note for right rudder", "body": "Hi Tim,\n\nClosing the loop.\n\nArtem"}],
+                   first="Tim", company="Right Rudder Marketing")
+subj = (r[0] if isinstance(r, list) else r["touches"][0])["subject"]
+check(subj == "Last note for Right Rudder", f"a shortened company name stays capitalised in the subject ({subj})")
+check(mw.subject_case("Organic growth for your clients", {"Growth Marketing"}) == "Organic growth for your clients", "a single word of the name is not capitalised alone")
+
+b = mw.place_ending("Hi Onur,\n\nWe can take on part of that SEO.\n\nGlad to help whenever it suits you.\n\nArtem", "email",
+                    "Glad to help whenever it suits you. I can send a couple of case studies.", first="Onur")
+check(b.count("Glad to help whenever it suits you.") == 1 and "We can take on part of that SEO." in b, f"the ending line is never doubled ({b!r})")
+
 print(f"\n{'ALL PASS' if not bad else f'{bad} FAILED'}")
 sys.exit(1 if bad else 0)

@@ -1074,7 +1074,11 @@ def apply_rules(touches: list[dict], *, first: str, company: str, seed: int = 0,
         paras = breathe(limit_softeners(paras, soft))
         t["body"] = join_email(first, paras, sender)
         if t.get("subject") and not t.get("reply"):
-            t["subject"] = subject_case(fix_marks(t["subject"], extra), proper)
+            # P10 trial (19 Dec, Tim): "Last note for right rudder" - the model shortened "Right Rudder Marketing", so the full name
+            # did not match; every run of 2+ words of the company name counts as a proper phrase too
+            cw = re.findall(r"[A-Za-z][\w&'-]+", company or "")
+            co_parts = {" ".join(cw[i:j]) for i in range(len(cw)) for j in range(i + 2, len(cw) + 1)}   # "Right Rudder", never "Growth" alone
+            t["subject"] = subject_case(fix_marks(t["subject"], extra), set(proper or set()) | co_parts)
         else:
             t["subject"] = None if t.get("reply") else t.get("subject")
         out.append(t)
@@ -1091,9 +1095,14 @@ ENDING_LIKE = re.compile(r"\b(?:happy|glad|ready) to (?:send|share)\b|\bi can (?
 
 def place_ending(body: str, channel: str, line: str, *, first: str, sender: str = "Artem") -> str:
     paras = split_email(body, sender) if channel == "email" else _li_paras(body)
+    # P10 trial (19 Dec, Onur): the model wrote "Glad to help whenever it suits you." and the line added it again: a sentence the
+    # line itself carries is dropped from the body (case, spaces and end marks ignored)
+    key = lambda x: re.sub(r"[^a-z0-9 ]", "", re.sub(r"\s+", " ", x.lower())).strip()   # noqa: E731
+    own = {key(x) for x in split_sentences(line or "") if x.strip()}
     out = []
     for p in paras:
-        ss = [x for x in split_sentences(p) if x.strip() and not x.rstrip(" \"”’')").endswith("?") and not ENDING_LIKE.search(x)]
+        ss = [x for x in split_sentences(p) if x.strip() and not x.rstrip(" \"”’')").endswith("?") and not ENDING_LIKE.search(x)
+              and key(x) not in own]
         if ss:
             out.append(" ".join(ss))
     if line:

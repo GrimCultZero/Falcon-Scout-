@@ -6,6 +6,7 @@ import App from '../App.jsx'
 import MetroApp from './MetroApp.jsx'
 import SideSwitch from './SideSwitch.jsx'
 import ActivityStrip from './components/ActivityStrip.jsx'
+import SideBoundary from './components/SideBoundary.jsx'
 import { buildActivities, isMetroTitle, stripTitlePrefix, tabTitle } from './lib/activity.js'
 import { applyFavicon } from './lib/favicon.js'
 import { requestGoto } from './lib/nav.js'
@@ -91,11 +92,11 @@ export default function SideShell() {
   return (
     <>
       <div data-side-panel="falcon" style={{ display: side === 'falcon' ? 'block' : 'none', height: '100%' }}>
-        <App sideSwitch={<SideSwitch side={side} onChange={change} />} activityStrip={<ActivityStrip onGo={goto} showIdle={false} falconSide />} />
+        <SideBoundary name="Falcon Scout"><App sideSwitch={<SideSwitch side={side} onChange={change} />} activityStrip={<ActivityStrip onGo={goto} showIdle={false} falconSide />} /></SideBoundary>
       </div>
       {metroSeen && (
         <div data-side-panel="metro" style={{ display: side === 'metro' ? 'block' : 'none', height: '100%' }}>
-          <MetroApp side={side} onSideChange={change} activityStrip={<ActivityStrip onGo={goto} />} />
+          <SideBoundary name="Metro"><MetroApp side={side} onSideChange={change} activityStrip={<ActivityStrip onGo={goto} />} /></SideBoundary>
         </div>
       )}
     </>
