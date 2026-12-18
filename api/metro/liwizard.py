@@ -145,7 +145,7 @@ def li_key(t: MetroTouch) -> str:
 
 def _replied(s: Session, lead: MetroLead) -> bool:
     ids = [lead.id] if not lead.company_id else [x for (x,) in s.query(MetroLead.id).filter(MetroLead.company_id == lead.company_id).all()]
-    return s.query(MetroReply.id).filter(MetroReply.lead_id.in_(ids), MetroReply.kind.in_(("reply", "opt_out"))).first() is not None
+    return s.query(MetroReply.id).filter(MetroReply.lead_id.in_(ids), MetroReply.kind.in_(("reply", "opt_out", "hand_contact"))).first() is not None
 
 
 def _kyiv_day(dt: datetime | None) -> str | None:
@@ -314,12 +314,55 @@ def launch(s: Session, lc_id: int, *, step_label: str, mode: str, confirm: bool,
         lead = s.get(MetroLead, r["lead_id"])
         items.append({"id": str(r["touch_id"]), "touch_id": r["touch_id"], "lead_id": lead.id, "url": public_profile_url(lead),
                       "name": lead.full_name or "", "company": lead.company_name or "", "text": r["text"], "account": m.label,
-                      "status": "PENDING", "detail": ""})
+                      "ours": our_steps(s, lead.id), "metro": True, "status": "PENDING", "detail": ""})
     b = MetroLiBatch(li_campaign_id=lc.id, sender_id=m.id, mode=mode, step=int(step_label[1:]) if step_label[1:].isdigit() else None,
                      status="queued", items_json=json.dumps(items, ensure_ascii=False), report_json=json.dumps({"note": note}) if note else None)
     s.add(b)
     s.commit()
     return b
+
+
+REPLY_CHECK_MAX = 60
+
+
+def our_steps(s: Session, lead_id: int) -> list[str]:
+    """P11 (DevScout 9c2d85f): the texts of the LinkedIn steps Metro already sent to this person (any wave). The extension lets a
+    chat that holds only these through (our own L1 never holds L2) and reads anything they wrote as a reply."""
+    return [t.body for t in s.query(MetroTouch).filter(MetroTouch.lead_id == lead_id, MetroTouch.channel == "linkedin",
+                                                      MetroTouch.status.in_(("sent", "unconfirmed"))).order_by(MetroTouch.id).all() if t.body]
+
+
+def _full_name(lead: MetroLead) -> bool:
+    return len([w for w in (lead.full_name or "").split() if len(w) > 1]) >= 2
+
+
+def reply_check_items(s: Session, lc: MetroLiCampaign) -> list[dict]:
+    """Who a reply check reads (Messages page by name, 0 profile visits), at most REPLY_CHECK_MAX:
+    1. the LinkedIn campaign's people Metro already wrote to (as before);
+    2. P11 Part A 3 (Michael, 18 Dec: he accepted and WROTE FIRST): the Metro campaign's people Metro has NOT written to on LinkedIn
+       but who are connected or invited (connected first, then the most recent invite). A message from them counts as a reply
+       (the extension says THEY_WROTE); the report marks the connection.
+    Stopped, excluded and held people are never read."""
+    out, seen = [], set()
+
+    def add(lead: MetroLead):
+        if lead is None or lead.id in seen or lead.stopped_reason or lead.status != "new" or not _full_name(lead):
+            return
+        seen.add(lead.id)
+        out.append({"id": f"r{lead.id}", "lead_id": lead.id, "url": public_profile_url(lead) or "", "name": lead.full_name,
+                    "company": lead.company_name or "", "status": "PENDING", "detail": ""})
+    for lid in lead_ids_of(lc):
+        if s.query(MetroTouch.id).filter(MetroTouch.lead_id == lid, MetroTouch.channel == "linkedin", MetroTouch.status == "sent").first():
+            add(s.get(MetroLead, lid))
+    wrote = {lid for (lid,) in s.query(MetroTouch.lead_id).filter(MetroTouch.channel == "linkedin", MetroTouch.status.in_(("sent", "unconfirmed"))).all()}
+    rest = [l for l in s.query(MetroLead).filter(MetroLead.campaign_id == lc.campaign_id, MetroLead.invite_status.in_(("connected", "invited"))).all()
+            if l.id not in wrote]
+    rest.sort(key=lambda l: (l.invite_status != "connected", -(l.connected_at or l.invited_at or datetime(2000, 1, 1)).timestamp(), l.id))
+    for l in rest:
+        if len(out) >= REPLY_CHECK_MAX:
+            break
+        add(l)
+    return out
 
 
 def reply_check(s: Session, lc_id: int) -> MetroLiBatch:
@@ -333,18 +376,10 @@ def reply_check(s: Session, lc_id: int) -> MetroLiBatch:
         raise Refused(f"{m.label} is in a Linked Helper week: Metro opens no LinkedIn page from it this week")
     if _open_batch(s, sender_id=m.id):
         raise Refused("a launch or reply check is already waiting or running for this account")
-    items = []
-    for lid in lead_ids_of(lc):
-        lead = s.get(MetroLead, lid)
-        if lead is None or lead.stopped_reason:
-            continue
-        sent = s.query(MetroTouch.id).filter(MetroTouch.lead_id == lid, MetroTouch.channel == "linkedin", MetroTouch.status == "sent").first()
-        if sent and len([w for w in (lead.full_name or "").split() if len(w) > 1]) >= 2:
-            items.append({"id": f"r{lid}", "lead_id": lid, "url": public_profile_url(lead) or "", "name": lead.full_name, "company": lead.company_name or "",
-                          "status": "PENDING", "detail": ""})
+    items = reply_check_items(s, lc)
     if not items:
-        raise Refused("nobody to check: no LinkedIn message sent yet in this campaign (or the names are incomplete)")
-    b = MetroLiBatch(li_campaign_id=lc.id, sender_id=m.id, mode="replies", status="queued", items_json=json.dumps(items[:60], ensure_ascii=False))
+        raise Refused("nobody to check: no LinkedIn message sent yet and nobody connected or invited in this campaign (or the names are incomplete)")
+    b = MetroLiBatch(li_campaign_id=lc.id, sender_id=m.id, mode="replies", status="queued", items_json=json.dumps(items[:REPLY_CHECK_MAX], ensure_ascii=False))
     s.add(b)
     s.commit()
     return b
@@ -404,7 +439,8 @@ def next_batch(s: Session, sender_id: int, now: datetime | None = None) -> dict:
         return {"batch": None, "reason": f"outside {caps['hour_start']}-{caps['hour_end']} on a weekday ({caps['tz']}): the launch waits"}
     b.status, b.taken_at = "taken", now
     s.commit()
-    items = [{k: it.get(k) for k in ("id", "url", "name", "company", "text", "account")} for it in json.loads(b.items_json or "[]")]
+    items = [{k: it.get(k) for k in ("id", "url", "name", "company", "text", "account", "ours", "metro") if k in it}
+             for it in json.loads(b.items_json or "[]")]
     return {"batch": {"id": b.id, "run_id": f"metro-{b.id}", "mode": b.mode, "items": items, "cfg": engine_cfg(caps)}}
 
 
@@ -480,6 +516,10 @@ def report(s: Session, sender_id: int, payload: dict) -> dict:
                 if lg.outcome == "pending":                       # held after all (it never typed): the attempt is closed as refused
                     lg.outcome, lg.finished_at, lg.detail = "refused", utcnow(), f"{lg.detail} | {st}: {det}"
                 t.status = "draft"
+        if b.mode in ("send", "dry") and st == "REPLIED" and it.get("status") != "REPLIED" and it.get("lead_id"):
+            # P11 Part A 3 (DevScout item 50, widened): the page found their message (after our steps, or they wrote first): nothing
+            # was sent; it is a reply like a reply check's (every channel of the company stops, a CRM card, the connection marked)
+            did["replies"] += _store_li_reply(s, s.get(MetroLead, int(it["lead_id"])), got)
         elif b.mode == "replies" and st in ("REPLIED", "THEY_WROTE") and it.get("status") not in ("REPLIED", "THEY_WROTE"):
             lead = s.get(MetroLead, int(it["lead_id"]))
             text = str(got.get("reply") or "")
@@ -487,6 +527,7 @@ def report(s: Session, sender_id: int, payload: dict) -> dict:
             kind = "opt_out" if c["kind"] == "opt_out" else "reply"
             mid = "li:" + hashlib.sha1(f"{lead.id}|{got.get('replyTime')}|{text}".encode("utf-8")).hexdigest()[:20]
             r = record_inbound(s, lead, channel="linkedin", kind=kind, message_id=mid, snippet=text, tag=c.get("tag"))
+            mark_connected(lead)
             if not r.get("duplicate"):
                 did["replies"] += 1
         it["status"], it["detail"] = st or it["status"], det
@@ -498,6 +539,26 @@ def report(s: Session, sender_id: int, payload: dict) -> dict:
     s.commit()
     stop = json.loads(b.report_json).get("stop_requested", False)
     return {"ok": True, "batch": b.id, "status": b.status, "stop": bool(stop), **did}
+
+
+def mark_connected(lead: MetroLead | None) -> None:
+    """P11 Part A 3: a LinkedIn conversation with them means they are a 1st-degree connection (Michael was "none" in Metro)."""
+    if lead is not None and lead.invite_status != "connected":
+        lead.invite_status, lead.connected_at = "connected", lead.connected_at or utcnow()
+
+
+def _store_li_reply(s: Session, lead: MetroLead | None, got: dict) -> int:
+    if lead is None:
+        return 0
+    from .mail import triage
+    from .mail.sweep import record_inbound
+    text = str(got.get("reply") or "")
+    c = triage.classify({"from": "", "subject": "", "text": text})
+    kind = "opt_out" if c["kind"] == "opt_out" else "reply"
+    mid = "li:" + hashlib.sha1(f"{lead.id}|{got.get('replyTime')}|{text}".encode("utf-8")).hexdigest()[:20]
+    r = record_inbound(s, lead, channel="linkedin", kind=kind, message_id=mid, snippet=text or "(their message could not be read)", tag=c.get("tag"))
+    mark_connected(lead)
+    return 0 if r.get("duplicate") else 1
 
 
 def accounts_view(s: Session, now: datetime | None = None) -> list[dict]:

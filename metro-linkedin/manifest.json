@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Metro LinkedIn",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Metro's browser helper (IT Force). Takes work from the local Metro backend (127.0.0.1:8000): LinkedIn profile pages (with the person's last posts), company About and Jobs pages, Google Ads Transparency, Google Business Profile, Ahrefs, company home pages, and (P5) the LinkedIn Wizard's messages to connected leads, through DevScout's tested sender. The backend decides what and when; nothing runs on an account in its Linked Helper week.",
   "icons": {
     "16": "icon16.png",

@@ -512,13 +512,14 @@ async function limsProcessItem(run, item, cfg) {
   const histFields = { threadCount: thread.messages?.length ?? 0, threadTail: limsTail(thread), threadWhy: thread.why || inbox.why || '', matches: inbox.found }
   if (thread.readable !== false && thread.messages.length) {
     // Task 47: only an existing/mixed campaign AND a per-lead approval lets a thread through.
-    const g = BLLimits.threadGate(run.type, item.approvedThread === true, thread.messages)
+    const g = BLLimits.threadGate(run.type, item.approvedThread === true, thread.messages, Date.now(), { ours: item.ours, metro: item.metro === true })
     if (g) {
       if (g.needsDecision && run.mode === 'send') {
         // Mixed run, real send, a chat the dry run did not see: ask, never send.
         return { status: 'NEEDS_DECISION', detail: g.detail, fields: { ...histFields, needsDecision: true, decisionInfo: BLLimits.decisionInfo(thread.messages) } }
       }
-      return { status: g.status, detail: g.detail, fields: { ...histFields, needsDecision: !!g.needsDecision } }
+      // P11 A 3: a REPLIED gate carries their message, so the backend stores it as a reply (every channel of the company stops)
+      return { status: g.status, detail: g.detail, fields: { ...histFields, needsDecision: !!g.needsDecision, ...(g.replied ? { reply: limsShort(g.reply, 600), replyTime: g.replyTime || '', wroteFirst: !!g.wroteFirst } : {}) } }
     }
   }
   if (thread.readable === false) return { status: 'REVIEW', technical: true, detail: 'Could not read the conversation in Messages, so nothing was sent.', fields: histFields }
@@ -583,11 +584,11 @@ async function limsProcessItem(run, item, cfg) {
 
     const fields = { ...histFields, seenName: profile.name, seenCompany: profile.currentCompany, seenHeadline: limsShort(profile.headline, 160), seenDegree: profile.degree || '', diag: profile.diag || null, seenJobs: profile.experience?.jobs || [], profileSkipped: skipProfile, experienceFromCache: expFromCache, experienceLoaded: !!profile.experience?.loaded, experienceSource: profile.experience?.source || (profile.experience?.loaded ? 'profile-page' : ''), experienceWhy: profile.experience?.why || '' }
 
-    const d = BLLimits.decideSend(profile, thread, item.company, { type: run.type, approvedThread: item.approvedThread === true })
+    const d = BLLimits.decideSend(profile, thread, item.company, { type: run.type, approvedThread: item.approvedThread === true, ours: item.ours, metro: item.metro === true })
     if (d.status !== 'OK') {
       const ex = profile.experience || {}
       const note = item.company && !ex.loaded ? ` [Experience page: ${ex.why || (ex.empty ? 'no dated roles' : 'did not load')}]` : ''
-      return { status: d.status, detail: d.detail + note, technical: d.status === 'REVIEW' && d.technical === true, fields }
+      return { status: d.status, detail: d.detail + note, technical: d.status === 'REVIEW' && d.technical === true, fields: d.replied ? { ...fields, reply: limsShort(d.reply, 600), replyTime: d.replyTime || '', wroteFirst: !!d.wroteFirst } : fields }
     }
     if (run.mode === 'dry') return { status: 'WOULD_SEND', detail: d.detail, fields }
 

@@ -291,7 +291,17 @@
     if (/\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/.test(s) || /yesterday/.test(s)) return nowMs - 3 * 86400000
     return 0
   }
-  function threadGate(type, approved, messages, nowMs = Date.now()) {
+  function threadGate(type, approved, messages, nowMs = Date.now(), opts = {}) {
+    // P11 (18 Dec 2026), DevScout 9c2d85f: a chat that holds ONLY our own earlier steps (L1 before L2 ...) is not "an earlier
+    // conversation": it never holds the next step. `opts.ours` = the texts of the steps Metro already sent to this person.
+    if (opts && opts.ours && onlyOurSteps(messages, opts.ours)) return null
+    // P11 Part A 3: DevScout item 50 (their answer after our steps = REPLIED), widened for Metro (`opts.metro`): ANY message from them,
+    // in a chat Metro started or not (they wrote first after connecting: Michael, 18 Dec), is a reply. Nothing is sent; the backend
+    // stores it as a reply (every channel of the company stops, a CRM card).
+    if (opts && opts.metro) {
+      const rep = theyWrote(messages, opts.ours)
+      if (rep) return { status: 'REPLIED', replied: true, wroteFirst: rep.first, detail: rep.first ? `They wrote first (${rep.when || 'date not read'}), in a chat Metro did not start: a reply. Nothing was sent; answer by hand.` : `They answered after our step${rep.steps === 1 ? '' : 's'} (${rep.when || 'date not read'}): the chain stops for this person. Answer by hand.`, reply: rep.text, replyTime: rep.when }
+    }
     const last = messages[messages.length - 1]
     const who = last.from === 'me' ? 'you' : 'them'
     if (type === 'new' || !approved) {
@@ -324,7 +334,7 @@
     if (!profile.degree) return { status: 'REVIEW', technical: true, detail: 'Could not read the connection degree, so nothing was sent.' }
     if (!thread || thread.readable === false) return { status: 'REVIEW', detail: 'Could not read the conversation, so nothing was sent.' }
     if (thread.messages.length) {
-      const g = threadGate(type, approved, thread.messages)
+      const g = threadGate(type, approved, thread.messages, Date.now(), { ours: opts && opts.ours, metro: !!(opts && opts.metro) })
       if (g) return g
     }
     if (expectedCompany) {
@@ -400,6 +410,42 @@
     const a = squash(sent).slice(0, n)
     return a.length > 0 && squash(seen).startsWith(a)
   }
+  // P11 (DevScout li-limits.js 16 Dec, items 9c2d85f and 50): is a message one of the steps we already sent? The first 40 characters,
+  // spaces ignored, either one may be the shorter; a step under 10 characters never counts.
+  const stepList = ours => (Array.isArray(ours) ? ours : []).map(squash).filter(s => s.length >= 10)
+  const isOurStep = (m, list) => {
+    if (!m || m.from !== 'me') return false
+    const t = squash(m.text)
+    return list.some(o => { const n = Math.min(40, o.length, t.length); return n >= 10 && t.slice(0, n) === o.slice(0, n) })
+  }
+  // Every message in the chat is ours AND starts like one of the steps we already sent. Empty chat, no steps or any message from them = false.
+  function onlyOurSteps(messages, ours) {
+    const list = stepList(ours)
+    if (!list.length || !Array.isArray(messages) || !messages.length) return false
+    return messages.every(m => isOurStep(m, list))
+  }
+  // DevScout item 50: the chat starts with one of our sent steps, every message of ours is one of those steps, and they wrote after it.
+  function repliedAfterOurSteps(messages, ours) {
+    const list = stepList(ours)
+    if (!list.length || !Array.isArray(messages) || messages.length < 2) return null
+    if (!isOurStep(messages[0], list)) return null
+    if (messages.some(m => m && m.from === 'me' && !isOurStep(m, list))) return null
+    const theirs = messages.filter(m => m && m.from === 'them')
+    if (!theirs.length) return null
+    const last = theirs[theirs.length - 1]
+    return { text: String(last.text || '').slice(0, 1000), when: String(last.time || ''), steps: messages.filter(m => m && m.from === 'me').length }
+  }
+  // P11 Part A 3 (Metro widens item 50): ANY message from them is a reply. `first` = Metro did not start the chat (its first message is
+  // not one of our steps: they wrote first, or an older chat). Their newest message is the reply. No message from them = null.
+  function theyWrote(messages, ours) {
+    if (!Array.isArray(messages) || !messages.length) return null
+    const theirs = messages.filter(m => m && m.from === 'them')
+    if (!theirs.length) return null
+    const last = theirs[theirs.length - 1]
+    const list = stepList(ours)
+    return { text: String(last.text || '').slice(0, 1000), when: String(last.time || ''), first: !(list.length && isOurStep(messages[0], list)),
+             steps: messages.filter(m => m && m.from === 'me').length }
+  }
 
   // Mixed run, real send: a chat the dry run did not see pauses the run and asks.
   const DECISION_WAIT_MS = 30 * 60 * 1000
@@ -429,7 +475,7 @@
   }
 
   const api = {
-    sameStart, withinHours, DEFAULTS, HARD_MAX, REASON_TEXT, sanitizeConfig, dayKey, weekKey, sendGapMs, typingPlan, typingMs, TYPE_WPM, TYPE_MAX_MS, pauseGapMs, replyGapMs, rollCounters, canOpenProfile,
+    sameStart, onlyOurSteps, repliedAfterOurSteps, theyWrote, withinHours, DEFAULTS, HARD_MAX, REASON_TEXT, sanitizeConfig, dayKey, weekKey, sendGapMs, typingPlan, typingMs, TYPE_WPM, TYPE_MAX_MS, pauseGapMs, replyGapMs, rollCounters, canOpenProfile,
     DECISION_WAIT_MS, decisionInfo, decisionExpired, applyDecision, campaignType, CAMPAIGN_TYPES, threadGate, threadDate, STALE_THEM_DAYS, threadSummary, accountMatches, validateItems, profileKey, normCompany, companyMatches, decideSend, classifyReply, classifyInbox,
   }
   // eslint-disable-next-line no-undef

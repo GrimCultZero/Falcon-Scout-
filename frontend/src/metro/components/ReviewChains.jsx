@@ -19,6 +19,7 @@ import { case2FarText, chainNotesText, channelsText, shortDate } from '../lib/ch
 import { EmailText } from './EmailWizard.jsx'
 import { emailChip } from '../lib/p4a.js'
 import LinkedInDoneButton from './LinkedInDoneButton.jsx'
+import HandMark from './HandMark.jsx'
 import { CHIPS, DEFAULT_CHIP, cardsOf, chipLabel, listFor, nextAfter, reviewKey } from '../lib/p4c.js'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
@@ -92,7 +93,9 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
     }
   }, [progress, rewriting])     // eslint-disable-line react-hooks/exhaustive-deps
   const canApprove = !!chain?.touches?.some((t) => t.status === 'draft') && lead?.lead?.account_role !== 'held' && lead?.lead?.status === 'new' && !approved
-    && !['sending', 'stopped'].includes(chain?.status?.state) && !busyRewrite
+    && !['sending', 'stopped', 'replied', 'excluded'].includes(chain?.status?.state) && !busyRewrite
+  // P11: a lead stopped by hand (a reply, a contact, an exclusion) has no chain to judge: its cancelled messages are not "missing"
+  const stoppedByHand = ['replied', 'excluded'].includes(chain?.status?.state)
   const showRewrite = canRewrite(lead?.lead, chain)
   const startRewrite = async () => {
     const id = sel
@@ -218,6 +221,8 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
                   <LinkedInDoneButton leadId={sel} chain={chain} onDone={async () => { await load(); await loadLead(sel); onChanged?.() }} />
                 </div>
               </div>
+              {/* P11 Part A: a reply or a contact done by hand; Exclude from sending */}
+              {lead.hand && <HandMark compact leadId={sel} hand={lead.hand} onChanged={async () => { await load(); await loadLead(sel); onChanged?.() }} />}
               {confirm && (
                 <div role="dialog" aria-label="Send anyway" className="mt-confirm" data-testid="review-confirm">
                   This chain fails its checks (marked on the cards). Approve it anyway? The date is stored on each failing message.
@@ -239,13 +244,13 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
                   {rw.running && <span className="mt-spinner" aria-hidden="true" />}{rw.text}</div>
               )}
               {chain?.touches?.length > 0 && lead.lead.account_role !== 'held' && <CasePicker leadId={sel} chain={chain} onChanged={(c) => saved(c)} />}
-              {(chain?.notes?.chain_flags || []).length > 0 && (
+              {(chain?.notes?.chain_flags || []).length > 0 && !stoppedByHand && (
                 <div className="mt-donot" data-testid="review-chain-flags">Whole chain: {chain.notes.chain_flags.map((f) => f.text).join('; ')}</div>)}
               {chainNotesText(chain?.notes) && (
                 <div className="mt-note" data-testid="review-chain-notes">Whole chain, note (does not block Approve): {chainNotesText(chain.notes)}</div>)}
               {chain?.notes?.plan?.waiting && <div className="mt-warn-line">{chain.notes.plan.waiting}</div>}
               {lead.lead.account_role === 'held' && <div style={muted}>Held: the company's primary contact gets the chain. This person is not written to until that chain ends.</div>}
-              {!chain?.touches?.length && lead.lead.account_role !== 'held' && <div style={{ ...muted, marginTop: 8 }}>No chain yet. “Write chains” on the Write card writes it.</div>}
+              {!chain?.touches?.length && lead.lead.account_role !== 'held' && !stoppedByHand && <div style={{ ...muted, marginTop: 8 }}>No chain yet. “Write chains” on the Write card writes it.</div>}
               {cards.length > 0 && chain?.notes?.dates_from && <div style={{ ...muted, margin: '6px 0 0' }}>Dates: if L1 goes today ({shortDate(chain.notes.dates_from)}).</div>}
               <div className={`mt-cards${busyRewrite ? ' is-rewriting' : ''}`} data-testid="review-cards" aria-busy={busyRewrite || undefined}>
                 {cards.map((c, i) => (

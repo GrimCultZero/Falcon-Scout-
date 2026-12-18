@@ -13,7 +13,8 @@ export function channelsText(ch) {
 export const CHAIN_COLORS = { none: '#7a8a8e', written: '#1a9d5c', issues: '#F2711C', approved: '#005669', sending: '#7a5af8',
   held: '#8a6d00', stopped: '#8a3c08',      // P3b #7: no red anywhere (issues and stopped are orange / brown)
   waiting: '#9aa7ab', ready: '#0a8fb0',      // P4a fix 14: no channel yet (grey) / a channel, not written yet (blue)
-  resting: '#5b7f8a', due: '#0a8fb0' }       // P6: the wave is over and the lead rests / a re-read found new facts
+  resting: '#5b7f8a', due: '#0a8fb0',        // P6: the wave is over and the lead rests / a re-read found new facts
+  replied: '#1a9d5c', excluded: '#5b6b70' }  // P11: a reply or a contact done by hand (green: good news) / excluded from sending (grey)
 
 export function chainPill(chain) {
   const state = chain?.state || 'none'

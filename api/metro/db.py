@@ -151,6 +151,8 @@ class MetroLead(MetroBase):
     wave_json = Column(Text, nullable=True)
     # P6 Part C: the two-line check (agency, then direct) for a lead the agency line rejects (linecheck.py)
     line_json = Column(Text, nullable=True)                      # P6: the rest between waves (waves.py): re-read date, finished cycles
+    # P11 Part A 2: "Exclude from sending" (handmark.py): {on, reason, note, at, undo} - the person is never written to until "Include again"
+    excluded_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -732,6 +734,7 @@ def init_db(eng: Engine) -> None:
     p8_cases_seed(eng)
     p4c_recheck_chains(eng)
     p7_line_recheck(eng)
+    p11_seed(eng)
 
 
 P8_SEED_VERSION = 1
@@ -795,6 +798,26 @@ def p7_line_recheck(eng: Engine) -> dict | None:
             return r
     except Exception as e:                        # noqa: BLE001 - the app must start
         print(f"[metro] line re-check skipped: {type(e).__name__}: {e}", flush=True)
+        return None
+
+
+def p11_seed(eng: Engine) -> dict | None:
+    """P11 Part A 4: the first real "wrote first" case, applied ONCE at the start (handmark.apply_michael: lead 317, only if it is
+    still Michael Murphy of Next Level SEM): excluded from sending, reason "replied: wrote first after connecting, 18 Dec",
+    invite status connected. Never blocks the start."""
+    try:
+        from . import handmark                    # local import: handmark imports this module
+        with Session(eng) as s:
+            if get_setting(s, "p11_seed_version", 0) == handmark.P11_SEED_VERSION:
+                return None
+            r = handmark.apply_michael(s)
+            put_setting(s, "p11_seed_version", handmark.P11_SEED_VERSION)
+            s.commit()
+            if r:
+                print(f"[metro] P11: lead {handmark.MICHAEL['id']} excluded from sending ({r['label']})", flush=True)
+            return r
+    except Exception as e:                        # noqa: BLE001 - the app must start
+        print(f"[metro] P11 seed skipped: {type(e).__name__}: {e}", flush=True)
         return None
 
 

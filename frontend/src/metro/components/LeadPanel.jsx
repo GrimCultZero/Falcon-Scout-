@@ -20,6 +20,7 @@ import LinkedInDoneButton from './LinkedInDoneButton.jsx'
 import { LINE_TONE, lineNote } from '../lib/p6.js'
 import { CATCH_ALL_PANEL, agencyPick, verifiedLine } from '../lib/p7.js'
 import { AuditButton } from './AuditDraft.jsx'
+import HandMark from './HandMark.jsx'
 
 const muted = { fontSize: 11.5, color: 'rgba(0,12,14,0.6)' }
 // P4b: where each fact of the wave goes (one fact per message, nothing reused across the LinkedIn and the email wave)
@@ -144,6 +145,8 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
             </div>
             <EmailLine lead={lead} onMark={markVerified} />
             <AgencyLine lead={lead} onPick={pickAgency} />
+            {/* P11 Part A: They replied / I answered by hand (Undo) and Exclude from sending (Include again) */}
+            {d.hand && <HandMark leadId={lead.id} hand={d.hand} onChanged={async () => { await load(); onChanged?.() }} />}
             {lead.audit && <div style={{ marginTop: 8 }} data-testid="panel-audit"><AuditButton leadId={lead.id} info={lead.audit} /></div>}
             {lead.waiting && <div className="mt-warn-line" data-testid="panel-waiting">Chain: {lead.waiting}</div>}
             {(chain?.notes?.angle || d.angle) && <p style={{ fontSize: 13, margin: '10px 0 0' }} data-testid="panel-angle"><b>Angle:</b> {chain?.notes?.angle || d.angle}</p>}
@@ -220,7 +223,7 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
             {chainNotesText(chain?.notes) && <div className="mt-note" data-testid="chain-notes">Note (does not block Approve): {chainNotesText(chain.notes)}</div>}
             {(chain?.notes?.issues || []).length > 0 && <div className="mt-warn-line">{chain.notes.issues.join('; ')}</div>}
             {lead.account_role === 'held' && <div style={muted}>Held: the company's primary contact gets the chain. This person is not written to until that chain ends.</div>}
-            {chain?.touches?.length === 0 && lead.account_role !== 'held' && <div style={muted}>No chain yet. "Write chains" on the Write card writes it (or use Rewrite below).</div>}
+            {chain?.touches?.length === 0 && lead.account_role !== 'held' && !['replied', 'excluded'].includes(chain?.status?.state) && <div style={muted}>No chain yet. "Write chains" on the Write card writes it (or use Rewrite below).</div>}
             {chain?.notes?.shape_note && <div className="mt-warn-line" data-testid="chain-shape-note">{chain.notes.shape_note}</div>}
             {waveGroups(chain?.touches || []).map((g, gi) => (
               <div key={`${g.wave || 'w'}-${gi}`} data-testid={g.wave ? `wave-${g.wave}` : undefined}>
@@ -237,7 +240,7 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
                   : <Btn onClick={() => approve(false)} data-testid="approve">Approve</Btn>)}
                 {chain?.status?.state === 'approved' && <Btn kind="ghost" onClick={unapprove} data-testid="unapprove">Take approval back</Btn>}
                 <LinkedInDoneButton leadId={leadId} chain={chain} onDone={() => load()} />
-                {chain?.status?.state !== 'approved' && <Btn kind="ghost" onClick={rewrite} data-testid="rewrite" title="Write this lead's wave again (one call through /claude): one angle, 2-3 facts; a hand-picked case is kept">{chain?.touches?.length ? 'Rewrite chain' : 'Write chain'}</Btn>}
+                {!['approved', 'replied', 'excluded', 'stopped'].includes(chain?.status?.state) && <Btn kind="ghost" onClick={rewrite} data-testid="rewrite" title="Write this lead's wave again (one call through /claude): one angle, 2-3 facts; a hand-picked case is kept">{chain?.touches?.length ? 'Rewrite chain' : 'Write chain'}</Btn>}
               </div>
             )}
           </>

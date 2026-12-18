@@ -101,3 +101,5 @@ from .routes_p6 import p6 as _p6   # noqa: E402  P6 routes (waves of 3: the rest
 router.include_router(_p6)
 from .routes_p7 import p7 as _p7   # noqa: E402  P7 routes (Oleh's 3 Dec answers, the spam test, the mini-audit draft)
 router.include_router(_p7)
+from .routes_p11 import p11 as _p11   # noqa: E402  P11 routes (a reply / a contact done by hand, Exclude from sending)
+router.include_router(_p11)

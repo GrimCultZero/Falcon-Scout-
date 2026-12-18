@@ -99,7 +99,7 @@ def lead_ids_of(mc: MetroMailCampaign) -> list[int]:
 
 def company_replied(s: Session, lead: MetroLead) -> bool:
     ids = [lead.id] if not lead.company_id else [x for (x,) in s.query(MetroLead.id).filter(MetroLead.company_id == lead.company_id).all()]
-    return s.query(MetroReply.id).filter(MetroReply.lead_id.in_(ids), MetroReply.kind.in_(("reply", "opt_out"))).first() is not None
+    return s.query(MetroReply.id).filter(MetroReply.lead_id.in_(ids), MetroReply.kind.in_(("reply", "opt_out", "hand_contact"))).first() is not None
 
 
 def suppression_reason(s: Session, lead: MetroLead, company: MetroCompany | None) -> str | None:

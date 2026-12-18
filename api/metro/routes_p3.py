@@ -143,7 +143,14 @@ def lead_panel(lead_id: int):
                          "audit": _audit_info(s, l.id)},
                 "why_scored": [m["label"] for m in (notes.get("fit") or {}).get("matched", [])],
                 "angle": notes.get("angle"), "case_tag": notes.get("case_tag"), "company": facts, "colleagues": colleagues,
-                "hooks": _no_bridge(hk.hooks_for(s, l.id), seg), "hooks_dropped": notes.get("hooks_dropped") or [], "chain": chains.chain_view(s, l)}
+                "hooks": _no_bridge(hk.hooks_for(s, l.id), seg), "hooks_dropped": notes.get("hooks_dropped") or [], "chain": chains.chain_view(s, l),
+                "hand": _hand_view(s, l)}
+
+
+def _hand_view(s, l) -> dict:
+    """P11 Part A: "They replied" / "I answered by hand" (with Undo) and "Exclude from sending" (with Include again)."""
+    from . import handmark
+    return handmark.view(s, l)
 
 
 def _no_bridge(hooks: list[dict], seg: str) -> list[dict]:
