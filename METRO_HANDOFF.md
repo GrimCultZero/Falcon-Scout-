@@ -2285,3 +2285,311 @@ checks: []
   (0.5.1) at chrome://extensions; rebuild / reload the page (frontend/dist was NOT rebuilt this time, so the live :5180 still shows the
   older screens until it is). The CLI bridge was started by hand at 01:19 Kyiv for the trial and stopped at the end (it starts with Falcon Scout when the provider is cli).
 - The next session starts at: P11 is done (Parts A and B). Next: Oleh's answers to the questions above.
+
+### 2026-12-21 21:20 Kyiv - P12, Enrich station / hiring facts / Restart / button rows / campaign-wide variety (Parts A-E) - DONE (one trial pass PARTIAL: see below)
+- Model and effort used: Claude Opus 5.5 (claude-opus-5-5) in Claude Code, effort xhigh as the task asked (the setting itself is not
+  visible to me). Trial chains written by the scratch backend through the CLI bridge (claude-sonnet-5-5).
+- Branch / commits: metro/phase-12 (from main 7c76be0), merged into main as 2c4531f, both pushed.
+  - 37dd26e feat(metro P12 A): Enrich all (N) with a time estimate; a run paused at the Claude usage limit resumes by itself; ONE Fix missing websites (N)
+  - 115d0e8 feat(metro P12 B): a hiring fact offers only that role's service, else it is not used
+  - a14266b fix(metro P12 C): the Restart dialog is drawn in document.body and wraps its error text inside the box
+  - 8dca8eb fix(metro P12 D): Hunter's credits inside its label, station rows never break a label; Fix missing websites F1-scoped
+  - 9d7e4cd feat(metro P12 E): campaign-wide rotation, Email 2 bridge, wider weak facts, non-sequiturs, far cases, names are not services, asks are offers; checks v6
+  - af0f2f2 fix(metro P12 E): the fixes from the real-model trial (below)
+  - ee4d04a docs(metro P12): DESIGN 25 "How P12 built it"; WORKLOG entry
+  - (main had to be merged in a detached worktree: another session holds a worktree on main; origin/main = 2c4531f; the local `main`
+    branch ref is still 7c76be0 until that worktree pulls)
+- Done:
+  - A1 "Enrich all (N)" is a primary button next to Enrich next 20 / 50 (N = companies in view not enriched yet), "· about 27 min" next to
+    it (median s/company of the last finished enrich runs, else 25 s with a domain / 75 s without); confirm above 50. The old "Enrich all
+    shown" under More is gone.
+  - A2 a run that hits the subscription limit PAUSES (enrich, hooks, chains, fix-sites): the item it was on is not marked done, the strip
+    says "Paused at the Claude usage limit at X of Y; resumes by itself at HH:MM Kyiv · N left (Resume starts it now)", and a watcher
+    resumes it after the reset (30 min when the message names no time); Resume = one click; a pause survives a restart. SEEN FOR REAL in
+    the trial: the bridge's limit at 15 of 46 chains -> "resumes by itself at 23:11 Kyiv · 31 left".
+  - A3 ONE "Fix missing websites (N)" replaces Retry domain + Retry website scan (ticked rows, else the rows the filters show): the finder
+    for tried companies with no website, then a re-read of every site that did not answer (incl. what the finder just found; browser user
+    agent, else a browser job). The line: "137 companies have no website, 9 sites did not answer" (+ "(N waiting for the browser)").
+    The row button is "Fix website".
+  - B a hiring fact is used only for its role's service (paid media / PPC / media buying -> Google Ads, SEO -> SEO); other roles, or the
+    other service, and the fact is not used; check `hiring_service`.
+  - C the Restart dialog is a portal in document.body, its error wraps inside the box (checked with a long unbroken error on Metro and
+    on Falcon Scout); orange on Metro, red on Falcon Scout.
+  - D "Find work emails (Hunter) · 66 companies · 43 credits left" (people / spend in the tooltip); the Shortlist, Enrich, Write chains
+    and Send rows are one line, every button 31 px high (scratch check at 1500 px).
+  - E1-E7 and the checks version 6: see the trial and the counts below; DESIGN 25 "How P12 built it" has the mechanics.
+- Real-model trial (scratch copy C:\Users\syzov\AppData\Local\Temp\falcon-scratch\20261221-204625\upwork_jobs_copy.db, scratch backend
+  :8002, --provider cli; nothing on the live database). The v6 re-check on the copy's 49 old chains: flagged 15 -> 43 (command_ask 42,
+  case_bridge 14, weak_fact 9, non_sequitur 7, case_far 6).
+  - Pass 1 (8 leads): 5 written, 3 not written. Gaps found: the close's second case was still far (the Irish pub for Onur's hotel
+    clients, the food truck builder for Kyle's manufacturers, the aesthetic store for Bernie's online stores: the strict fit only covered
+    Email 2); 3 of 4 Email 2s had no bridge; the ask "happy to show how we'd run ..." read as a second offer (offer_repeat); the LinkedIn
+    and the email wave reused the same capacity words (Gil). All four fixed (af0f2f2, tests in test_metro_p12.py).
+  - Pass 2 (8 leads): 5 written, ALL FIVE with no flag; 3 not written (below). The five chains are at the end of this entry.
+  - Tony / The frank Agency, John / Webolutions, Sabrina / S3: NO chain. Their remaining facts are weak by E3 (Tony: "media-agnostic
+    approach"; John: "expertise spans business strategy, branding, web design ..."; Sabrina: the 2022 "Top 10" honour and the
+    "certified ... marketer" bio), so each has one usable fact and P6's "nothing new = no message" (2 facts a wave) holds them back.
+
+| Lead | E1 variety | E2 bridge | E3 weak facts | E4 non-sequitur | E5 case fit | E6 names | E7 offer, not command |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kyle / Milan Media | holds (straight on the fact; own offer line, ask, subject, close) | holds | holds | holds (1) | holds (glass bottle printer; purification systems maker; no food truck builder) | holds | holds |
+| Edwin / Jetfuel | holds | holds | holds | holds | holds (cosmetics store; barber supplies store, beauty) | holds (subject "Jetfuel") | holds |
+| Gil / Integrated Media Group | holds (LinkedIn and email waves in different words) | holds, weakly (2) | does not fully hold (2) | holds | holds (laser clinic, dental clinic, laser hair removal) | holds | holds |
+| Bernie / PPC Ninja | holds | holds | holds | holds | holds (aesthetic store gone; wall-art store, cosmetics store) | holds (no two_services from the name) | holds |
+| Onur / Gourmet Marketing | holds | n/a (no case: the pub is too far, Email 2 carries a delivery detail) | holds | holds | holds (no Irish pub in Email 2 or 3) | holds | holds |
+| Tony, John, Sabrina | no chain (above) | | | | | | |
+
+  - (1) Kyle's E1: "That's the field your clients are in, so we can take ..." is not a "you know ... so we", but it is a soft "so we"; logged.
+  - (2) Gil's Email 2 opens on "a small team reaching 10.6% LinkedIn engagement" (a social result: no tie to Google Ads or SEO) and the
+    bridge is the generic "Medical accounts are the kind we know." Logged, not fixed: no check tells a social-media result from a search
+    one yet (candidate: a case-study fact about LinkedIn / social only is a no-tie fact).
+- Campaign-level Part E 1 counts on the copy (tools/p12_variety_counts.py, model-written messages only, intro and pointer left out):
+
+| | before (49 chains, 143 messages) | after pass 1 + trims (44 chains, 128 messages) |
+| --- | --- | --- |
+| behind-the-scenes | 50 | 5 |
+| under your name | 51 | 6 |
+| when your team is full | 24 | 2 |
+| Send us one account / Pick one client | 32 | 1 (an old chain not rewritten: Ahmad, kept) |
+| Read that / Was reading opener | 34 | 17 |
+| Last note / one from me / Closing the loop / That's my last | 38 | 16 |
+| subject "Google Ads and SEO for <X> clients" | 24 chains | 0 |
+
+  The "after" column is the full rewrite of 41 chains (pass 1 code) plus 15 chains of a second full rewrite made after two trims ("Read
+  that" left out of the agency openers, "That's my last" reworded: in pass 1 they still opened 20 of 70 and 20 of 128 messages). That
+  second rewrite PAUSED at the bridge's limit at 15 of 46 (resumes 23:11 Kyiv); I stopped the scratch backend so it does not resume on
+  the subscription. Most common subject now: "An open offer for <X>" in 5 of 44 chains; most common opener "Was reading about" 9 of 128.
+- E6 subject_brand, the 6 hits on the copy, all REAL (the model's subject lowercased the brand): "Last note for flydog" (FlyDog),
+  "... for commit's clients" and "Extra hands for commit's accounts" (Commit), "Google Ads for cleartail clients" and "Extra help for
+  cleartail accounts" (Cleartail), "... for dabrian's dental clients" (DaBrian). Subjects are now set by code and keep the name as
+  they write it. two_services (3 hits) are all real too (two services really named); PPC Ninja's name no longer counts.
+- Not done / deferred, and why:
+  - The second full rewrite on the copy stopped at the usage limit (15 of 46), so the "after" counts mix the two passes (above).
+  - Gil's no-tie social fact (2) and Kyle's soft "so we" (1): logged above.
+  - DevScout item 59's five button levels: P11 did not port them (its handoff says "skipped"), so Part D used Metro's three levels.
+- Acceptance checks: A1 PASSED (scratch check, 1500 px: "Enrich all (70) · about 27 min", confirm text); A2 PASSED (tests + the real pause
+  in the trial); A3 PASSED (scratch: "Fixing missing websites 5/146", stop line "13 still have no website"); B PASSED (tests); C PASSED
+  (scratch, both sides, long error inside the box); D PASSED (one row, 31 px); E PASSED for the 5 written trial chains except (2),
+  counts above; checks version bumped to 6 (the copy re-checked 49 chains at start).
+- Tests: node tests/run_all.mjs: 102 JS suites, 0 failing; --python: 80 suites, 2 failing, both known and not P12: test_metro_p11.py
+  ("a LinkedIn step of Bob's is due for the dry run", fails on main 7c76be0 too) and test_country_codes.py (live data). New:
+  tests/metro/test_metro_p12.py, tests/metro/p12-ui.test.js; older tests updated where P12 changed the shape (asks are offers, the
+  hand-written subject, Hunter's label, the Enrich buttons).
+- Files changed: api/metro/{aiclient,runqueue,enrich,hooks,chains,domainfinder,db,rescan,routes_p1,routes_p2,routes_p4b,claims,caseid,
+  writing,endings}.py; frontend/src/metro/{components/LeadsTab.jsx,components/EnrichPanel.jsx,lib/p12.js,lib/p4a.js,MetroApp.jsx,
+  metro.css}; frontend/src/components/RestartButton.jsx; tests/metro/*; tools/p12_variety_counts.py; DESIGN.md; WORKLOG.md; METRO_TASK.md.
+- Decisions made on my own (need Oleh's OK):
+  - Auto-resume after the usage limit relaxes P3b's "nothing resumes by itself" for LIMIT pauses only (a crashed run still waits).
+  - Subjects are hand-written and set by code (the model's subject is replaced) on the agency line.
+  - Case fit is read by the case's own words, not its sector tags (the far cases of run 23 carried those sectors by hand), and also
+    applies to the close's second case; "Read that" is no longer an agency opener.
+  - The widened weak facts take three of the eight trial leads out (no chain) rather than writing them on a weak fact.
+- Questions for Oleh:
+  - Tony, John, Sabrina (and 2 more in the campaign) now get no chain: OK, or may a wave go with ONE strong fact?
+  - A case-study fact about LinkedIn / social results only (Gil): treat it as a no-tie fact too?
+- What Oleh must do by hand: restart Falcon Scout (new routes and the v6 re-check of every stored chain at start: expect most chains
+  flagged for the old "Send us one account" ask, so "Rewrite flagged" is the next click); reload the Metro page (rebuild frontend/dist if
+  the built page is what you serve).
+- The next session starts at: P12 is done; Oleh's answers to the two questions above.
+
+Trial chains, pass 2 (agencies' own client names replaced by [client]):
+
+```
+===== lead 27 Kyle / Milan Media | written 2026-12-21 18:55:14.158902 | niche manufacturing | variants {'intro': 6, 'ending': 3, 'ending_email': 4, 'close_li': 7, 'close_email': 8, 'offer': 7, 'ask': 7, 'capacity': 7, 'capacity_email': 8, 'offer_email': 8, 'subject_hook': 7, 'subject_close': 7, 'leadin_hook': 6, 'leadin_approach': 0}
+chain_flags: [] | missing: [] | issues: []
+--- step 1 email case: None
+Subject: More Google Ads and SEO room for Milan Media
+Hi Kyle,
+
+Milan Media has spent years on SEO and PPC for manufacturing, B2B and industrial companies.
+
+That's the field your clients are in, so we can take their Google Ads and SEO work on as overflow capacity that slots in next to your team.
+
+Hope we get to work together. I'm happy to send a sample monthly report and a couple of case studies if that's useful.
+
+Artem
+--- step 2 email case: a glass bottle printing company in the Czech Republic
+Hi Kyle,
+
+Milan Media's clients include welding equipment and packaging machinery manufacturers.
+
+Industrial accounts like those are where we've done this.
+
+We ran Google Ads for a glass bottle printing company in the Czech Republic; sessions grew 26%.
+
+Happy to walk you through one of your accounts and what we'd change, if you point us to one.
+
+Artem
+
+a glass bottle printing company in the Czech Republic: https://itforce.ua/en/cases/seo-ta-google-ads-dlya-poslug-z-dekoruvannya-tary/
+--- step 3 email case: a maker of air and water purification systems in Germany
+Subject: Google Ads and SEO help, whenever it suits
+Hi Kyle,
+
+Signing off on this one. We also ran SEO for a maker of air and water purification systems in Germany, close to your manufacturing work. If an account ever needs extra hands, just reply here.
+
+Artem
+
+a maker of air and water purification systems in Germany: https://itforce.ua/en/cases/search-engine-optimization-for-the-b2b-company-in-europe/
+
+===== lead 46 Edwin / Jetfuel.agency | written 2026-12-21 18:55:28.510003 | niche beauty | variants {'intro': 7, 'ending': 4, 'ending_email': 5, 'close_li': 6, 'close_email': 7, 'offer': 6, 'ask': 6, 'capacity': 6, 'capacity_email': 7, 'offer_email': 7, 'subject_hook': 6, 'subject_close': 6, 'leadin_hook': 5, 'leadin_approach': 4}
+chain_flags: [] | missing: [] | issues: []
+--- step 1 email case: None
+Subject: Google Ads and SEO support behind Jetfuel
+Hi Edwin,
+
+Read that you started your agency in 2017 as a former e-commerce operator who saw how much waste and poor strategy there was in agencies.
+
+We do Google Ads and SEO for e-commerce brands, as a desk you can hand accounts to, with your name on the reports.
+
+Would be good to team up. Happy to share a couple of case studies and what our monthly report looks like, if useful.
+
+Artem
+--- step 2 email case: an online cosmetics store
+Hi Edwin,
+
+Was looking at your [client] case study, 500% ROAS growth in 7 months. Accounts like that are the kind we know.
+
+We ran Google Ads for an online cosmetics store; traffic grew 92%.
+
+If an account is waiting for hands, we'd be glad to scope it.
+
+Artem
+
+an online cosmetics store: https://itforce.ua/en/cases/comprehensive-marketing-for-a-cosmetics-store/
+--- step 3 email case: a barber supplies store in Slovakia
+Subject: Parking this here
+Hi Edwin,
+
+I'll leave it here. We also ran Google Ads for a barber supplies store in Slovakia, near your beauty work. If that work ever piles up, a short reply is all it takes.
+
+Artem
+
+a barber supplies store in Slovakia: https://itforce.ua/en/cases/google-ads-for-a-store-selling-barber-supplies-in-slovakia/
+
+===== lead 64 Gil / Integrated Media Group | written 2026-12-21 18:55:45.987490 | niche medical | variants {'intro': 6, 'ending': 4, 'ending_email': 5, 'close_li': 8, 'close_email': 6, 'offer': 4, 'ask': 4, 'capacity': 4, 'capacity_email': 5, 'offer_email': 5, 'subject_hook': 4, 'subject_close': 4, 'leadin_hook': 4, 'leadin_approach': 0}
+chain_flags: [] | missing: [] | issues: []
+--- step 1 linkedin case: None
+Hi Gil,
+
+Good to connect. I run IT Force; most of our Google Ads and SEO work is for agencies, on their clients' accounts.
+--- step 2 linkedin case: a laser medicine and surgery clinic
+Hi Gil,
+
+Integrated's case studies include a secure, compliant portal for medical record requests and paid media that produces real enrollment leads.
+
+We can be the hands-on Google Ads and SEO work on accounts like that one when deadlines stack up, while you keep the client and the strategy.
+
+We ran SEO for a laser medicine and surgery clinic.
+
+Hope we get to work together. I'm happy to send a sample monthly report and a couple more case studies if that's useful.
+
+https://itforce.ua/en/cases/seo-promotion-for-a-medical-center/
+--- step 3 linkedin case: None
+Hi Gil,
+
+Signing off on this one. Should Integrated's medical accounts ever need extra Google Ads and SEO help, just reply here.
+--- step 4 email case: None
+Subject: Google Ads and SEO work for your medical clients
+Hi Gil,
+
+One of Integrated's case studies describes delivering a high-performing landing page in just 8 business days.
+
+For the overflow on medical clients, we can take that work on as Google Ads and SEO help on the accounts you choose, invisible to the client.
+
+Would be good to team up. Happy to share a couple of case studies and what our monthly report looks like, if useful.
+
+Artem
+--- step 5 email case: a dental clinic
+Hi Gil,
+
+Another Integrated case study reports a small team reaching 10.6% LinkedIn engagement.
+
+Medical accounts are the kind we know.
+
+We ran SEO for a dental clinic.
+
+Happy to put together a short plan for one of your accounts, free.
+
+Artem
+
+a dental clinic: https://itforce.ua/en/cases/seo-prodvizhenie-sajta-stomatologicheskoj-kliniki/
+--- step 6 email case: a laser hair removal clinic
+Subject: My last email on this
+Hi Gil,
+
+One last line from me. We've also done SEO for a laser hair removal clinic, close to your medical work. If an account ever needs more hands, a reply is enough.
+
+Artem
+
+a laser hair removal clinic: https://itforce.ua/en/cases/seo-sajtu-lazernoi-epiliatsii/
+
+===== lead 80 Bernie / PPC Ninja | written 2026-12-21 18:55:57.864187 | niche e-commerce | variants {'intro': 7, 'ending': 2, 'ending_email': 3, 'close_li': 9, 'close_email': 6, 'offer': 0, 'ask': 0, 'capacity': 0, 'capacity_email': 1, 'offer_email': 1, 'subject_hook': 0, 'subject_close': 0, 'leadin_hook': 1, 'leadin_approach': 2}
+chain_flags: [] | missing: [] | issues: []
+--- step 1 email case: None
+Subject: SEO help for your online store clients
+Hi Bernie,
+
+Noticed that PPC Ninja's client logos include e-commerce brands like [client] and [client].
+
+For clients like those, we can take on the SEO as extra hands in the months the work piles up, with the work going out under your name.
+
+Would be happy to work alongside your team. A couple of case studies and a sample monthly SEO report are ready to send if you'd like a look.
+
+Artem
+--- step 2 email case: an online store of hand-painted wall art
+Hi Bernie,
+
+Saw that you wrote Flywheels and Feedback Loops, a guide for Amazon sellers.
+
+Online stores are the kind of account we know.
+
+We ran SEO for an online store of hand-painted wall art; organic traffic grew 62%.
+
+Happy to scope one account you're stretched on, if you send it over.
+
+Artem
+
+an online store of hand-painted wall art: https://itforce.ua/en/cases/seo-for-a-project-selling-handmade-paintings-for-interiors/
+--- step 3 email case: an online cosmetics store
+Subject: One last note
+Hi Bernie,
+
+One last line from me. We've also done SEO for an online cosmetics store, close to your online store work. If an account ever needs more hands, a reply is enough.
+
+Artem
+
+an online cosmetics store: https://itforce.ua/en/cases/comprehensive-marketing-for-a-cosmetics-store/
+
+===== lead 91 Onur / Gourmet Marketing | written 2026-12-21 18:56:09.250158 | niche restaurants / hospitality | variants {'intro': 6, 'ending': 1, 'ending_email': 2, 'close_li': 6, 'close_email': 9, 'offer': 1, 'ask': 1, 'capacity': 1, 'capacity_email': 2, 'offer_email': 2, 'subject_hook': 1, 'subject_close': 1, 'leadin_hook': 3, 'leadin_approach': 1}
+chain_flags: [] | missing: [] | issues: []
+--- step 1 email case: None
+Subject: Extra SEO hands for Gourmet Marketing
+Hi Onur,
+
+I see Gourmet Marketing has an open SEO Specialist role on its careers page.
+
+You're hiring for this work, so we can take part of it on while you hire, as an SEO team your clients never see: they only ever hear from you.
+
+Glad to help whenever it suits you. I can send a couple of case studies and a sample monthly SEO report, so you can see how we work.
+
+Artem
+--- step 2 email case: None
+Hi Onur,
+
+Noticed your client list includes hotels like [client] and [client].
+
+We never contact your clients; they only ever hear from you.
+
+Happy to start with a free pilot audit on one account.
+
+Artem
+--- step 3 email case: None
+Subject: Before I go quiet
+Hi Onur,
+
+That's my last message on this. If a restaurant or hotel account at Gourmet ever needs a hand with Google Ads and SEO, one line back is enough.
+
+Artem
+
+```
