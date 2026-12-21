@@ -78,13 +78,10 @@ export default function EnrichPanel({ campaign, refreshKey, onChanged, targetIds
 
   return (
     <div style={card} data-testid="enrich-panel">
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+      <div className="mt-btnrow" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
         <h3 style={{ margin: 0, fontSize: 15, color: METRO.teal }}>Enrichment and shortlist</h3>
         <Btn kind="secondary" small onClick={hooks} disabled={running || (hooksBtn ? hooksBtn.disabled : !sl?.shortlisted)} title="Hooks, angle and case tag through /claude, one call per company; every hook is checked against the stored fields. Ticked rows, or the shortlisted ones among the rows shown that have no hooks yet (tick rows to write hooks again)." data-testid="hooks-btn">{hooksBtn?.label || `Write hooks (${scope.n} ${scope.what})`}</Btn>
-        <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 1 }}>
-          <Btn kind="secondary" small onClick={findEmails} disabled={hb.disabled} title={hb.title} data-testid="hunter-btn">{hb.label}</Btn>
-          {hb.sub && <span style={{ fontSize: 10.5, color: 'rgba(0,12,14,0.6)', paddingLeft: 2 }} data-testid="hunter-credits">{hb.sub}</span>}
-        </span>
+        <Btn kind="secondary" small onClick={findEmails} disabled={hb.disabled} title={hb.title} data-testid="hunter-btn">{hb.label}</Btn>
         <Btn kind="secondary" small onClick={() => setEmailDlg(true)} data-testid="emails-btn" title="The Linked Helper email-finder list for the ticked rows, or the shown rows that are shortlisted">Emails (Linked Helper)</Btn>
         <MoreMenu testid="panel-more" align="right">
           <Btn kind="secondary" small onClick={deep} title="Queue the LinkedIn pages (company About and Jobs, the person's profile and last posts) for shortlisted leads that have a channel, and (niche) Ahrefs for the shortlisted leads, among the ticked or shown rows. LinkedIn pages run only in a Metro week, on scraper accounts, never the same page twice in 30 days." data-testid="deep-btn">{deepLabel || 'Queue deep readings'}</Btn>

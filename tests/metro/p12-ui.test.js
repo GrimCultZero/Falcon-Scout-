@@ -1,6 +1,7 @@
 // Metro P12 (METRO_TASK.md, 21 Dec 2026), the screens, under node.
 //   Part A  "Enrich all (N)" is a visible button next to "Enrich next 20 / 50" with a time estimate and a confirm above 50; ONE
 //           visible "Fix missing websites (N)" replaces "Retry website scan" and "Retry domain", with one plain line under it.
+//   Part D  the Shortlist row: Hunter's credits inside its label (no line under it); station rows never break a label.
 //   Part C  the Restart dialog's error text wraps inside the dialog (portal to body; Metro and Falcon Scout).
 // Run: node tests/metro/p12-ui.test.js
 const fs = require('fs')
@@ -43,10 +44,26 @@ const read = (p) => fs.readFileSync(path.join(SRC, p), 'utf8');
   assert(/import \{ createPortal \} from 'react-dom'/.test(rb) && /inBody\(\s*<div data-testid="restart-confirm"/.test(rb) && /inBody\(\s*<div data-testid="restart-overlay"/.test(rb),
     'the dialog and the overlay are drawn in document.body: they never inherit the header\'s nowrap')
   assert(/whiteSpace: 'normal', overflowWrap: 'anywhere'/.test(rb) && /boxSizing: 'border-box'/.test(rb) && /maxHeight: '85vh', overflowY: 'auto'/.test(rb), 'the box wraps every line and scrolls when tall')
-  const err = rb.slice(rb.indexOf('data-testid="restart-error"'), rb.indexOf('Could not restart:'))
+  const err = rb.slice(rb.indexOf('data-testid="restart-error"'), rb.lastIndexOf('Could not restart:'))
   assert(/whiteSpace: 'pre-wrap'/.test(err) && /overflowWrap: 'anywhere'/.test(err) && /maxHeight: '30vh'/.test(err), 'the error line wraps (a long path or JSON breaks anywhere) and a very long one scrolls')
   assert(/<RestartButton tone="metro" \/>/.test(read('metro/MetroApp.jsx')) && /metro: '#F2711C'/.test(rb), 'on Metro the error is deep orange, never red')
   assert(/<RestartButton \/>/.test(read('App.jsx')), 'Falcon Scout\'s header keeps its own look')
+
+  // ── Part D: the Shortlist station's buttons line up ──
+  const A = await import(pathToFileURL(path.join(SRC, 'metro', 'lib', 'p4a.js')).href)
+  const hb = A.hunterButton({ key: true, companies: 66, people: 70, max_credits: 66, account: { ok: true, credits_left: 23 } })
+  assert(hb.label === 'Find work emails (Hunter) · 66 companies · 23 credits left' && hb.sub === '', `the credits are inside the label, as the task words it ("${hb.label}")`)
+  assert(/66 companies · 70 people · up to 23 credits/.test(hb.title), 'what it may spend is in its tooltip')
+  const ep = read('metro/components/EnrichPanel.jsx')
+  assert(!/hunter-credits/.test(ep) && !/flexDirection: 'column'/.test(ep.slice(ep.indexOf('Enrichment and shortlist') - 300, ep.indexOf('</MoreMenu>'))),
+    'no line under the Hunter button, no column wrapper in the row')
+  assert(/className="mt-btnrow"[\s\S]{0,200}Enrichment and shortlist/.test(ep), 'the Shortlist row is a button row')
+  const css = read('metro/metro.css')
+  assert(/\.mt-btnrow > \.mt-btn, \.mt-btnrow > span > \.mt-btn \{ white-space: nowrap; \}/.test(css) && /\.mt-btnrow \{ align-items: center; \}/.test(css),
+    'a label never breaks inside its button (the row wraps whole buttons), one height, one baseline')
+  const lt = read('metro/components/LeadsTab.jsx')
+  assert((lt.match(/className="mt-btnrow"/g) || []).length >= 3, 'the Enrich, Write chains and Send rows use it too')
+  assert(/className="mt-btn mt-btn--ghost mt-btn--small"/.test(read('metro/components/ui.jsx')), 'More is a small button of the same size')
 
   console.log(bad ? `\n${bad} FAILED` : '\nALL PASSED')
   process.exit(bad ? 1 : 0)

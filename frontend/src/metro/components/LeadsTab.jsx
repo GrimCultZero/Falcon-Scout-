@@ -137,7 +137,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
       setData(d); setPipe(pl); setUsable(uu.total); setRemaining(rr.total); setNoDomain(nn.total); setLastRun(d.last_run); setPlans(pn)
       setChainSum(cs); setCases(ca.total); setSc(scp); setError('')
       api('/lh-pending').then((x) => setLhPending(x.total || 0)).catch(() => setLhPending(0))      // optional: a backend from before P4a
-      api(`/campaigns/${campaignId}/missing-sites`).then(setMissing).catch(() => setMissing(null))  // optional: a backend from before P12
+      api(`/campaigns/${campaignId}/missing-sites?${filterParams()}`).then(setMissing).catch(() => setMissing(null))  // optional: a backend from before P12
     } catch (e) { setError(e.message) }
   }, [campaignId, f, limit, filterParams, nextParams])
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [load])
@@ -199,8 +199,9 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
     return enrichNext(n)
   }
   // P12 A 3: ONE "Fix missing websites (N)": the website finder for the companies with no website AND the sites that did not answer
+  // WHAT YOU SEE RUNS (F1): the ticked rows, else every row the filters show (the count on the button is over the same rows)
   const fixSites = async (ids) => {
-    const r = await api(`/campaigns/${campaignId}/fix-sites`, { method: 'POST', json: ids ? { lead_ids: ids } : {} })
+    const r = await api(`/campaigns/${campaignId}/fix-sites`, { method: 'POST', json: { lead_ids: ids || await targetIds() } })
     setTick((x) => x + 1); load(); window.dispatchEvent(new Event('metro-progress'))
     return r.started ? undefined : { kind: 'warn', text: r.reason || 'Nothing was started' }
   }
@@ -313,7 +314,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
           </Stage>}
           {cur === 'enrich' && <Stage n="2" title="Enrich" line={`${pipe.enrich.ready} ready`}
             sub={campaign?.type === 'agency' ? 'Domain and website scan, then the browser readings' : 'Domain, website scan and PageSpeed, then the browser readings'}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="mt-btnrow" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {enrichBtns.map((b, i) => (
                 <Btn key={`${i}-${b.take}`} small kind={b.kind} onClick={() => enrichNext(b.take)} disabled={!!b.disabled} data-testid={i === 0 ? 'enrich-next-20' : 'enrich-next-50'}
                   title={`The next ${b.take} companies of the current filter and sort that are not enriched yet. Companies with a website come first; the ones without a website only after them.`}>{b.label}</Btn>
@@ -322,7 +323,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                 {allBtn.label}{allBtn.est ? <span className="mt-btn-aside"> · {allBtn.est}</span> : null}</Btn>}
               {ticked.size > 0 && <Btn small kind="secondary" onClick={enrichTicked} disabled={eligible === 0} data-testid="enrich-btn"
                 title="Runs on the ticked rows only">{scopeLabel('Enrich', { n: eligible, what: 'ticked', companies: tickedCompanies })}</Btn>}
-              <Btn small kind="secondary" onClick={() => fixSites(ticked.size ? [...ticked] : null)} disabled={fixBtn.disabled} data-testid="fix-sites"
+              <Btn small kind="secondary" onClick={() => fixSites()} disabled={fixBtn.disabled} data-testid="fix-sites"
                 title={FIX_SITES_TIP}>{fixBtn.label}</Btn>
             </div>
             {confirmAll && (
@@ -346,7 +347,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                 ? <button type="button" className="mt-linkish" style={{ fontSize: 11 }} data-testid={`write-count-${x.key}`} title="Show these leads in Review chains below"
                   onClick={() => setReviewChip((c) => ({ k: x.chip, n: (c?.n || 0) + 1 }))}>{x.text}</button> : x.text}</span>))}</span>
               : 'One chain per company: its best contact; colleagues are held'}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="mt-btnrow" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <Btn small onClick={writeChains} disabled={!ticked.size && chainsBtn.disabled} data-testid="write-chains"
                 title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. Every wave is 3 messages (working days 0 / 4 / 9) and needs 2 new facts. A lead connected on LinkedIn gets LinkedIn first (the LinkedIn wave of 3), and the email wave of 3 only if there is no reply, on different facts. After that the lead rests. Never rewrites an approved wave or emails you edited. Nothing is sent.">
                 {chainsBtn.label}</Btn>
@@ -360,7 +361,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
             <WavesBox campaignId={campaignId} refreshKey={`${tick}-${JSON.stringify(chainSum?.states || {})}`} onOpenLead={(id) => openPanel(id, 'chain', null)} />
           </Stage>}
           {cur === 'send' && <Stage n="5" title="Send" line={`${pipe.send.ready} approved`} sub="Email: an email campaign in the Email Wizard (test mode on until you turn it off). LinkedIn: Linked Helper CSV.">
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="mt-btnrow" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <CreateEmailCampaign campaignId={campaignId} onOpenEmail={onOpenEmail} rev={tick} />
               <CreateLiCampaign campaignId={campaignId} onOpenLi={onOpenLi} rev={tick} />
               <Btn small kind="secondary" onClick={() => download('linkedhelper')} disabled={!pipe.send.ready} data-testid="export-lh"

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from . import rescan
-from .db import MetroCampaign, get_engine
+from .db import MetroCampaign, MetroLead, get_engine
 
 p4b = APIRouter()
 
@@ -33,12 +33,18 @@ def retry_scan(cid: int, body: RetryIn | None = None):
 
 
 @p4b.get("/campaigns/{cid}/missing-sites")
-def missing_sites(cid: int):
-    """P12 A 3: for the Enrich station's "Fix missing websites (N)" and its line ("122 companies have no website, ...")."""
+def missing_sites(cid: int, status: str | None = None, verdict: str | None = None, invite: str | None = None,
+                  has_email: bool | None = None, q: str | None = None, enriched: str | None = None, chain: str | None = None):
+    """P12 A 3: for the Enrich station's "Fix missing websites (N)" and its line ("122 companies have no website, ..."). WHAT YOU SEE
+    RUNS (F1): the count is over the rows the filters show (the page sends the same filters as the table), never more."""
+    from .routes_p1 import _lead_filter
     with Session(get_engine()) as s:
         if s.get(MetroCampaign, cid) is None:
             raise HTTPException(404, "no such campaign")
-        m = rescan.missing_summary(s, cid)
+        _, qq = _lead_filter(s, campaign_id=cid, status=status, verdict=verdict, invite=invite, has_email=has_email, q=q,
+                             enriched=enriched, chain=chain)
+        ids = [r[0] for r in qq.with_entities(MetroLead.id).all()]
+        m = rescan.missing_summary(s, cid, ids)
         return {**m, "line": rescan.missing_line(m)}
 
 
