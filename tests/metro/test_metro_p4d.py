@@ -249,7 +249,7 @@ def stand_in(calls=None, angle="ok"):
                     "we can take that Google Ads work on under your name.\n\nArtem")})
             elif j == "approach":
                 out.append({"job": j, "subject": None, "body": (
-                    f"Hi {first},\n\nYour roofing case study shows the kind of client we know.\n\nSend us one account you'd like a hand with and we'll scope it.\n\nArtem")})   # P10: proof, one ask
+                    f"Hi {first},\n\nYour roofing case study shows the kind of client we know.\n\nHappy to scope one account you'd like a hand with, if you send it over.\n\nArtem")})   # P10: proof, one ask (P12: an offer)
             elif j == "value":
                 if "second case of ours" in prompt:                # P10: the close; code keeps it if it holds, else its own wording
                     body = (f"Hi {first},\n\nOne more thought on your home service clients."

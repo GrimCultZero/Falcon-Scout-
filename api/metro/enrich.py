@@ -412,6 +412,10 @@ def start_run(campaign_id: int, lead_ids: list[int] | None = None, *, fetch: web
                             Run.state["domains_had"] += 1
                         else:
                             Run.state["domains_missing"] += 1
+                    except aiclient.AILimitError as e:    # P12 A 2: the usage limit pauses the run; this company is not done
+                        s.rollback()
+                        Run.state["paused"] = runqueue.pause(qid, e.resets_at, str(e)) or "unknown"
+                        break
                     except Exception as e:           # one company never stops the run
                         s.rollback()
                         Run.state["failed"] += 1
@@ -435,7 +439,9 @@ def start_run(campaign_id: int, lead_ids: list[int] | None = None, *, fetch: web
             Run.state["finished_at"] = utcnow().isoformat()
             line = lines.enrich_line(done=st["done"], total=st["total"], found=st["domains_found"], had=st["domains_had"],
                                      missing=st["domains_missing"], failed=st["failed"], stopped=bool(st.get("stopped")))
-            progress.finish(rid, line, "stopped" if st.get("stopped") else "done")
+            if st.get("paused"):
+                line = f"{line} - paused at the Claude usage limit"
+            progress.finish(rid, line, "stopped" if st.get("stopped") or st.get("paused") else "done")
             runqueue.end(qid, "stopped" if st.get("stopped") else "done", line)
 
     if background:
@@ -443,6 +449,30 @@ def start_run(campaign_id: int, lead_ids: list[int] | None = None, *, fetch: web
     else:
         work()
     return {"started": True, "total": len(ids), "progress_id": rid}
+
+
+# P12 A 1: the time an "Enrich all (N)" may take. A company with a website is a scan of a few paced pages (about 25 s); one
+# without is name patterns plus the AI lookup with web search (about 75 s). When earlier runs finished, their own pace is used.
+EST_WITH_DOMAIN, EST_WITHOUT_DOMAIN = 25.0, 75.0
+
+
+def estimate(s: Session, with_domain: int, without_domain: int) -> dict:
+    """{seconds, per_company, measured}: measured = the median seconds a company took in the last finished enrich runs (3+ each)."""
+    from . import runqueue
+    import statistics
+    rates = []
+    for r in (s.query(runqueue.MetroRun).filter(runqueue.MetroRun.kind == "enrich", runqueue.MetroRun.status == "done",
+                                               runqueue.MetroRun.finished_at.isnot(None))
+              .order_by(runqueue.MetroRun.id.desc()).limit(8).all()):
+        n = len(json.loads(r.done_json or "[]"))
+        if n >= 3 and r.started_at:
+            rates.append((r.finished_at - r.started_at).total_seconds() / n)
+    n = with_domain + without_domain
+    if rates:
+        per = max(5.0, statistics.median(rates))
+        return {"seconds": int(per * n), "per_company": round(per, 1), "measured": True}
+    secs = with_domain * EST_WITH_DOMAIN + without_domain * EST_WITHOUT_DOMAIN
+    return {"seconds": int(secs), "per_company": round(secs / n, 1) if n else 0, "measured": False}
 
 
 # ───────────────────────── layer 2: the deep readings, queued for the shortlist ─────────────────────────

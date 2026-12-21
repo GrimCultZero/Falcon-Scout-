@@ -111,6 +111,125 @@ def services_named(text: str) -> set[str]:
 
 SVC_LABEL = {"ppc": "Google Ads", "seo": "SEO"}
 
+# ───────────────────────── P12 Part B: a hiring fact offers that role's service ─────────────────────────
+# Agatha / GRAIN Group (P10 trial): message 1 used a hiring fact for a Media Buying Analyst (paid media) and offered SEO. A hiring fact
+# may only lead to the service of the role: a paid media / PPC role -> Google Ads; an SEO role -> SEO; a role naming neither (social,
+# content, "digital marketing manager") or the other service than the wave's -> the fact is not used.
+HIRE_PPC = re.compile(r"\bppc\b|\bpaid search\b|\bgoogle ads\b|\badwords\b|\bsem\b|search engine marketing|\bpaid media\b|"
+                      r"\bmedia buy(?:ing|er|ers)?\b|\bpaid (?:ads|advertising|acquisition|digital)\b|\bperformance market\w*|"
+                      r"\bdigital advertising\b|\bsearch ads\b|\bad ops\b|\bpay[- ]per[- ]click\b", re.I)
+HIRE_SEO = re.compile(r"\bseo\b|search engine optimi[sz]|\borganic (?:search|growth)\b", re.I)
+
+
+def hiring_service(fact: str) -> set[str]:
+    """{ppc} / {seo} / {ppc, seo} the role in a hiring fact is about; empty = a role we do not offer (the fact is not used)."""
+    t = fact or ""
+    out = set()
+    if HIRE_PPC.search(t):
+        out.add("ppc")
+    if HIRE_SEO.search(t):
+        out.add("seo")
+    return out
+
+
+def hiring_mismatch(text: str, fact: str) -> str | None:
+    """The message carries a hiring fact but offers the other service (or one the role is not about). -> the reason, or None."""
+    role = hiring_service(fact)
+    named = services_named(text)
+    if not role:
+        return "the role they hire for is not Google Ads or SEO work, so the hiring fact cannot lead to our offer"
+    other = named - role
+    if other and not (named & role):
+        return (f"the role they hire for is {' and '.join(SVC_LABEL[x] for x in sorted(role))} work but the message offers "
+                f"{' and '.join(SVC_LABEL[x] for x in sorted(other))}")
+    return None
+
+
+# ───────────────────────── P12 Part E (the planning chat's scan of run 23: 48 chains, 147 messages) ─────────────────────────
+# E 6 (PPC Ninja flagged two_services because its NAME has "PPC"): a company's name, theirs or a client's, is never a service word
+def without_names(text: str, ctx: dict) -> str:
+    """The text with the company's own name (and its short form) and every name of 2+ words from the facts that holds a service
+    word ("PPC Ninja", "SEO Werks Group") blanked out, so services_named() counts services, not names. Pure."""
+    comp = str(ctx.get("company") or "").strip()
+    names = [comp, w.short_company(comp) if comp else ""]
+    names += [x for x in (ctx.get("proper") or set()) if " " in str(x) and (PPC_NAME.search(str(x)) or SEO_NAME.search(str(x)))]
+    out = text or ""
+    for n in sorted({x for x in names if x and len(x) >= 3}, key=len, reverse=True):
+        out = re.sub(rf"(?<![\w]){re.escape(n)}(?:'s)?(?![\w])", " ", out, flags=re.I)
+    return out
+
+
+# E 3 (weak facts that still passed): a service list ("your expertise spans business strategy, branding, web design, SEO and paid
+# online marketing"), a generic method ("media-agnostic approach"), a generic bio ("certified LinkedIn and social media marketer with
+# over 10 years"), a fact with nothing to tie ("you share AI strategies in a weekly newsletter") and an old honour (over 24 months:
+# "Top 10 ... of 2022", "Most Inspiring Women Leaders of 2021")
+SERVICE_SPAN = re.compile(r"\b(?:expertise|experience|services?|offerings?|skills?|capabilities|skill ?set|work)\s+(?:spans?|covers?|includes?|"
+                          r"ranges? (?:from|across)|range (?:from|across))\b", re.I)
+SERVICE_WORDS = re.compile(r"\b(?:branding|brand strategy|web design|web development|website design|website development|seo|ppc|google ads|"
+                           r"paid (?:online )?(?:marketing|media|social|search|advertising)|social media(?: marketing)?|content (?:marketing|creation|strategy)|"
+                           r"email marketing|business strategy|marketing strategy|graphic design|video production|photography|public relations|"
+                           r"marketing automation|copywriting|analytics|ux|ui|app development|influencer marketing|print design)\b", re.I)
+GENERIC_METHOD = re.compile(r"\b(?:media|channel|platform|vendor)[- ]agnostic\b|\b(?:data|results|insights?|performance|roi)[- ]driven "
+                            r"(?:approach|strateg(?:y|ies)|marketing|agency|team|mindset)\b|\bholistic (?:approach|strateg(?:y|ies)|marketing)\b|"
+                            r"\bfull[- ]funnel (?:approach|strateg(?:y|ies)|marketing)\b|\bintegrated (?:marketing )?approach\b|"
+                            r"\btailored (?:approach|strateg(?:y|ies))\b|\bcustom(?:ized)? strateg(?:y|ies)\b|\bone[- ]size[- ]fits[- ]all\b", re.I)
+GENERIC_BIO = re.compile(r"\bcertified\b[^.?!\n]{0,50}\b(?:marketer|specialist|professional|expert|consultant|strategist|trainer)\b|"
+                         r"\b(?:over|more than|nearly|almost)\s+(?:a decade|two decades|\d+\+?\s+years?) of experience\b|\b\d+\+\s+years? of experience\b|"
+                         r"\b(?:marketer|strategist|consultant|specialist) with (?:over|more than|nearly|almost) (?:a decade|\d+\+?\s+years?)\b", re.I)
+NO_TIE = re.compile(r"\bnewsletters?\b|\bpodcasts?\b|\bwebinars?\b|\bblog posts?\b|\bshares? (?:\w+ ){0,3}(?:tips|strategies|insights|thoughts|ideas|advice|lessons)\b", re.I)
+HONOUR = re.compile(r"\btop \d+\b|\bmost (?:inspiring|influential|innovative|promising|admired)\b|\bbest (?:of|places|agenc(?:y|ies))\b|"
+                    r"\b(?:named|ranked|recogni[sz]ed|listed|selected|honou?red|nominated|featured)\b|\bwinners?\b|\bfinalists?\b|\bhonou?rees?\b|"
+                    r"\b\d+ under \d+\b|\bawards?\b|\bleaders of\b", re.I)
+YEAR = re.compile(r"\b(19[89]\d|20[0-4]\d)\b")
+STALE_MONTHS = 24
+
+
+def stale_honour(text: str, today=None) -> str | None:
+    """An honour or a list whose newest year is over 24 months old ("Top 10 agencies of 2022"), else None. Pure."""
+    from datetime import date as _date
+    y = (today or _date.today()).year
+    years = [int(x) for x in YEAR.findall(text or "")]
+    m = HONOUR.search(text or "")
+    if years and m and max(years) <= y - STALE_MONTHS // 12:
+        return f'"{m.group(0)}", {max(years)}'
+    return None
+
+
+def weak_reason(text: str, today=None) -> str | None:
+    """Why a fact (or a message's first sentence) cannot be tied to an agency offer, as a short quote, or None. Pure. P9's
+    WEAK_FACT plus P12 Part E 3."""
+    t = text or ""
+    svcs = {x.lower() for x in SERVICE_WORDS.findall(t)}
+    for rx in (WEAK_FACT, GENERIC_METHOD, GENERIC_BIO, NO_TIE):
+        m = rx.search(t)
+        if m:
+            return m.group(0)
+    m = SERVICE_SPAN.search(t)
+    if m and len(svcs) >= 2:             # "expertise spans branding, web design ..."; "client work spans names like ..." is a client list
+        return m.group(0)
+    if len(svcs) >= 4:
+        return "a list of services (" + ", ".join(sorted(svcs)[:4]) + ")"
+    old = stale_honour(t, today)
+    if old:
+        return f"an honour over {STALE_MONTHS} months old ({old})"
+    return None
+
+
+# E 4: non-sequitur bridges
+NON_SEQUITUR = re.compile(r"\byou know\b[^.?!\n]{0,80}\b(?:so|which is why|that's why|and)\s+we\b|\bfrom the inside\b|"
+                          r"\bmore (?:work|clients|accounts|projects|demand) (?:tends? to|usually|often|will|is (?:likely to |about to )?|may|might|"
+                          r"could|should)\s*(?:follow|come|be coming|be on (?:its|the) way|arrive|grow|land)\b|"
+                          r"\b(?:that|which|this|it) (?:usually|often|tends? to|typically|probably|will|may|might) (?:means?|brings?|bring|leads? to|lead to) "
+                          r"more (?:work|clients|accounts|projects|demand)\b|\bbusier (?:months|weeks|season|times|year|quarter) ahead\b|"
+                          r"\bworkload (?:will|is going to|tends to|may|might|is about to|is likely to) (?:grow|increase|rise|climb|go up)\b|"
+                          r"\bmore work (?:is )?on (?:its|the) way\b", re.I)
+# E 7: an ask is an offer, never a command ("Start with a free pilot audit on one of your accounts.")
+COMMAND_ASK = re.compile(r"^\s*(?:(?:so|and|just|then|please)\s+)?(?:send|hand|pick|choose|start|book|try|give|forward|tell|share|let's)\b", re.I)
+# E 2: what ties their fact to our case in Email 2 ("Clients like First Foundation are where we've done this:")
+CASE_TIE = re.compile(r"\b(?:clients?|accounts?|businesses|brands|firms|practices|companies|work|projects?) like\b|\blike (?:that|this|those|these|"
+                      r"them|yours|your)\b|\bsimilar\b|\bsame (?:kind|type|space|field|niche|industry|sort)\b|\bclose to\b|\bnot far from\b|"
+                      r"\bwhere we've\b|\bthe kind of\b|\bwe've done this\b|\bwe've (?:also )?(?:done|run|seen) (?:the same|this|that)\b|"
+                      r"\bin (?:that|this|the same) (?:space|field|niche|industry|line)\b|\bthat's (?:the|our) (?:kind|sort)\b", re.I)
 # ───────────────────────── Part E 6 / G 3 / G 4 / G 5: facts that are never an opener ─────────────────────────
 GAP_ASSERT = re.compile(r"\b(?:you|they|your (?:team|agency|site|services?)|[A-Z][\w&'-]+)\s+(?:don't|do not|doesn't|does not|isn't|is not|aren't|"
                         r"are not|never)\s+(?:offer|offering|do|doing|sell|selling|provide|run|running|cover|list|have|handle)\b[^.?!\n]{0,30}"
@@ -178,7 +297,11 @@ _LEMMA = {"ran": "run", "running": "run", "runs": "run", "did": "do", "done": "d
 _SUBJECT = {"we": "we", "we've": "we", "we're": "we", "we'd": "we", "we'll": "we", "i": "i", "i've": "i", "i'm": "i", "i'd": "i", "i'll": "i"}
 # B 4: a call to action = a question, or an ask for something ("Send us one account ...", "start with a free pilot audit")
 CTA_ASK = re.compile(r"^\s*(?:(?:so|and|or|just|then)\s+)?(?:send|hand|pick|tell|reply|share|point|forward|give us|drop me|let me know|"
-                     r"book|grab)\b|\bwe'll scope it\b|\bstart with (?:a |one )?(?:free )?(?:pilot|audit|account|trial)\b", re.I)
+                     r"book|grab)\b|\bwe'll scope it\b|\bstart with (?:a |one )?(?:free )?(?:pilot|audit|account|trial)\b|"
+                     # P12 Part E 7: the asks are offers now ("happy to scope one account ...", "we could start small ...")
+                     r"\b(?:happy|glad) to (?:scope|start|look|take|put together|show|audit|review|begin|walk)\b|"
+                     r"\bwe(?:'d| would) (?:gladly|be glad to|be happy to) (?:scope|start|look|take|put together|show|audit|review|begin)\b|"
+                     r"^\s*we could start\b|\bwe can (?:begin|start) with\b", re.I)
 APPROACH_PARAS = 5
 # B 5: the case sentence: a subject, a whole number, "about Nx" above 300%
 CASE_DECIMALS = re.compile(r"\b\d+[.,]\d+\s*%")
@@ -340,7 +463,7 @@ def phrase_hits(text: str) -> list[dict]:
 
 def is_weak_fact(h: dict) -> bool:
     """P9 B 1: a fact that cannot be tied to an agency offer (their own ads, a badge, a rating, a profile category, skills)."""
-    return (h.get("kind") or "") in WEAK_KINDS or bool(WEAK_FACT.search(h.get("fact") or ""))
+    return (h.get("kind") or "") in WEAK_KINDS or bool(weak_reason(h.get("fact") or ""))
 
 
 def _norm_words(s: str) -> list[str]:
@@ -466,7 +589,7 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
         if m:
             flags.append(_f("push", f'pushes a service they already sell ("{m.group(0)}"): the angle is extra capacity'))
     # ── services: one per message (E 6), "Google Ads and SEO" only for capacity on both (G 8), no hedged "or" claim (G 11)
-    named = services_named(text)
+    named = services_named(without_names(text, ctx))          # P12 Part E 6: a name is not a service word
     if seg == "agency" and len(named) > 1:
         flags.append(_f("two_services", "two services in one message (Google Ads and SEO ideas): the fact, the offer and the case "
                                         "are all Google Ads or all SEO"))
@@ -606,8 +729,8 @@ def p9_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hooks
         if weak is not None:
             flags.append(_f("weak_fact", f'its fact cannot be tied to the offer ("{(weak.get("fact") or "")[:70]}"): their own ads, a badge, a '
                                          "rating or a profile category is never an agency message's fact"))
-        elif WEAK_FACT.search(first):
-            flags.append(_f("weak_fact", f'opens on a weak fact ("{WEAK_FACT.search(first).group(0)}"): open on a fact that leads to the offer '
+        elif weak_reason(first):
+            flags.append(_f("weak_fact", f'opens on a weak fact ({weak_reason(first)}): open on a fact that leads to the offer '
                                          "(a client of theirs, a hire, a launch)"))
     # B 3: two sentences in a row saying the same thing
     st = stutter(sents)
@@ -750,6 +873,36 @@ def p10_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hook
     m = INSTEAD_HIRE.search(low)
     if m:
         flags.append(_f("instead_of_hire", f'"{m.group(0)}": with a hiring fact we help WHILE they hire, never instead of the hire'))
+    # P12 Part E 4: a non-sequitur bridge; E 7: an ask that is a command
+    m = NON_SEQUITUR.search(low)
+    if m:
+        flags.append(_f("non_sequitur", f'"{m.group(0)}" does not follow (a guess about their workload or a "you know ... so we"): '
+                                        "tie the fact to the offer plainly"))
+    cmd = next((x for x in sents if COMMAND_ASK.search(x) and is_cta(x)), None)
+    if cmd:
+        flags.append(_f("command_ask", f'the ask is a command ("{cmd[:60]}"): say it as an offer ("happy to ...", "glad to ...")'))
+    if job == "approach" and case and words:
+        # E 2: ONE bridge sentence ties their fact to our case (or the case's relevance to their clients opens the message)
+        idx = next((i for i, x in enumerate(sents) if words in x.lower()), None)
+        if idx:
+            prev, cs = sents[idx - 1], sents[idx]
+            fam = {caseid.family(x) for x in caseid.case_sectors(case)}
+            tied = (CASE_TIE.search(prev) or CASE_TIE.search(re.sub(re.escape(words), " ", cs, flags=re.I))
+                    or {caseid.family(x) for x in niches_named(prev)} & fam)
+            if not tied:
+                flags.append(_f("case_bridge", "Email 2 jumps from their fact to our case: one bridge sentence ties them (\"Clients like "
+                                               "<their client> are where we've done this:\") or the case's relevance to their clients opens it"))
+        # E 5: the proof's case is their clients' niche itself (its main sector or one set by hand), never a far one
+        ok, why = caseid.fits(case, ctx.get("niche"), t.get("service") or ctx.get("service"), strict=True,
+                              client_text=" ".join(str(h.get("fact") or "") for h in (ctx.get("hooks") or {}).values()))
+        if not ok and ctx.get("niche") and not t.get("case_by_hand"):
+            flags.append(_f("case_far", f"the case is too far for Email 2 ({why}): no case is better than a far one"))
+    for h in fact_hooks:                      # P12 Part B
+        if (h.get("kind") or "") == "hiring":
+            why = hiring_mismatch(text, h.get("fact") or "")
+            if why:
+                flags.append(_f("hiring_service", f"{why}: a hiring fact offers only the service of that role"))
+                break
     m = DESCRIBE.search(low)
     if m:
         flags.append(_f("bio", f'"{m.group(0)}" reads their bio back to them: tie the background to the offer in one sentence'))
@@ -811,9 +964,13 @@ def p10_wave_flags(ts: list[dict], wv: str, sender: str, ctx: dict) -> list[dict
     cases_ = [t["case"] for t in ts if t.get("case")]
     case_words = [caseid.wording(c).lower() for c in cases_ if caseid.wording(c)]
     for t in body:
-        for snt in _sents(_content(t, sender)):
+        ss = _sents(_content(t, sender))
+        for k, snt in enumerate(ss):
             lowc = snt.lower()
             if not TRACK.search(snt) or not niches_named(snt) or any(cw in lowc for cw in case_words):
+                continue
+            # P12 Part E 2: the bridge right before the case sentence ("Dental clients like yours are where we've done this.")
+            if k + 1 < len(ss) and any(cw in ss[k + 1].lower() for cw in case_words) and CASE_TIE.search(snt):
                 continue
             if not cases_:
                 out.append(_f("claim_no_link", f'step {t["step"]}: "{snt[:80]}" is a track record with no case linked in the {wv} wave: '

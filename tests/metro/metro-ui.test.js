@@ -27,9 +27,10 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8')
   const leads = read('components', 'LeadsTab.jsx')
   assert(/WHAT YOU SEE RUNS/.test(leads) && /ticked\.size > 0 \? \{ n: ticked\.size, what: 'ticked' \} : \{ n: data\.total, what: 'shown' \}/.test(leads),
     'scope = the ticked rows, else the rows the filters show')
-  assert(/scopeLabel\('Enrich', \{ n: eligible, what: 'ticked'/.test(leads) && /scopeLabel\('Enrich all', \{ n: eligible, what: 'shown', companies: sc\?\.usable_companies/.test(leads),
-    'the Enrich button carries the number it would process, and the companies (F2; P3b #5: "Enrich all 495 shown · 60 companies")')
-  assert(/<Btn small kind="ghost" onClick=\{enrich\}[^>]*data-testid="enrich-btn"/.test(leads), 'Enrich is live from Phase 2 and still carries its number')
+  // P12 A 1: "Enrich all (N)" counts the companies of this view not enriched yet (enrich-next's pool); ticked rows: "Enrich (N ticked)"
+  assert(/scopeLabel\('Enrich', \{ n: eligible, what: 'ticked'/.test(leads) && /enrichAllButton\(plans\?\.pool, plans\?\.estimate\)/.test(leads),
+    'the Enrich buttons carry the number they would process (F2; P3b #5; P12 A 1)')
+  assert(/onClick=\{enrichTicked\}[^>]*data-testid="enrich-btn"/.test(leads) && /onClick=\{enrichAll\} data-testid="enrich-all"/.test(leads), 'Enrich is live and carries its number')
   // P3: Write is live (Write chains) and Send exports files (P4c: steps 4 and 5 of the metro line); Metro itself still sends nothing (Phase 4-5).
   assert(/<Stage n="4" title="Write chains"/.test(leads) && /data-testid="write-chains"/.test(leads), 'Write is live from Phase 3 (Write chains)')
   assert(/<Stage n="5" title="Send"/.test(leads) && /CreateEmailCampaign/.test(leads) && /export-lh/.test(leads), 'P5: the Send card makes an email campaign and still exports the Linked Helper CSV')

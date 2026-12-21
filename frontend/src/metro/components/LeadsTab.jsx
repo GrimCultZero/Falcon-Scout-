@@ -24,7 +24,7 @@ import { campaignToShow, readLeadsView, writeLeadsView } from '../lib/metroState
 import { chainPill, channelsText } from '../lib/chainView.js'
 import { companiesOf, scopeLabel } from '../lib/scopeLabels.js'
 import { SHORTLIST_TIP, chainsButton, emailChip, enrichButtons, hooksButton, retryDelay } from '../lib/p4a.js'
-import { retryLine } from '../lib/p4b.js'
+import { FIX_SITES_TIP, enrichAllButton, enrichAllConfirm, fixSitesButton, missingLine } from '../lib/p12.js'
 import ReviewChains from './ReviewChains.jsx'
 import MetroLine from './MetroLine.jsx'
 import WavesBox from './WavesBox.jsx'
@@ -59,7 +59,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   const [usable, setUsable] = useState(0)          // usable (status new) leads among the rows the filters show
   const [remaining, setRemaining] = useState(0)    // of those, the ones whose company is not enriched yet
   const [noDomain, setNoDomain] = useState(0)      // of the usable rows shown, the ones whose company has no domain
-  const [scanFailed, setScanFailed] = useState(null)   // P4b: the campaign's sites that did not answer (Retry website scan)
+  const [missing, setMissing] = useState(null)       // P12 A 3: no website + sites that did not answer (Fix missing websites)
   const [lastRun, setLastRun] = useState(null)     // when the last enrich run started (the "just enriched" mark)
   const [plans, setPlans] = useState(null)           // what "Enrich next N" would take: companies with a domain first
   const [confirmAll, setConfirmAll] = useState(false)
@@ -137,7 +137,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
       setData(d); setPipe(pl); setUsable(uu.total); setRemaining(rr.total); setNoDomain(nn.total); setLastRun(d.last_run); setPlans(pn)
       setChainSum(cs); setCases(ca.total); setSc(scp); setError('')
       api('/lh-pending').then((x) => setLhPending(x.total || 0)).catch(() => setLhPending(0))      // optional: a backend from before P4a
-      api(`/campaigns/${campaignId}/scan-failed`).then(setScanFailed).catch(() => setScanFailed(null))  // optional: a backend from before P4b
+      api(`/campaigns/${campaignId}/missing-sites?${filterParams()}`).then(setMissing).catch(() => setMissing(null))  // optional: a backend from before P12
     } catch (e) { setError(e.message) }
   }, [campaignId, f, limit, filterParams, nextParams])
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [load])
@@ -189,28 +189,21 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
     if (!r.started) return { kind: 'warn', text: `Enrich did not start: ${r.reason || 'the backend refused'}${r.current ? ` (it is on ${r.current})` : ''}` }
     return undefined          // a run that started is told by the header strip (item 5: one place per message)
   }
-  // "Enrich all shown" above 50 companies asks first and shows the count.
-  const enrich = async () => {
-    const ids = await targetIds()
-    if (eligible > 50 && !confirmAll) { setConfirmAll(eligible); return undefined }
+  // The ticked rows: "Enrich (N ticked)".
+  const enrichTicked = async () => runEnrich([...ticked])
+  // P12 A 1: "Enrich all (N)": every company of this view not enriched yet; above 50 it asks first and shows the time estimate.
+  const enrichAll = async () => {
+    const n = plans?.pool?.companies || 0
+    if (n > 50 && !confirmAll) { setConfirmAll(n); return undefined }
     setConfirmAll(false)
-    return runEnrich(ids)
+    return enrichNext(n)
   }
-  const retryDomains = async (ids) => {
-    const r = await api(`/campaigns/${campaignId}/retry-domain`, { method: 'POST', json: { lead_ids: ids } })
+  // P12 A 3: ONE "Fix missing websites (N)": the website finder for the companies with no website AND the sites that did not answer
+  // WHAT YOU SEE RUNS (F1): the ticked rows, else every row the filters show (the count on the button is over the same rows)
+  const fixSites = async (ids) => {
+    const r = await api(`/campaigns/${campaignId}/fix-sites`, { method: 'POST', json: { lead_ids: ids || await targetIds() } })
     setTick((x) => x + 1); load(); window.dispatchEvent(new Event('metro-progress'))
     return r.started ? undefined : { kind: 'warn', text: r.reason || 'Nothing was started' }
-  }
-  // P4b (METRO_PLAN 23): read the sites that did not answer again (browser-like, longer timeout; still blocked = the browser reading)
-  const retryScans = async () => {
-    const r = await api(`/campaigns/${campaignId}/retry-scan`, { method: 'POST', json: ticked.size ? { lead_ids: [...ticked] } : {} })
-    setTick((x) => x + 1); load(); window.dispatchEvent(new Event('metro-progress'))
-    return r.started ? undefined : { kind: 'warn', text: r.reason || 'Nothing was started' }
-  }
-  const retryShown = async () => {
-    const p = filterParams(); p.set('status', 'new'); p.set('domain', 'no'); p.set('enriched', 'yes')
-    const r = await api(`/leads/ids?${p}`)
-    return retryDomains(ticked.size ? [...ticked] : r.ids)
   }
   // "Enrich next N": the next N COMPANIES of the current filter and sort that are not enriched yet. Companies with a domain come first,
   // the ones with no domain only after them (the backend decides, so the count on the button is what really runs).
@@ -272,6 +265,8 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
   // The label of an "Enrich next N" button is plain (F5, Oleh 25 Nov): how many it will take. P4a fix 16: fewer left than a batch =
   // ONE button "Enrich the 7 left", never two identical ones.
   const enrichBtns = enrichButtons(plans?.pool?.companies ?? remaining)
+  const allBtn = enrichAllButton(plans?.pool, plans?.estimate)
+  const fixBtn = fixSitesButton(missing, ticked.size)
   // P4a fix 13: open the one lead panel at a section, remembering the list it came from (Prev / Next walk it)
   const openPanel = (id, section = 'summary', list = null) => { setPanelAt((x) => ({ section, list, n: x.n + 1 })); setPanel(id) }
   // P4c: a Chain pill (Leads table, shortlist) and the lead panel's "Open in Review chains" open the Chains step at that lead
@@ -319,33 +314,31 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
           </Stage>}
           {cur === 'enrich' && <Stage n="2" title="Enrich" line={`${pipe.enrich.ready} ready`}
             sub={campaign?.type === 'agency' ? 'Domain and website scan, then the browser readings' : 'Domain, website scan and PageSpeed, then the browser readings'}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="mt-btnrow" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {enrichBtns.map((b, i) => (
                 <Btn key={`${i}-${b.take}`} small kind={b.kind} onClick={() => enrichNext(b.take)} disabled={!!b.disabled} data-testid={i === 0 ? 'enrich-next-20' : 'enrich-next-50'}
                   title={`The next ${b.take} companies of the current filter and sort that are not enriched yet. Companies with a website come first; the ones without a website only after them.`}>{b.label}</Btn>
               ))}
-              <MoreMenu testid="enrich-more">
-                <Btn small kind="ghost" onClick={enrich} disabled={eligible === 0} title="Runs on the ticked rows, or on every row the filters show; above 50 it asks first." data-testid="enrich-btn">{ticked.size ? scopeLabel('Enrich', { n: eligible, what: 'ticked', companies: tickedCompanies }) : scopeLabel('Enrich all', { n: eligible, what: 'shown', companies: sc?.usable_companies ?? 0 })}</Btn>
-                {noDomain > 0 && <Btn small kind="ghost" onClick={retryShown} data-testid="retry-domains" title="Run the website finder again (name patterns, then an AI lookup with web search) for the companies in this view that were tried and still have no website">{`Retry domain (${ticked.size ? 'ticked' : `${noDomain} tried, not found`})`}</Btn>}
-              </MoreMenu>
+              {allBtn && !ticked.size && <Btn small kind={allBtn.kind} onClick={enrichAll} data-testid="enrich-all" title={allBtn.title}>
+                {allBtn.label}{allBtn.est ? <span className="mt-btn-aside"> · {allBtn.est}</span> : null}</Btn>}
+              {ticked.size > 0 && <Btn small kind="secondary" onClick={enrichTicked} disabled={eligible === 0} data-testid="enrich-btn"
+                title="Runs on the ticked rows only">{scopeLabel('Enrich', { n: eligible, what: 'ticked', companies: tickedCompanies })}</Btn>}
+              <Btn small kind="secondary" onClick={() => fixSites()} disabled={fixBtn.disabled} data-testid="fix-sites"
+                title={FIX_SITES_TIP}>{fixBtn.label}</Btn>
             </div>
             {confirmAll && (
-              <div role="dialog" aria-label="Enrich all shown" data-testid="enrich-all-confirm" style={{ marginTop: 6, fontSize: 12, border: `1px solid ${METRO.error}`, borderRadius: 8, padding: '5px 8px' }}>
-                Enrich all {confirmAll} companies in this view? It runs paced, about a minute per company at worst.
-                <span style={{ display: 'inline-flex', gap: 6, marginLeft: 8 }}><Btn small onClick={enrich} data-testid="enrich-all-yes">Enrich {confirmAll}</Btn><Btn small kind="ghost" onClick={() => setConfirmAll(false)}>Cancel</Btn></span>
+              <div role="dialog" aria-label="Enrich all" data-testid="enrich-all-confirm" style={{ marginTop: 6, fontSize: 12, border: `1px solid ${METRO.error}`, borderRadius: 8, padding: '5px 8px', overflowWrap: 'anywhere' }}>
+                {enrichAllConfirm(confirmAll, allBtn?.est)}
+                <span style={{ display: 'inline-flex', gap: 6, marginLeft: 8 }}><Btn small onClick={enrichAll} data-testid="enrich-all-yes">Enrich {confirmAll}</Btn><Btn small kind="ghost" onClick={() => setConfirmAll(false)}>Cancel</Btn></span>
               </div>
             )}
             <div style={{ fontSize: 11, color: 'rgba(0,12,14,0.6)', marginTop: 4 }} data-testid="enrich-remaining">
               {remaining === 0 ? 'Everything in this view is enriched' : `${remaining} not enriched yet in this view`}
               {plans?.pool && (plans.pool.with_domain > 0 || plans.pool.without_domain > 0) ? `: ${join([part(plans.pool.with_domain, 'company', 'companies', 'with a website'), part(plans.pool.without_domain, 'company', 'companies', 'not tried yet')])}` : ''}
             </div>
-            {scanFailed?.companies > 0 && (
-              <div style={{ fontSize: 11.5, marginTop: 6, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }} data-testid="scan-failed">
-                <span style={{ color: METRO.errorText }}>{retryLine(scanFailed)}</span>
-                <Btn small kind="secondary" onClick={retryScans} disabled={!!scanFailed.running} data-testid="retry-scan"
-                  title="Read these sites again: a browser-like user agent and a longer timeout first; a site still blocked gets the browser reading (the Metro extension opens its home page in your Chrome). The fit score is worked out after.">
-                  {`Retry website scan (${scanFailed.companies})`}</Btn>
-              </div>
+            {missing && (
+              <div style={{ fontSize: 11.5, marginTop: 4, color: missing.companies ? METRO.errorText : 'rgba(0,12,14,0.6)' }} data-testid="missing-sites">
+                {missingLine(missing)}</div>
             )}
           </Stage>}
           {cur === 'chains' && <Stage n="4" title="Write chains" line={chainSum ? `${chainSum.shortlisted} shortlisted · ${plural(chainSum.companies, 'company', 'companies')}` : `${pipe.write.ready} shortlisted`}
@@ -354,7 +347,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                 ? <button type="button" className="mt-linkish" style={{ fontSize: 11 }} data-testid={`write-count-${x.key}`} title="Show these leads in Review chains below"
                   onClick={() => setReviewChip((c) => ({ k: x.chip, n: (c?.n || 0) + 1 }))}>{x.text}</button> : x.text}</span>))}</span>
               : 'One chain per company: its best contact; colleagues are held'}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="mt-btnrow" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <Btn small onClick={writeChains} disabled={!ticked.size && chainsBtn.disabled} data-testid="write-chains"
                 title="Only for a lead with a channel now: a sendable email (verified or domain ok) or a LinkedIn connection; the others wait. One wave per company (its best contact), one call through /claude. Every wave is 3 messages (working days 0 / 4 / 9) and needs 2 new facts. A lead connected on LinkedIn gets LinkedIn first (the LinkedIn wave of 3), and the email wave of 3 only if there is no reply, on different facts. After that the lead rests. Never rewrites an approved wave or emails you edited. Nothing is sent.">
                 {chainsBtn.label}</Btn>
@@ -368,7 +361,7 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
             <WavesBox campaignId={campaignId} refreshKey={`${tick}-${JSON.stringify(chainSum?.states || {})}`} onOpenLead={(id) => openPanel(id, 'chain', null)} />
           </Stage>}
           {cur === 'send' && <Stage n="5" title="Send" line={`${pipe.send.ready} approved`} sub="Email: an email campaign in the Email Wizard (test mode on until you turn it off). LinkedIn: Linked Helper CSV.">
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="mt-btnrow" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <CreateEmailCampaign campaignId={campaignId} onOpenEmail={onOpenEmail} rev={tick} />
               <CreateLiCampaign campaignId={campaignId} onOpenLi={onOpenLi} rev={tick} />
               <Btn small kind="secondary" onClick={() => download('linkedhelper')} disabled={!pipe.send.ready} data-testid="export-lh"
@@ -459,14 +452,14 @@ export default function LeadsTab({ campaignId: pickedId, onCampaign, line = null
                           {l.account_role === 'held' && <span className="mt-tag" title="Same company as the primary contact: held until that chain ends">held</span>}
                           {l.status !== 'new' && <span style={{ marginLeft: 6 }}><Pill color={STATUS_COLOR[l.status] || METRO.teal}>{l.status.replace('_', ' ')}</Pill></span>}
                           {l.just_enriched && <span className="mt-tag mt-tag--green">just enriched</span>}
-                          {l.site_failed && <span className="mt-tag" data-testid="site-failed" title="The website scan failed: the site did not answer. Retry website scan (Enrich card) reads it again.">site did not answer</span>}
+                          {l.site_failed && <span className="mt-tag" data-testid="site-failed" title="The website scan failed: the site did not answer. Fix missing websites (Enrich card) reads it again.">site did not answer</span>}
                         </div>
                         <div style={{ fontSize: 11.5, color: 'rgba(0,12,14,0.65)' }}>{l.title}</div>
                         <div style={{ fontSize: 11.5 }}>{l.company_name}{l.domain ? <span style={{ color: 'rgba(0,12,14,0.5)' }}> · {l.domain}</span> : null}
                           {!l.domain && l.company_id && <details className="mt-trail" data-testid="domain-trail" style={{ display: 'inline-block', marginLeft: 6 }}>
                             <summary>{l.domain_why && l.domain_why !== 'not tried yet' ? 'no website · details' : 'no website · not tried yet'}</summary>
                             <div className="mt-trail-body" data-testid="domain-why">{l.domain_why}</div>
-                            {l.status === 'new' && l.domain_why && l.domain_why !== 'not tried yet' && <Btn kind="ghost" small onClick={() => retryDomains([l.id])} data-testid="retry-domain-row">Retry domain</Btn>}
+                            {l.status === 'new' && l.domain_why && l.domain_why !== 'not tried yet' && <Btn kind="ghost" small onClick={() => fixSites([l.id])} data-testid="retry-domain-row" title={FIX_SITES_TIP}>Fix website</Btn>}
                           </details>}
                         </div>
                         {(l.suppressed_reason || l.prior_contact_reason) && <div style={{ fontSize: 10, color: 'rgba(0,12,14,0.55)' }}>

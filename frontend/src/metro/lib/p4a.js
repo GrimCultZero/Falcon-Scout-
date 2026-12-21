@@ -28,25 +28,31 @@ export const canMarkVerified = (l) => !!l?.email && !['verified', 'invalid'].inc
 // The Hunter button: "Find work emails (Hunter): 9 companies · 12 people · up to 9 credits" and the credits line.
 // plan = GET /campaigns/{cid}/hunter/plan. Returns { label, sub, disabled, title }.
 export function hunterButton(plan) {
-  if (!plan) return { label: 'Find work emails (Hunter)', sub: '', disabled: true, title: 'Reading what Hunter would do ...' }
+  // P12 Part D (Oleh, 21 Dec): the credits are INSIDE the label (never a line under the button), so every button in the Shortlist
+  // row has the same height and baseline. What the run may spend (people, "up to N credits") is in the tooltip. `sub` stays empty.
+  const name = 'Find work emails (Hunter)'
+  if (!plan) return { label: name, sub: '', disabled: true, title: 'Reading what Hunter would do ...' }
   if (!plan.key) {
-    return { label: 'Find work emails (Hunter): no API key', sub: 'Add HUNTER_API_KEY to .env and restart Falcon Scout', disabled: true,
-      title: 'Hunter needs its API key in the .env file (HUNTER_API_KEY). Nothing breaks without it; this button just stays off.' }
+    return { label: `${name} · no API key`, sub: '', disabled: true,
+      title: 'Hunter needs its API key in the .env file (HUNTER_API_KEY): add it and restart Falcon Scout. Nothing breaks without it; this button just stays off.' }
   }
   const acc = plan.account || {}
   const left = acc.ok ? acc.credits_left : null
-  const credits = left == null ? (acc.error ? `credits unknown (${acc.error})` : '') : `${plural(left, 'credit')} left this month`
-  if (plan.running) return { label: 'Find work emails (Hunter): running', sub: credits, disabled: true, title: 'A Hunter run is going; the header strip shows it.' }
+  const credits = left == null ? (acc.error ? 'credits unknown' : '') : `${plural(left, 'credit')} left`
+  const creditsWhy = left == null && acc.error ? ` Hunter's credit count could not be read (${acc.error}).` : left != null ? ` ${plural(left, 'credit')} left this month.` : ''
+  const withCredits = (head) => [head, credits].filter(Boolean).join(' · ')
+  if (plan.running) return { label: withCredits(`${name} · running`), sub: '', disabled: true, title: `A Hunter run is going; the header strip shows it.${creditsWhy}` }
   if (!plan.companies) {
-    return { label: 'Find work emails (Hunter): nobody to ask', sub: credits, disabled: true,
-      title: 'Every shortlisted company already has a work email, has no website, or Hunter found nothing for its people in the last 30 days.' }
+    return { label: withCredits(`${name} · nobody to ask`), sub: '', disabled: true,
+      title: `Every shortlisted company already has a work email, has no website, or Hunter found nothing for its people in the last 30 days.${creditsWhy}` }
   }
-  if (left === 0) return { label: 'Find work emails (Hunter): no credits left', sub: credits, disabled: true, title: 'This month\'s Hunter credits are used up.' }
+  if (left === 0) return { label: `${name} · no credits left`, sub: '', disabled: true, title: 'This month\'s Hunter credits are used up.' }
   const most = left == null ? plan.max_credits : Math.min(plan.max_credits, left)
   return {
-    label: `Find work emails (Hunter): ${plural(plan.companies, 'company', 'companies')} · ${plural(plan.people, 'person', 'people')} · up to ${plural(most, 'credit')}`,
-    sub: credits, disabled: false,
-    title: 'Shortlisted companies with no work email yet, best fit first. ONE person per company (the decision-maker first); if Hunter finds nothing for them (free) it asks the next person, and stops at the first work email. One credit per email found.',
+    label: withCredits(`${name} · ${plural(plan.companies, 'company', 'companies')}`),
+    sub: '', disabled: false, spend: most,
+    title: `${plural(plan.companies, 'company', 'companies')} · ${plural(plan.people, 'person', 'people')} · up to ${plural(most, 'credit')}.${creditsWhy} ` +
+      'Shortlisted companies with no work email yet, best fit first. ONE person per company (the decision-maker first); if Hunter finds nothing for them (free) it asks the next person, and stops at the first work email. One credit per email found.',
   }
 }
 

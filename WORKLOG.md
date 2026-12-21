@@ -12007,3 +12007,19 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   address warnings; error boundary per side, page errors to a local file, Restart on Metro's header. Skips and why: METRO_HANDOFF.md.
 - Gotcha: three Metro suites (p5_email, p5_linkedin, p6e) use the real clock and fail on a Saturday; they pass on weekdays.
 - Questions for Oleh: a fast send (against the locked gaps)? a "Needs you" list of held LinkedIn rows?
+
+## 2026-12-21 - Metro P12 (METRO_TASK.md): Enrich station, hiring facts, Restart, button rows, campaign-wide variety
+- Part A: a run that reaches the Claude usage limit PAUSES and resumes by itself after the reset (or Resume); seen for real in the
+  trial (the bridge's limit at 15 of 46 chains: "resumes by itself at 23:11 Kyiv · 31 left"). Enrich all (N) with a time estimate;
+  ONE Fix missing websites (N) replaces Retry domain + Retry website scan.
+- Part B: a hiring fact offers only its role's service (paid media -> Google Ads, SEO -> SEO), else it is not used.
+- Part C/D: Restart's error wraps inside its dialog; Hunter's credits in its label, station rows on one line.
+- Part E: every hand-written wording (offer line, ask, capacity words, subjects, closes, intro, opener) rotates across the CAMPAIGN,
+  least used first; subjects set by code; Email 2 needs a bridge sentence to its case; weak facts widened; non-sequiturs and command
+  asks flagged; far cases dropped from the proof and the close (read by the case's own words, not its sector tags); company names are
+  not service words. Checks v6.
+- Measured on a DB copy (48 chains rewritten through the CLI bridge): behind-the-scenes 50 -> 5, under your name 51 -> 6, when your team
+  is full 24 -> 2, Send us one / Pick one 32 -> 1, Read that / Was reading openers 34 -> 17, Last note / one from me / Closing the loop
+  38 -> 16, subject "Google Ads and SEO for <X> clients" 24 chains -> 0.
+- Gotcha: once weak facts are out, leads with one usable fact get no chain (P6 "nothing new = no message"): Tony, John, Sabrina.
+- Gotcha: the scratch backend resumes a paused run by itself; stop it after a trial so it does not spend the subscription later.

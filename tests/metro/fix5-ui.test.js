@@ -39,7 +39,7 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
 
   // ── 4. labels and the small line ──
   assert(/const enrichBtns = enrichButtons\(/.test(leads) && !/· \$\{mix\}/.test(leads), 'Enrich next N: plain label, no "· N with a domain" suffix (P4a: lib/p4a.js enrichButtons)')
-  assert(/tried, not found/.test(leads) && /not tried yet/.test(leads) && !/without`\}\)/.test(leads), '"Retry domain (N tried, not found)" and "N not tried yet"')
+  assert(/companies have no website|missingLine\(missing\)/.test(leads) && /not tried yet/.test(leads) && !/without`\}\)/.test(leads), 'P12: "Fix missing websites" says what is left in one line; "N not tried yet"')
   assert(/with a website/.test(leads) && /data-testid="enrich-remaining"/.test(leads), 'the with / without detail is in the small line')
 
   // ── 5. one place per message ──
@@ -62,7 +62,8 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   assert(/after every enrich run and every browser reading/.test(enrich), 'its tooltip says the score is automatic')
 
   // ── 7. lighter Leads page ──
-  assert(/<MoreMenu testid="enrich-more">[\s\S]*data-testid="enrich-btn"[\s\S]*data-testid="retry-domains"[\s\S]*<\/MoreMenu>/.test(leads), '"Enrich all N shown" and "Retry domain" are behind More on the Enrich card')
+  // P12 A (Oleh, 19 Dec) reverses F5's "behind More": "Enrich all (N)" and ONE "Fix missing websites (N)" are visible buttons
+  assert(!/<MoreMenu testid="enrich-more">/.test(leads) && /data-testid="enrich-all"/.test(leads) && /data-testid="fix-sites"/.test(leads), 'P12: Enrich all and Fix missing websites are visible on the Enrich card')
   assert(/<MoreMenu testid="toolbar-more" align="right">[\s\S]*data-testid="rescore-btn"/.test(leads), '"Rescore persona" is behind More in the table toolbar')
   assert(/<MoreMenu testid="panel-more"/.test(enrich) && /data-testid="deep-btn"/.test(enrich), '"Queue deep readings" is behind More on the Enrichment card')
   assert(/data-testid="browser-jobs"/.test(enrich) && !/queued\.join/.test(enrich), 'the browser-jobs line is one short status (detail in its tooltip)')

@@ -664,6 +664,10 @@ def start_hooks_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgrou
                         HooksRun.state["hooks"] += r["hooks"]
                         HooksRun.state["rejected"] += len(r.get("rejected", []))
                         HooksRun.state["leads_done"] += len(ids)
+                    except aiclient.AILimitError as e:    # P12 A 2: the usage limit pauses the run; this company is not done
+                        s.rollback()
+                        HooksRun.state["paused"] = runqueue.pause(qid, e.resets_at, str(e)) or "unknown"
+                        break
                     except Exception as e:
                         s.rollback()
                         HooksRun.state["failed"] += 1
@@ -678,14 +682,14 @@ def start_hooks_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgrou
             head = f"Hooks for {_lines.plural(st['leads_done'] or st['leads'], 'lead')}"
             if st["total"] and st["total"] != st["leads"]:
                 head += f" ({_lines.plural(st['done'], 'company', 'companies')})"
-            progress.finish(rid, _lines.line(head + (" (stopped)" if st.get("stopped") else ""),
+            progress.finish(rid, _lines.line(head + (" (paused at the Claude usage limit)" if st.get("paused") else " (stopped)" if st.get("stopped") else ""),
                                              _lines.part(st["hooks"], "hook", tail="kept") or "no hook could be written",
                                              (f"{st['rejected']} thrown away by the checks" if st["rejected"] else None),
                                              _lines.part(st.get("rescanned"), "site", "sites", "re-read"),
                                              (_lines.part(st.get("due"), "lead", "leads", "due for a new wave (Write chains writes it)")
                                               or "no lead has 2 new facts: nothing new, skipped") if reread else None,
                                              _lines.part(st["failed"], "company", "companies", "failed")),
-                            "stopped" if st.get("stopped") else "done")
+                            "stopped" if st.get("stopped") or st.get("paused") else "done")
             runqueue.end(qid, "stopped" if st.get("stopped") else "done")
 
     if background:

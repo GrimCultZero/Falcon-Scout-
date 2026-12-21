@@ -120,7 +120,7 @@ export default function MetroApp({ side, onSideChange, activityStrip = null }) {
           gap: 12, fontSize: 11, color: 'rgba(234,246,249,0.75)', flexShrink: 0, maxWidth: '100%', whiteSpace: 'nowrap' }}>
           <WeekSwitch week={week} onChanged={() => loadWeekRef.current()} />
           {/* P11 Part B (DevScout "Restart button"): the same Restart as Falcon Scout's header (lib/restart.js, POST /admin/restart) */}
-          <RestartButton />
+          <RestartButton tone="metro" />
           <Chip testid="visits-chip" title="LinkedIn profile and company visits today against the daily cap, summed over active accounts. Counted before a visit is handed out, so it can never pass the cap.">
             Visits {week?.visits ?? 0} of {week?.cap ?? 60}
           </Chip>

@@ -323,3 +323,12 @@
 }
 .mt-pillbtn { border: none; background: none; padding: 0; cursor: pointer; font: inherit; }
 .mt-pillbtn:hover { filter: brightness(1.1); text-decoration: underline; }
+
+/* P12 A 1: the time estimate inside "Enrich all (N) · about 2 h": lighter, same line, so the button keeps one height */
+.mt-btn-aside { font-weight: 500; opacity: 0.78; }
+
+/* P12 Part D (Oleh, 21 Dec): a station's button row lines up. No line under a button (credits go inside the label); a label never
+   breaks inside its button (the row wraps whole buttons instead), so every button in a row has one height and one baseline. */
+.mt-btnrow { align-items: center; }
+.mt-btnrow > .mt-btn, .mt-btnrow > span > .mt-btn { white-space: nowrap; }
+.mt-btnrow > span { display: inline-flex; align-items: center; }

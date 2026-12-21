@@ -191,7 +191,7 @@ def stand_in(calls=None):
                 body = f"Hi {first},\n\nSaw your roofing case study.\n\nWe could run Google Ads next to it, under your name.\n\nWhat do roofers ask you for most?\n\nArtem"
             elif j == "approach":
                 body = (f"Hi {first},\n\nYour plumbing case study shows the kind of account we know.\n\nWe never "      # P9: the offer said once (Email 1)
-                        f"talk to your client. Send one account you're stretched on and we'll scope it.\n\nArtem")
+                        f"talk to your client. Happy to scope one account you're stretched on, if you send it over.\n\nArtem")
             else:
                 body = f"Hi {first},\n\nYou know when a client is ready for search.\n\nIf one is, I'm here.\n\nArtem"
             out.append({"job": j, "subject": ("Google Ads for your roofing clients" if j in ("hook", "value") else None), "body": body})

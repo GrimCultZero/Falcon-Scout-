@@ -721,6 +721,12 @@ def init_db(eng: Engine) -> None:
     migrate(eng)
     p3_hooks_lead_nullable(eng)
     runqueue.mark_interrupted(eng)               # a run still "running" died with the previous backend process
+    try:                                         # P12 A 2: a run paused at the usage limit resumes by itself after the reset
+        with Session(eng) as s0:
+            if s0.query(runqueue.MetroRun).filter(runqueue.MetroRun.status == "paused").first() is not None:
+                runqueue.start_auto_resume()
+    except Exception:
+        pass
     classify_suppression(eng)
     f2_retry_domainless(eng)
     with Session(eng) as s:

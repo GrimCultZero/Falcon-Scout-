@@ -40,8 +40,10 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8')
     '5: one resolver: ticked ids, else every id the filters show (asked from the backend)')
   assert(!/ticked\.size \? \[\.\.\.ticked\] : null/.test(leads),
     '5: Enrich no longer sends "no ids" (= the whole campaign) when nothing is ticked')
-  assert(/const ids = await targetIds\(\)/.test(leads) && /return runEnrich\(ids\)/.test(leads) && /if \(!ids\.length\) return \{ kind: 'warn', text: 'Nothing to enrich in this view/.test(leads),
-    '5: Enrich runs on the resolved ids, and on nothing when the view is empty')
+  // P12 A: Enrich runs on the ticked rows, or through enrich-next on the rows the filters show ("Enrich next N" / "Enrich all (N)")
+  assert(/const enrichTicked = async \(\) => runEnrich\(\[\.\.\.ticked\]\)/.test(leads) && /return runEnrich\(r\.lead_ids \|\| \[\], r\.plan\)/.test(leads)
+    && /if \(!ids\.length\) return \{ kind: 'warn', text: 'Nothing to enrich in this view/.test(leads),
+    '5: Enrich runs on the ticked or the shown rows, and on nothing when the view is empty')
   // P4a: the ONE call with an empty body is Hunter's, whose scope is the campaign's shortlist by Oleh's #21 (its label says so)
   assert(/targetIds=\{targetIds\}/.test(leads) && (enrich.match(/json: \{\} \}/g) || []).length === 1 && /\/hunter`, \{ method: 'POST', json: \{\} \}/.test(enrich) && (enrich.match(/lead_ids: ids/g) || []).length >= 3,
     '5: Score, queue-deep and hooks go through the same resolved ids')

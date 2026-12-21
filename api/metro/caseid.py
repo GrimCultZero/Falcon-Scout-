@@ -380,8 +380,45 @@ def is_store(c: dict) -> bool:
     return bool(_STORE.search(words)) if words else "e-commerce" in case_sectors(c)
 
 
-def fits(c: dict, niche: str | None, service: str | None) -> tuple[bool, str]:
-    """(fits, why not): may this case stand in a message about this client niche and service? Pure."""
+# P12 Part E 5: within a broad niche, the kind of client the agency's own facts name (a hotel agency is not a pub's industry)
+SUBNICHE = {"restaurants / hospitality": re.compile(r"\bhotels?\b|\bresorts?\b|\bmotels?\b|\blodg(?:e|es|ing)\b|\binns?\b|"
+                                                  r"\bb&b\b|\bbed and breakfasts?\b|\bvacation rentals?\b", re.I),
+            "automotive": re.compile(r"\bdealers?(?:hips?)?\b|\bcar (?:sales|lots?)\b|\bauto (?:repair|body|shops?)\b|\bcollision\b|"
+                                     r"\btires?\b|\bmechanics?\b|\bcar washe?s?\b", re.I)}
+
+
+def too_far(c: dict, niche: str, client_text: str = "") -> str | None:
+    """P12 Part E 5 (run 23: a food truck builder as proof for automotive and manufacturing agencies, an Irish pub in Switzerland for
+    a hotel agency, an online store for aesthetic medicine products for e-commerce agencies): why a case that FITS the niche by its
+    sectors is still too far to be the proof of message 2, or None. Read as the agency reads it: the industries its own words name
+    (claims.niches_named; a "store" is only a channel unless the niche is e-commerce itself) must be the niche's family alone, and
+    a kind of client their facts name inside a broad niche (hotels) must be the case's kind too. Pure."""
+    from .claims import niches_named
+    words = wording(c)
+    fam = family(niche)
+    order = [family(x) for x in niches_named(words)]
+    named = set(order)
+    if fam == "retail":
+        # an online store for an e-commerce agency: a store that names another industry sells THAT industry's goods
+        if named - {"retail"}:
+            return f"its client ({words}) reads as {sorted(named - {'retail'})[0]}, not {NICHE_WORDS.get(niche, niche)}"
+    else:
+        # the client is the FIRST industry its words name ("a law firm for IT companies" is a law firm); a "store" is a channel
+        first = next((x for x in order if x != "retail"), None)
+        if first is not None and first != fam:
+            return f"its client ({words}) reads as {first}, not {NICHE_WORDS.get(niche, niche)}"
+        named.discard("retail")
+    if not named and niche not in case_sectors(c):
+        return f"its client ({words}) is only near {NICHE_WORDS.get(niche, niche)}"
+    rx = SUBNICHE.get(niche)
+    if rx is not None and client_text and rx.search(client_text) and not rx.search(words):
+        return f"their clients are {rx.search(client_text).group(0).lower()}, its client ({words}) is not"
+    return None
+
+
+def fits(c: dict, niche: str | None, service: str | None, *, strict: bool = False, client_text: str = "") -> tuple[bool, str]:
+    """(fits, why not): may this case stand in a message about this client niche and service? Pure. `strict` (P12 Part E 5, the
+    proof of message 2): also not too_far() for their clients (client_text: their client facts); no case is better than a far one."""
     if c.get("excluded"):
         return False, "excluded"
     if not niche:
@@ -390,6 +427,10 @@ def fits(c: dict, niche: str | None, service: str | None) -> tuple[bool, str]:
     secs = case_sectors(c)
     if niche not in secs and fam not in {family(x) for x in secs}:
         return False, f"its client is not {NICHE_WORDS.get(niche, niche)}"
+    if strict:
+        why = too_far(c, niche, client_text)
+        if why:
+            return False, "too far for the proof: " + why
     if niche in SERVICE_NICHES and is_store(c):
         return False, f"its client sells goods ({wording(c)}), it is not one of {NICHE_WORDS.get(niche, niche)}"
     if (niche in cases.NICHE_TAGS and cases.niche_client_type(niche) == "brand" and cases.case_client_type(c) == "local"
@@ -405,12 +446,12 @@ def fits(c: dict, niche: str | None, service: str | None) -> tuple[bool, str]:
 
 
 def pick_case(rows: list[dict], ident: dict[int, str], niche: str | None, service: str | None, *, taken: set[str] | None = None,
-              linkedin: bool = False) -> dict | None:
+              linkedin: bool = False, strict: bool = False, client_text: str = "") -> dict | None:
     """The case for one message, or None. Same sector first, then the same family; a non-Ukrainian client first (North America
     best); on LinkedIn only an English address. Never an identity in `taken`."""
     cands = []
     for c in rows:
-        ok, _why = fits(c, niche, service)
+        ok, _why = fits(c, niche, service, strict=strict, client_text=client_text)
         if not ok or ident.get(c["id"]) in (taken or set()):
             continue
         if linkedin and not c.get("english_url", cases.english_url(c.get("url"))):
