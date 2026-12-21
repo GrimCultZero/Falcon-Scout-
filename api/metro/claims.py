@@ -299,7 +299,7 @@ _SUBJECT = {"we": "we", "we've": "we", "we're": "we", "we'd": "we", "we'll": "we
 CTA_ASK = re.compile(r"^\s*(?:(?:so|and|or|just|then)\s+)?(?:send|hand|pick|tell|reply|share|point|forward|give us|drop me|let me know|"
                      r"book|grab)\b|\bwe'll scope it\b|\bstart with (?:a |one )?(?:free )?(?:pilot|audit|account|trial)\b|"
                      # P12 Part E 7: the asks are offers now ("happy to scope one account ...", "we could start small ...")
-                     r"\b(?:happy|glad) to (?:scope|start|look|take|put together|show|audit|review|begin)\b|"
+                     r"\b(?:happy|glad) to (?:scope|start|look|take|put together|show|audit|review|begin|walk)\b|"
                      r"\bwe(?:'d| would) (?:gladly|be glad to|be happy to) (?:scope|start|look|take|put together|show|audit|review|begin)\b|"
                      r"^\s*we could start\b|\bwe can (?:begin|start) with\b", re.I)
 APPROACH_PARAS = 5

@@ -333,7 +333,7 @@ check(bts <= 2 and yn <= 2, f"E1: 'behind-the-scenes' ({bts}) and 'under your na
 check(sum("behind the scenes" in x or "behind-the-scenes" in x for x in wr.INTRO_AGENCY) <= 2, "E1: at most 2 intros say 'behind the scenes'")
 check(sum("when your team is full" in x for x in wr.CAPACITY) == 1, "E1: 'when your team is full' is one capacity wording of ten")
 opens = [x.split(".")[0].lower() for x in end.CLOSES]
-check(len(set(opens)) == len(opens) and sum(bool(__import__("re").search(r"last note|one from me|closing the loop", o)) for o in opens) <= 2,
+check(len(set(opens)) == len(opens) and sum(bool(__import__("re").search(r"last note|one from me|closing the loop|that's my last", o)) for o in opens) <= 2,
       f"E1: every close opens in its own words; 'last note / one from me / closing the loop' in at most 2 of {len(opens)}")
 check(all(end.CLOSE_OPEN_RX.search(end.close(i, service="seo", niche="dental", company="Acme")) for i in range(len(end.CLOSES)))
       and all(end.CLOSE_OPEN_RX.search(end.close(i, service="seo", niche="dental", company="Acme", case_words="a dental clinic"))
@@ -366,7 +366,8 @@ for key in ("offer", "ask", "subject_hook", "subject_close", "capacity", "close_
     c = Counter(v[key] for v in picks)
     check(max(c.values()) <= 2, f"E1: over 12 chains no {key} wording is used more than twice (about 1 of 6) {dict(c)}")
 c = Counter(wr.OPENERS[v[k]] for v in picks for k in ("leadin_hook", "leadin_approach"))
-check(c[""] >= 4 and max(n for o, n in c.items() if o) <= 6, f"E1: openers vary across the campaign, some straight on the fact {dict(c)}")
+check(c[""] >= 4 and max(n for o, n in c.items() if o) <= 6 and c["Read that"] == 0,
+      f"E1: openers vary across the campaign, some straight on the fact, never 'Read that' {dict(c)}")
 check(all(v["leadin_hook"] == 0 or v["leadin_approach"] == 0 or wr.OPENERS[v["leadin_hook"]].split()[0] != wr.OPENERS[v["leadin_approach"]].split()[0]
           for v in picks), "E1: never the same opener word twice in one wave")
 check(chm.bridge_text(H("clients_niche", "x"), "seo", 1) == "the clients you work for: help on SEO for clients like those, on the months the work piles up",
@@ -451,6 +452,15 @@ check(not any(clm.COMMAND_ASK.search(x) for x in wr.OFFER_HINTS) and all(clm.is_
 ok7 = rules_of("Saw that you serve dental practices.\n\nHappy to start with a free pilot audit on one account.")
 check("command_ask" not in ok7, f"E7: 'happy to start with a free pilot audit on one account' passes ({sorted(ok7)})")
 check(chm.CHECKS_VERSION == 6, "the checks version is 6, so every stored chain is checked again at the next start")
+
+# the real-model trial's fixes (21 Dec, on a copy)
+check(not any(clm.offer_shapes(x[0].upper() + x[1:] + ".") for x in wr.OFFER_HINTS),
+      "trial: no ask reads as a second offer ('happy to show how we'd run ...' did, offer_repeat on Kyle's wave)")
+check(all(v["capacity_email"] != v["capacity"] and v["offer_email"] != v["offer"] for v in picks),
+      "trial: the LinkedIn and the email wave state the offer and the capacity in different words (Gil's two waves repeated them)")
+src = (ROOT / "api" / "metro" / "chains.py").read_text(encoding="utf-8")
+check('linkedin=st["channel"] == "linkedin", strict=True' in src, "trial: the close's second case is picked strictly too (Onur's Irish pub, Kyle's food truck builder)")
+check("RIGHT BEFORE the case sentence, ONE bridge sentence" in src, "trial: Email 2's job carries the bridge sentence (3 of 4 Email 2s had none)")
 print()
 print("ALL PASSED" if bad == 0 else f"{bad} FAILED")
 sys.exit(1 if bad else 0)

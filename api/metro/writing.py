@@ -170,7 +170,7 @@ OFFER_HINTS = ["happy to scope one account you're stretched on, if you send it o
                "happy to put together a short plan for one of your accounts, free",
                "we could start small, with one account of your choosing",
                "if an account is waiting for hands, we'd be glad to scope it",
-               "happy to show how we'd run one of your accounts, if you point us to one",
+               "happy to walk you through one of your accounts and what we'd change, if you point us to one",
                "glad to take a first look at one account, free of charge",
                "if it helps, we can begin with a single account and see how it goes"]
 
@@ -362,9 +362,11 @@ OPENERS = ["", "Noticed", "Saw that", "I see that", "Was looking at", "Read that
 
 
 def agency_openers(kind: str) -> list[int]:
-    """The OPENERS indices a fact of this kind may open with (always "" first)."""
-    pool = LEADINS.get(kind, LEADINS["services"])
-    return [0] + [OPENERS.index(x) for x in pool if x in OPENERS]
+    """The OPENERS indices a fact of this kind may open with (always "" first). "Read that" is left out on the agency line: with
+    "Was reading about" it made one family of two in seven openers (the first full rewrite on the copy: 20 of 70 still opened so)."""
+    pool = [x for x in LEADINS.get(kind, LEADINS["services"]) if x != "Read that"]
+    out = [0] + [OPENERS.index(x) for x in pool if x in OPENERS]
+    return out if len(out) > 1 else out + [OPENERS.index("Noticed")]
 SOFT_LEADINS = ["Just curious, ", "Out of curiosity, ", "I was wondering, ", "I'm curious, ", "By the way, "]
 FIRST_EMAIL_BRIDGE = "So I wanted to ask:"
 BRIDGES = ["So I'm curious:", "So I wanted to ask:"]

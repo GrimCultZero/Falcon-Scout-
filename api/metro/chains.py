@@ -490,7 +490,9 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
             how = '; open straight on the fact itself, with no lead-in ("Read that", "Was reading", "Noticed", "Saw that")'
         facts_txt.append(f"F{i} ({h.kind or 'fact'}): {h.fact}  ->  {WHERE[j]}{how}")
         if seg == "agency":                      # P9 Part B 1: how THIS fact leads to the offer (code picked only facts that have one)
-            br = bridge_text(h, (ctx.get("svc_for") or {}).get(j), (ctx.get("variants") or {}).get("capacity", 0))
+            vv0 = ctx.get("variants") or {}
+            br = bridge_text(h, (ctx.get("svc_for") or {}).get(j),
+                             vv0.get("capacity" if j.startswith("li_") else "capacity_email", vv0.get("capacity", 0)))
             if br:
                 facts_txt.append(f"     BRIDGE to the offer: {br}")
     jobs_in = {st["job"] for st in p["steps"]}
@@ -532,6 +534,11 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
                        "claim that we have done this work.")
         elif seg == "agency" and st["job"] == "approach":
             case_instr += " No delivery detail here: the case is the proof."
+            # P12 Part E 2 (the trial: 3 of 4 Email 2s went fact -> case with nothing between): the bridge is part of the job
+            case_instr += (" RIGHT BEFORE the case sentence, ONE bridge sentence of your own ties F2 to it, ending with a full stop "
+                           "(\"Clients like <F2's client> are where we've done this.\", \"Accounts like that are the kind we know.\"); "
+                           "it is about their client, not a second sentence about the case. If F2 does not tie to this case, leave F2 "
+                           "out and open on why the case matters to their clients instead.")
         if "{case}" in job:
             job = job.replace("{case}", case_instr if case else no_case)
         elif case:
@@ -549,7 +556,9 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
                                    "we have done this work")
         job = job.replace("{ending}", (ctx.get("ending_for") or {}).get(st["step"], ""))
         vv = ctx.get("variants") or {}
-        job = job.replace("{proof}", _proof(ctx, svc)).replace("{role}", writing.role_words(svc or ctx["angle"].get("service_key"), vv.get("offer", 0)))
+        # P12: the LinkedIn and the email wave state the offer in different words (the wave check compares them)
+        ov = vv.get("offer" if st["channel"] == "linkedin" else "offer_email", vv.get("offer", 0))
+        job = job.replace("{proof}", _proof(ctx, svc)).replace("{role}", writing.role_words(svc or ctx["angle"].get("service_key"), ov))
         job = job.replace("{anchor}", "its fact" if "li_close" in ctx["fact_for"] else "L2's point (a callback, no new fact)")
         job = job.replace("{delivery}", writing.delivery_hint(ctx["seed"])).replace("{offer_hint}", writing.offer_hint(vv.get("ask", 0)))
         if seg == "agency" and st["channel"] == "email" and not st.get("reply"):
@@ -794,7 +803,10 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
             if st["job"] not in ("li_close", "value", "value4") or st["job"] in kept_jobs:
                 continue
             j = "value" if st["job"] in ("value", "value4") else st["job"]
-            c2 = caseid.pick_case(live, ident, niche, svc_for.get(j), taken=taken, linkedin=st["channel"] == "linkedin")
+            # P12 Part E 5 (the trial: an Irish pub for Onur's hotel clients, the food truck builder for Kyle's manufacturers in
+            # Email 3): the close's second case reads as their niche too, or there is none
+            c2 = caseid.pick_case(live, ident, niche, svc_for.get(j), taken=taken, linkedin=st["channel"] == "linkedin", strict=True,
+                                  client_text=" ".join(h.fact or "" for h in all_h))
             if c2 is not None:
                 case_for[st["step"]] = c2
                 taken.add(ident.get(c2["id"], f"c{c2['id']}"))
@@ -910,6 +922,8 @@ def choose_variants(s: Session, lead: MetroLead, segment: str, p: dict, seed: in
         out["offer"] = en.least_used(c.get("offer", {}), len(writing.OFFER_LINES), seed)
         out["ask"] = en.least_used(c.get("ask", {}), len(writing.OFFER_HINTS), seed)
         out["capacity"] = en.least_used(c.get("capacity", {}), len(writing.CAPACITY), seed)
+        out["capacity_email"] = en.least_used(c.get("capacity_email", {}), len(writing.CAPACITY), seed + 1, avoid={out["capacity"]})
+        out["offer_email"] = en.least_used(c.get("offer_email", {}), len(writing.OFFER_LINES), seed + 1, avoid={out["offer"]})
         out["subject_hook"] = en.least_used(c.get("subject_hook", {}), len(writing.SUBJECTS_HOOK), seed)
         out["subject_close"] = en.least_used(c.get("subject_close", {}), len(writing.SUBJECTS_CLOSE), seed)
         opened: dict[int, int] = {}
