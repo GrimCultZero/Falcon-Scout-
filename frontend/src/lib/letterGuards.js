@@ -1178,7 +1178,7 @@ const _ADMISSION_RES = [
   // "I don't have a (visual) proof / screenshot / case in this niche", "I don't have a documented ... reinstatement case"
   new RegExp(`\\bI\\s+(?:do\\s*n[o'’]?t|do\\s+not|don['’]t)\\s+(?:currently\\s+|really\\s+|yet\\s+)?have\\s+(?:(?:any|a|an|much|direct|specific|relevant|real|visual|actual|exact|similar|documented)\\s+)*${_MID}${_LACK_NOUN}\\b`, 'i'),
   // "I don't have a hospice redesign to show you"
-  /\bI\s+(?:do\s*n[o'’]?t|do\s+not|don['’]t)\s+have\b(?![^.!?]*\byour\b)[^.!?]{0,70}\bto\s+show(?:\s+you)?\b/i,
+  /\bI\s+(?:do\s*n[o'’]?t|do\s+not|don['’]t)\s+have\b(?![^.!?]*\byour\b)[^.!?]{0,70}\bto\s+(?:show|name|cite|mention|quote|point\s+to)(?:\s+you)?\b/i,   // 23.6: "I don't have a finance account to name" (job 27092)
   // "I have no SaaS case", "I have no YouTube CPA or ROAS figures at 8-figure scale", "I've no experience with ..."
   new RegExp(`\\bI(?:\\s+have|['’]ve)\\s+no\\s+${_MID}${_LACK_NOUN}\\b`, 'i'),
   // "none of my results are Meta results"

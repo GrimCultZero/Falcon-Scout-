@@ -3277,3 +3277,25 @@ Branch `feature/fit-and-spend`. Everything here is **record-only or a warning th
   indexing, consistent entity facts, answer-ready content, a measured baseline; never "schema/FAQ markup alone gets you cited").
 - **Not done on purpose**: no Upwork browsing; the live DB got one write, the backfill (backup first). Dashboard dist must be rebuilt
   for the new chip / panels to show in the daily app.
+
+### 28.8 Letter clean-ups (Task 23, 2026-12-21/22)
+
+Branch `feature/letters-v2-cleanup`. The rules, detectors and per-posting notes live in ONE file, `frontend/src/lib/letterCleanup.js`.
+All detectors are **record-only**; only the deterministic strips named below change a letter.
+
+- **"Myself" only when the posting asks** (`postingWantsSoloWorker`): then ONE short line, never in the first two sentences; otherwise the
+  letter says nothing about who does the work. Records `selfClaimUnasked`. Never "not an agency": stripped (`stripNotAgencyClaims`) and
+  recorded (`notAgencyClaim`), because the profile shows the ITForce agency badge.
+- **Analyser guards, applied last, never raise a score, never force SKIP:** first the cap at 6 / MAYBE for payment not verified AND $0 spent
+  AND 0 reviews (all three must be known); then "no agencies / freelancers only" = -2 (never below 0) plus a flag. 29827 goes 8 -> 6 -> 4.
+- **A stray first line** ("Finance", the posting's category label) goes only when the posting requested no opening word. The "Lifecycle"
+  (28992) and "FINANCE" (27092) lines were NOT leaks: both postings ask for them. Do not strip them.
+- **"(label):," and "(label): is"** came from `_splitCrammedCaseStudies`, which always wrote a colon. Fixed there; repaired in `letterGuards.js`.
+- **Case limit** covers opener, body and screening answers together: 2 only when both are direct, else 1. A Digit Bomb opener's case counts
+  and its name is written once. The screening block no longer overrides the limit. `tooManyCaseStudies` stays record-only.
+- **One offer**: the audit. The 3-month SEO plan is offered only when the posting asks for a plan / strategy (`planOfferUnasked`).
+  Admissions are stripped inside numbered answers too, including the ones the repair call inserts (`cleanInsertedAnswer`).
+- **Service first, then niche** for proof (`proofLaneMismatch`: an Ads-only case on an SEO-only posting, or the reverse). The first
+  sentence is the first check, never the brief restated (`openerRestatesBrief`).
+- **"Top Map Pack in 70+ cities" is retired**: replaced by the Golden State Trailers fact in the analyser and both KB scrubs. The live KB row
+  (#467) is not edited.

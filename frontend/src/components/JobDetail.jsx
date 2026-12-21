@@ -7859,7 +7859,7 @@ Before you emit the cover letter, run this checklist *internally* (do NOT includ
 
 Then proceed to FINAL OUTPUT FORMAT.
 ` : ''}${_digitBombCase ? `
-DIGIT BOMB — LAST CHECK (armed for this letter): the letter's first words are ${_digitBombCase.name}'s real numbers (${_digitBombCase.metrics.slice(0, 2).join(', ')}), then "${_digitBombCase.name}" with its attachment note, then the bridge to THIS client. No other case's numbers open this letter — the past letters above are shown without their openings for exactly this reason. If you opened with a different case because it matched the posting's vertical or service better, or had bigger numbers, that is WRONG: put ${_digitBombCase.name} back in position 1 and move that case into the case-study block below.
+DIGIT BOMB — LAST CHECK (armed for this letter): the name ${_digitBombCase.name} appears exactly ONCE, in the opener; every later mention, numbered answers included, says "that account". Also: the letter's first words are ${_digitBombCase.name}'s real numbers (${_digitBombCase.metrics.slice(0, 2).join(', ')}), then "${_digitBombCase.name}" with its attachment note, then the bridge to THIS client. No other case's numbers open this letter — the past letters above are shown without their openings for exactly this reason. If you opened with a different case because it matched the posting's vertical or service better, or had bigger numbers, that is WRONG: put ${_digitBombCase.name} back in position 1 and move that case into the case-study block below.
 ` : ''}
 FINAL OUTPUT FORMAT: Return ONLY the cover-letter text, nothing else. No preamble, no meta-commentary, no "Here's the cover letter:", no rule-check explanation, no skip recommendation.${droppedFiles.length > 0 ? `
 

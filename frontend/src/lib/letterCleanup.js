@@ -179,7 +179,9 @@ export function caseLimitNote(postingText, { openerCaseId = null } = {}) {
   else if (limit === 2) lines.push(`CASE LIMIT FOR THIS LETTER: at most 2 cases in the WHOLE letter (opener, body and numbered answers together), and only from the direct matches: ${names.join(', ')}. Anything else: 1 case.`)
   else lines.push(`CASE LIMIT FOR THIS LETTER: exactly ONE case in the WHOLE letter (opener, body and numbered answers together)${names.length ? `; the direct match is ${names[0]}` : '; no case is a direct match, so name the single closest one from the right service'}.`)
   if (opener) lines.push(`${opener} opens this letter: it counts towards the limit and its name is never written again. Later answers say "that account" / "the same project".${asked < 2 && !names.some(n => n !== opener) ? ' No second case.' : ''}`)
-  if (asked < 2) lines.push('A question asking for "examples", "projects" or "clients" (plural) does not raise the limit: name the allowed case(s) once, and answer the rest from method. When a numbered question asks for past results, put the case in THAT answer and nowhere else.')
+  if (asked < 2) lines.push('A question asking for "examples", "projects" or "clients" (plural) does not raise the limit: name the allowed case(s) once, and answer the rest from method. ' + (opener
+    ? `A numbered question about past work is answered with how that account was run ("On that account ..."), without the name ${opener} and without its opening figures again.`
+    : 'When a numbered question asks for past results, put the case in THAT answer and nowhere else.'))
   return lines.join(' ')
 }
 

@@ -92,6 +92,7 @@ const P27092 = 'Meta / Google Ads Manager for Finance App\nWe\'re looking for a 
   const n132 = C.caseLimitNote(P28992), n135 = C.caseLimitNote(P27092, { openerCaseId: 'chronocash' });
   assert(C.caseAllowance(P28992).limit <= 2 && /WHOLE letter/.test(n132) && /does not raise the limit/.test(n132), `28992: limit ${C.caseAllowance(P28992).limit}, across the answers`);
   assert(/exactly ONE case/.test(n135) && /ChronoCash opens this letter: it counts/.test(n135) && /never written again/.test(n135) && /No second case/.test(n135), '27092 with the ChronoCash opener: it is the one case');
+  assert(!/put the case in THAT answer/.test(n135) && /put the case in THAT answer/.test(n132) && /appears exactly ONCE, in the opener/.test(src), 'with an opener case the note never sends the name into an answer');
   assert(C.caseAllowance('SEO\nSEO help. Share at least 5 detailed case studies.').limit === 5, 'an explicit number still wins');
   const sq = Q.screeningFromJob({}, P28992);
   const block = Q.screeningPromptBlock(sq);
@@ -108,6 +109,8 @@ const P27092 = 'Meta / Google Ads Manager for Finance App\nWe\'re looking for a 
   const f132 = G.cleanInsertedAnswer(a132);
   assert(!/haven't worked/.test(f132) && /^1\. Describe one or two.*achieved: My closest match is Derma Solution, a US medical-skincare client/.test(f132), `generation 132's answer: ${f132.slice(0, 190)}`);
   assert(!/haven't/.test(G.stripAdmissions("1. Clients: I haven't worked with a pharma company. My closest match is Derma Solution.").text) && /^1\. Clients: My closest match/.test(G.stripAdmissions("1. Clients: I haven't worked with a pharma company. My closest match is Derma Solution.").text), 'a whole-sentence admission goes, the label stays');
+  assert(G.stripAdmissions("1. Finance accounts: I don't have a finance account to name. The closest lead-gen work is that same account.").text === '1. Finance accounts: The closest lead-gen work is that same account.', '27092 proof letter: "I don\'t have a finance account to name" goes, the label stays');
+  assert(G.stripAdmissions("I don't have your account data to name the leak yet.").removed.length === 0, '... a line about THEIR account stays');
   assert((src.match(/cleanInsertedAnswer\(/g) || []).length === 2, 'both repair calls clean their answers before the insert');
   const PLAN = 'I can prepare a custom 3-month SEO promotion plan within 2 working days.', AUD = "I'd start with a full technical SEO audit.";
   assert(C.planOfferUnasked(`${AUD}\n${PLAN}`, P28992) === 'plan-and-audit' && C.planOfferUnasked(PLAN, P28992) === 'plan-unasked' && C.planOfferUnasked(AUD, P28992) === '', 'two offers / an unasked plan fire, one audit does not');
