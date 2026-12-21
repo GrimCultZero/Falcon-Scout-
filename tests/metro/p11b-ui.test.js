@@ -33,7 +33,7 @@ const read = (p) => fs.readFileSync(path.join(SRC, p), 'utf8');
   assert(/installClientLog\(\)/.test(read('main.jsx')), 'the window listeners and the freeze watch are installed at start')
   const cl = read('metro/lib/clientLog.js')
   assert(/unhandledrejection/.test(cl) && /'freeze'/.test(cl) && /> 6000/.test(cl), 'rejected promises and freezes over 5 s are logged')
-  assert(/<RestartButton \/>/.test(read('metro/MetroApp.jsx')), 'Restart in Metro\'s header')
+  assert(/<RestartButton tone="metro" \/>/.test(read('metro/MetroApp.jsx')), 'Restart in Metro\'s header (P12 C: tone metro)')
   assert(/crm-ask-archive/.test(read('metro/components/CrmTab.jsx')) && /after_no: 'keep'/.test(read('metro/components/CrmTab.jsx')), 'CRM: Archive / Keep after a no')
   assert(/bounce-override/.test(read('metro/components/EmailWizard.jsx')), 'Email Wizard: Send anyway (I cleaned the list)')
   console.log(bad ? `\n${bad} FAILED` : '\nALL PASS')

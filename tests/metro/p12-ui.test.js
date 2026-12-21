@@ -1,6 +1,7 @@
 // Metro P12 (METRO_TASK.md, 21 Dec 2026), the screens, under node.
 //   Part A  "Enrich all (N)" is a visible button next to "Enrich next 20 / 50" with a time estimate and a confirm above 50; ONE
 //           visible "Fix missing websites (N)" replaces "Retry website scan" and "Retry domain", with one plain line under it.
+//   Part C  the Restart dialog's error text wraps inside the dialog (portal to body; Metro and Falcon Scout).
 // Run: node tests/metro/p12-ui.test.js
 const fs = require('fs')
 const path = require('path')
@@ -36,6 +37,16 @@ const read = (p) => fs.readFileSync(path.join(SRC, p), 'utf8');
   assert(!/Retry website scan \(/.test(tab) && !/Retry domain \(/.test(tab) && !/data-testid="retry-scan"/.test(tab), 'the two old buttons are gone')
   assert(/\/fix-sites/.test(tab) && /\/missing-sites/.test(tab) && /data-testid="missing-sites"/.test(tab), 'one button, one route, one line')
   assert(/finder again/.test(P.FIX_SITES_TIP) && /did not answer/.test(P.FIX_SITES_TIP) && /browser reading/.test(P.FIX_SITES_TIP), 'its tooltip says both halves')
+
+  // ── Part C: the Restart dialog's error text stays inside the dialog (both headers use this one component) ──
+  const rb = fs.readFileSync(path.join(SRC, 'components', 'RestartButton.jsx'), 'utf8')
+  assert(/import \{ createPortal \} from 'react-dom'/.test(rb) && /inBody\(\s*<div data-testid="restart-confirm"/.test(rb) && /inBody\(\s*<div data-testid="restart-overlay"/.test(rb),
+    'the dialog and the overlay are drawn in document.body: they never inherit the header\'s nowrap')
+  assert(/whiteSpace: 'normal', overflowWrap: 'anywhere'/.test(rb) && /boxSizing: 'border-box'/.test(rb) && /maxHeight: '85vh', overflowY: 'auto'/.test(rb), 'the box wraps every line and scrolls when tall')
+  const err = rb.slice(rb.indexOf('data-testid="restart-error"'), rb.indexOf('Could not restart:'))
+  assert(/whiteSpace: 'pre-wrap'/.test(err) && /overflowWrap: 'anywhere'/.test(err) && /maxHeight: '30vh'/.test(err), 'the error line wraps (a long path or JSON breaks anywhere) and a very long one scrolls')
+  assert(/<RestartButton tone="metro" \/>/.test(read('metro/MetroApp.jsx')) && /metro: '#F2711C'/.test(rb), 'on Metro the error is deep orange, never red')
+  assert(/<RestartButton \/>/.test(read('App.jsx')), 'Falcon Scout\'s header keeps its own look')
 
   console.log(bad ? `\n${bad} FAILED` : '\nALL PASSED')
   process.exit(bad ? 1 : 0)
