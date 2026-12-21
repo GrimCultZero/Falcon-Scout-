@@ -323,3 +323,6 @@
 }
 .mt-pillbtn { border: none; background: none; padding: 0; cursor: pointer; font: inherit; }
 .mt-pillbtn:hover { filter: brightness(1.1); text-decoration: underline; }
+
+/* P12 A 1: the time estimate inside "Enrich all (N) · about 2 h": lighter, same line, so the button keeps one height */
+.mt-btn-aside { font-weight: 500; opacity: 0.78; }

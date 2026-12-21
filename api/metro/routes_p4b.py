@@ -30,3 +30,19 @@ def scan_failed(cid: int):
 def retry_scan(cid: int, body: RetryIn | None = None):
     """"Retry website scan (N)": a browser-like user agent and a longer timeout; still blocked = the browser reading is queued."""
     return rescan.start_retry_run(cid, (body.lead_ids if body else None))
+
+
+@p4b.get("/campaigns/{cid}/missing-sites")
+def missing_sites(cid: int):
+    """P12 A 3: for the Enrich station's "Fix missing websites (N)" and its line ("122 companies have no website, ...")."""
+    with Session(get_engine()) as s:
+        if s.get(MetroCampaign, cid) is None:
+            raise HTTPException(404, "no such campaign")
+        m = rescan.missing_summary(s, cid)
+        return {**m, "line": rescan.missing_line(m)}
+
+
+@p4b.post("/campaigns/{cid}/fix-sites")
+def fix_sites(cid: int, body: RetryIn | None = None):
+    """P12 A 3: "Fix missing websites (N)": the website finder for companies with no website AND the sites that did not answer."""
+    return rescan.start_fix_run(cid, (body.lead_ids if body else None))

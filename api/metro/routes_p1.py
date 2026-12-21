@@ -408,7 +408,7 @@ def leads_list(campaign_id: int | None = None, status: str | None = None, verdic
 
 
 @p1.get("/campaigns/{cid}/enrich-next")
-def campaigns_enrich_next(cid: int, ns: str = "20,50", take: int | None = Query(None, ge=1, le=500), verdict: str | None = None,
+def campaigns_enrich_next(cid: int, ns: str = "20,50", take: int | None = Query(None, ge=1, le=5000), verdict: str | None = None,
                           invite: str | None = None, has_email: bool | None = None, q: str | None = None, sort: str = "persona"):
     """F4: what "Enrich next N" will take. Usable leads whose company is not enriched yet, in the order of the current filter,
     but companies WITH a domain first (then persona `keep` first, then the chosen sort): the companies with no domain wait
@@ -436,6 +436,8 @@ def campaigns_enrich_next(cid: int, ns: str = "20,50", take: int | None = Query(
         wd_all = sum(1 for _l, d in picks if d)
         out = {"pool": {"companies": len(picks), "with_domain": wd_all, "without_domain": len(picks) - wd_all},
                "plans": {str(n): plan(n) for n in sizes}}
+        from . import enrich as _en             # P12 A 1: "Enrich all (N)" shows how long it may take
+        out["estimate"] = _en.estimate(s, wd_all, len(picks) - wd_all)
         if take:
             out["lead_ids"] = [lid for lid, _d in picks[:take]]
             out["plan"] = plan(take)

@@ -213,7 +213,11 @@ def progress_get(campaign_id: int | None = None):
     elapsed time and an estimate. The page only draws this; a reloaded tab shows a run that is still going."""
     snap = progress.snapshot(campaign_id)
     from . import runqueue
-    snap["runs"] += runqueue.interrupted(campaign_id)         # P3b #4b: runs a backend restart stopped, with Resume
+    queued = runqueue.interrupted(campaign_id)                # P3b #4b: runs a backend restart stopped, with Resume
+    # P12 A 2: a run paused at the usage limit is shown ONCE, as its queue row (Resume, "resumes by itself at ..."), not also as
+    # the finished progress run it left behind
+    paused = {q["queue_id"] for q in queued if q.get("paused")}
+    snap["runs"] = [r for r in snap["runs"] if r.get("queue_id") not in paused] + queued
     ids = {r["campaign_id"] for r in snap["runs"] if r.get("campaign_id")}
     names: dict = {}
     if ids:

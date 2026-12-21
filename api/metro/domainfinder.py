@@ -225,6 +225,8 @@ def ai_lookup(name: str, *, country: str | None, location: str | None, title: st
     prompt = _ai_prompt(name, country, title, location, web)
     try:
         text = ask(prompt, model=aiclient.SONNET, max_tokens=4000, kind="metro_domain", web=web, timeout=240.0)
+    except aiclient.AILimitError:                                # P12 A 2: the usage limit pauses the run (enrich.py), never a "not found"
+        raise
     except Exception as e:                                       # the bridge being down is a reason, not a silent null
         msg = str(e) or type(e).__name__
         return None, f"call failed: {msg[:160]}"

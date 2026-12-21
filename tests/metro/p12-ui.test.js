@@ -1,0 +1,42 @@
+// Metro P12 (METRO_TASK.md, 21 Dec 2026), the screens, under node.
+//   Part A  "Enrich all (N)" is a visible button next to "Enrich next 20 / 50" with a time estimate and a confirm above 50; ONE
+//           visible "Fix missing websites (N)" replaces "Retry website scan" and "Retry domain", with one plain line under it.
+// Run: node tests/metro/p12-ui.test.js
+const fs = require('fs')
+const path = require('path')
+const { pathToFileURL } = require('url')
+const ROOT = path.join(__dirname, '..', '..')
+const SRC = path.join(ROOT, 'frontend', 'src')
+let bad = 0
+const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`) }
+const read = (p) => fs.readFileSync(path.join(SRC, p), 'utf8');
+
+(async () => {
+  const P = await import(pathToFileURL(path.join(SRC, 'metro', 'lib', 'p12.js')).href)
+  // ── A 1 ──
+  assert(P.durationText(30) === 'under a minute' && P.durationText(40 * 60) === 'about 40 min', 'short estimates')
+  assert(P.durationText(2 * 3600 + 7 * 60) === 'about 2 h 10 min' && P.durationText(3 * 3600 + 2 * 60) === 'about 3 h', `long estimates (${P.durationText(2 * 3600 + 7 * 60)})`)
+  assert(P.enrichAllButton({ companies: 50 }, { seconds: 100 }) === null, '50 or fewer left: no Enrich all ("Enrich the N left" already is all)')
+  const b = P.enrichAllButton({ companies: 330 }, { seconds: 330 * 25, measured: false })
+  assert(b && b.label === 'Enrich all (330)' && b.kind === 'primary' && b.est === 'about 2 h 20 min' && b.confirm, `Enrich all (330) · about 2 h 20 min, primary, asks first (${b && b.est})`)
+  assert(/stopped from the strip/.test(b.title) && /usage limit it pauses/.test(b.title), 'its tooltip says it can be stopped and pauses at the limit')
+  assert(/Enrich all 330 companies/.test(P.enrichAllConfirm(330, 'about 2 h')) && /about 2 h/.test(P.enrichAllConfirm(330, 'about 2 h')), 'the confirm names the count and the estimate')
+  const tab = read('metro/components/LeadsTab.jsx')
+  assert(!/<MoreMenu testid="enrich-more">/.test(tab), 'nothing on the Enrich card is hidden under More')
+  const row = tab.slice(tab.indexOf("cur === 'enrich'"), tab.indexOf("cur === 'chains'"))
+  assert(/enrichBtns\.map[\s\S]*data-testid="enrich-all"[\s\S]*data-testid="fix-sites"/.test(row), 'Enrich next 20 / 50, then Enrich all, then Fix missing websites, in one row')
+  assert(/n > 50 && !confirmAll/.test(tab) && /enrichNext\(n\)/.test(tab), 'Enrich all asks above 50, then runs the whole pool through enrich-next')
+  assert(/mt-btn-aside/.test(row) && /\.mt-btn-aside/.test(read('metro/metro.css')), 'the estimate sits inside the button, on the same line')
+  // ── A 3 ──
+  assert(P.fixSitesButton({ companies: 167 }).label === 'Fix missing websites (167)' && !P.fixSitesButton({ companies: 167 }).disabled, 'Fix missing websites (N)')
+  assert(P.fixSitesButton({ companies: 0 }).disabled && P.fixSitesButton({ companies: 5, running: true }).disabled, 'greyed at 0 or while a run is going')
+  assert(P.fixSitesButton({ companies: 5 }, 3).label === 'Fix missing websites (3 ticked)', 'ticked rows')
+  assert(P.missingLine({ no_website: 122, did_not_answer: 45, browser_queued: 44 }) === '122 companies have no website, 45 sites did not answer (44 waiting for the browser)', 'the plain line, as the task words it')
+  assert(P.missingLine({ no_website: 1, did_not_answer: 0 }) === '1 company has no website', 'singular')
+  assert(!/Retry website scan \(/.test(tab) && !/Retry domain \(/.test(tab) && !/data-testid="retry-scan"/.test(tab), 'the two old buttons are gone')
+  assert(/\/fix-sites/.test(tab) && /\/missing-sites/.test(tab) && /data-testid="missing-sites"/.test(tab), 'one button, one route, one line')
+  assert(/finder again/.test(P.FIX_SITES_TIP) && /did not answer/.test(P.FIX_SITES_TIP) && /browser reading/.test(P.FIX_SITES_TIP), 'its tooltip says both halves')
+
+  console.log(bad ? `\n${bad} FAILED` : '\nALL PASSED')
+  process.exit(bad ? 1 : 0)
+})()

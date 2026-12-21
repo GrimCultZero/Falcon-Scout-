@@ -1880,6 +1880,10 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
                             st["ok"] += 1
                         else:
                             st["issues"] += 1
+                    except aiclient.AILimitError as e:    # P12 A 2: the usage limit pauses the run; this lead is not done
+                        s.rollback()
+                        st["paused"] = runqueue.pause(qid, e.resets_at, str(e)) or "unknown"
+                        break
                     except Exception as e:
                         s.rollback()
                         st["failed"] += 1
@@ -1890,7 +1894,7 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
         finally:
             st["running"] = False
             from . import lines as _lines
-            progress.finish(rid, _lines.line(f"Chains for {_lines.plural(st['done'], 'lead')}" + (" (stopped)" if st.get("stopped") else ""),
+            progress.finish(rid, _lines.line(f"Chains for {_lines.plural(st['done'], 'lead')}" + (" (paused at the Claude usage limit)" if st.get("paused") else " (stopped)" if st.get("stopped") else ""),
                                              _lines.part(st["ok"], "ready to review", "ready to review"),
                                              _lines.part(st["issues"], "with issues", "with issues"),
                                              _lines.part(st["linkedin_only"], "LinkedIn intro", "LinkedIn intros", "(L2 and L3 need hooks)"),
@@ -1902,7 +1906,7 @@ def start_chains_run(campaign_id: int, lead_ids: list[int], *, ask=None, backgro
                                              _lines.part(st["not_fit"], "not a fit", "not a fit", "(white-label vendors: no chain)"),
                                              _lines.part(st["skipped"], "skipped", "skipped"),
                                              _lines.part(st["failed"], "failed", "failed")),
-                            "stopped" if st.get("stopped") else "done")
+                            "stopped" if st.get("stopped") or st.get("paused") else "done")
             runqueue.end(qid, "stopped" if st.get("stopped") else "done")
 
     if background:
