@@ -2716,6 +2716,46 @@ to L2's case (the approach); the card says which case was left out and why.
 - App safety: a React error boundary per side; page errors, rejected promises and freezes over 5 s go to metro-client-errors.local.json
   (POST /metro/client-log, last 500, addresses scrubbed); Restart in Metro's header too.
 
+### How P12 built it (2026-12-21): the Enrich station, a hiring fact's service, Restart, button rows, campaign-wide variety
+- **Usage limit = pause, not failure (Part A 2).** `aiclient.AILimitError` (a bridge 502 that says "hit your ... limit" / "usage limit" /
+  429) carries the reset time read from its text ("resets 1:10am (Europe/Kyiv)"; 30 minutes when none). Enrich, hooks, chains and the
+  new fix-sites run stop on it without marking the company / lead done; the queue row goes `paused` with `resume_at` and a daemon
+  watcher (`runqueue.start_auto_resume`, started by init_db when a paused row exists) resumes it after the reset; Resume does it at
+  once. This RELAXES P3b's "nothing resumes by itself" for limit pauses only: an interrupted (crashed / restarted) run still waits for
+  a click.
+- **Enrich all (N)** = the companies in view not enriched yet, primary, with a time estimate (median s/company of recent runs, else
+  25 s with a domain / 75 s without); the old "Enrich all shown" under More is gone; confirm above 50. **Fix missing websites (N)**
+  (one button, F1-scoped: ticked else the rows the filters show) replaces Retry domain + Retry website scan: the finder for a tried
+  company with no domain, then a re-read (browser user agent, else a browser job) for a site that did not answer; the row's own
+  button is "Fix website".
+- **A hiring fact offers its role's service (Part B):** paid media / PPC -> Google Ads, SEO -> SEO (`claims.hiring_service`); any other
+  role, or the other service than the wave's, and the fact is not used; `hiring_service` flags a message that offers the other one.
+- **Restart (Part C):** the dialog is a portal in document.body; its error wraps inside the box (red on Falcon Scout, orange on Metro).
+- **Button rows (Part D):** Hunter's credits sit in its label ("· 66 companies · 23 credits left"), people / spend in the tooltip;
+  station rows never wrap a label. DevScout item 59's five button levels were NOT ported in P11 (P11 handoff); Metro keeps its three.
+- **Campaign-wide variety (Part E 1).** Agencies compare notes, so every hand-written wording rotates across the CAMPAIGN, least used
+  first (`chains.choose_variants`, stored in chain_json "variants"): the offer line (`writing.OFFER_LINES`, 10; "behind-the-scenes" and
+  "under your name" are one each), the ask (`OFFER_HINTS`, 10, all offers), the capacity words of a bridge (`CAPACITY`, 10), the subjects
+  (`SUBJECTS_HOOK` / `SUBJECTS_CLOSE`, 10 each, SET BY CODE after apply_rules, the model's subject is replaced), the closes (10 each, each
+  opening in its own words), the intro (8) and the fact's opener (`OPENERS`: "" = straight on the fact, never "Read that" on the agency
+  line). The LinkedIn and the email wave take different offer and capacity wordings. The prompt carries no fixed catchphrase any more.
+- **Email 2 (E 2):** with a case, ONE bridge sentence of their own ties the fact to the case right before the case sentence; `case_bridge`
+  flags none (a fact in the case's own niche ties by itself); the thin_proof check lets that bridge pass.
+- **Weak facts (E 3):** `claims.weak_reason` = P9's WEAK_FACT + a service list (4+ services, or "expertise spans" + 2), generic methods
+  ("media-agnostic"), generic bios ("certified ... marketer", "N years of experience"), no-tie channels (newsletter, podcast, webinar),
+  honours whose newest year is over 24 months old. Consequence seen on the copy: a lead left with one usable fact gets NO chain (P6
+  "nothing new = no message"): 3 of the 8 trial leads, 5 of 48 in the campaign.
+- **Non-sequiturs (E 4)** `non_sequitur`: "you know ... so/and we", "from the inside", guesses about their workload. **Asks (E 7)**
+  `command_ask`: an ask that starts with send / pick / start / hand / book ... ; asks are offers ("happy to ...").
+- **Case fit (E 5).** The proof of Email 2 / L2 and the close's second case use `caseid.fits(strict=True)` -> `too_far()`: the case is
+  read as the agency reads it (the FIRST industry its words name; a "store" is only a channel unless the niche is e-commerce, where any
+  other industry named makes it far) and, inside a broad niche, the kind of client their facts name (`SUBNICHE`: hotels, dealerships)
+  must be the case's too. No case beats a far one (Email 2 then carries a delivery detail). Sector tags alone could not do it: the
+  far cases of run 23 were hand-tagged with those very sectors. `case_far` flags a stored far case (a case chosen by hand never).
+- **Names are not services (E 6):** `claims.without_names` blanks the company's own name and 2+ word names from the facts that hold a
+  service word before `services_named` ("PPC Ninja").
+- CHECKS_VERSION 6.
+
 ## 26. Catch-up scan: score the backlog with the analyser, best first (owner design 2026-12-08, Task 12)
 
 **Problem.** After a night or a few hours away the feed holds dozens of unread jobs. The owner trusts the analyser's score
