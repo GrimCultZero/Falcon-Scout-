@@ -159,25 +159,83 @@ DELIVERY_FACTS = ["the reports and the work carry only your agency's name, never
                   "we already work behind a few agencies (say only that, vaguely)",
                   "you keep the client relationship and the strategy; we do the hands-on work in the account"]
 DELIVERY_PAIRS = [(0, 1), (0, 2), (1, 2), (0, 3), (2, 3), (1, 3)]
-# P10 Part A 2: written to the reader ("you", "your team"), as the message says it
-OFFER_HINTS = ["send us one account you're stretched on and we'll scope it",         # P9 Part B 4: ONE ask per message, no "or" second offer
-               "pick one client you're struggling to deliver for and we'll scope it",
-               "start with a free pilot audit on one of your accounts",
-               "hand us one account you would like a hand with, and we'll scope it"]
+# P10 Part A 2: written to the reader ("you", "your team"), as the message says it.
+# P12 Part E 1 / E 7 (the planning chat's scan of run 23: "Send us one account / Pick one client" in 30 of 147 messages, and "Start
+# with a free pilot audit on one of your accounts." read as a command): 10 hand-written asks, each an OFFER from us ("happy to ...",
+# "glad to ..."), never an imperative; rotated across the CAMPAIGN (chains.choose_variants: the one its other chains used least).
+OFFER_HINTS = ["happy to scope one account you're stretched on, if you send it over",       # P9 Part B 4: ONE ask per message
+               "happy to start with a free pilot audit on one account",
+               "glad to look at one account you'd like a hand with and say what we'd do",
+               "if one client is hard to keep up with, we'd gladly take a look and scope it",
+               "happy to put together a short plan for one of your accounts, free",
+               "we could start small, with one account of your choosing",
+               "if an account is waiting for hands, we'd be glad to scope it",
+               "happy to show how we'd run one of your accounts, if you point us to one",
+               "glad to take a first look at one account, free of charge",
+               "if it helps, we can begin with a single account and see how it goes"]
 
 
 def delivery_hint(seed: int) -> str:
     return f"this one, in your own words, and no other: {DELIVERY_FACTS[seed % len(DELIVERY_FACTS)]}"
 
 
-def offer_hint(seed: int) -> str:
-    return pick(OFFER_HINTS, seed // len(DELIVERY_PAIRS))
+def offer_hint(i: int) -> str:
+    """The ask of Email 2, the campaign's least-used wording (P12: was picked by the lead's seed, so 4 wordings filled 147 messages)."""
+    return OFFER_HINTS[int(i or 0) % len(OFFER_HINTS)]
 
 
-def role_words(service: str | None) -> str:
-    """P8 Part G 8: "Google Ads and SEO" only when the angle is capacity on both; else the one service."""
+# P12 Part E 1 (run 23: "behind-the-scenes" in 51 of 147 messages, "under your name" in 49): message 1 states the offer in ONE of
+# these hand-written wordings, rotated across the campaign; "behind-the-scenes" and "under your name" are two of ten, not every chain.
+OFFER_LINES = ["your behind-the-scenes {svc} team",
+               "extra {svc} hands, with the work going out under your name",
+               "a {svc} team your clients never see: they only ever hear from you",
+               "a second {svc} team that works inside your process and reports to you",
+               "the hands-on {svc} work, while you keep the client and the strategy",
+               "{svc} help on the accounts you choose, invisible to the client",
+               "a {svc} partner your clients never hear from",
+               "a {svc} desk you can hand accounts to, with your name on the reports",
+               "overflow {svc} capacity that slots in next to your team",
+               "the {svc} people behind your team, never in front of the client"]
+
+
+def role_words(service: str | None, i: int = 0) -> str:
+    """P8 Part G 8: "Google Ads and SEO" only when the angle is capacity on both; else the one service. P12 Part E 1: the wording
+    is OFFER_LINES[i], the campaign's least-used one."""
     svc = {"ppc": "Google Ads", "seo": "SEO"}.get(str(service or ""), "Google Ads and SEO")
-    return f"your behind-the-scenes {svc} team, under your name"
+    return OFFER_LINES[int(i or 0) % len(OFFER_LINES)].replace("{svc}", svc)
+
+
+# P12 Part E 1 ("when your team is full" in 24 of 147): the capacity words of a fact's BRIDGE, rotated across the campaign
+CAPACITY = ["when your team is full", "on the months the work piles up", "when a new client lands before you have the hands for it",
+            "for the accounts you'd rather not hire for", "when deadlines stack up", "for the overflow",
+            "when the week runs out before the work does", "on the accounts that need more hours than you have spare",
+            "while your own people stay on the bigger accounts", "when you want to say yes to more clients"]
+
+# P12 Part E 1 (run 23: "Google Ads and SEO for <X> clients" was the subject of 25 of 48 chains, "Last note ..." of most closes):
+# the agency subjects are hand-written and set by code (the model's subject is replaced), rotated across the campaign.
+# {svc} the message's one service, {clients} "your dental clients" / "your clients", {company} their short name.
+SUBJECTS_HOOK = ["{svc} help for {clients}", "Extra {svc} hands for {company}", "A {svc} team for {clients}", "{svc} capacity for {company}",
+                 "{svc} work for {clients}", "Help with {svc} for {company}", "{svc} support behind {company}", "More {svc} room for {company}",
+                 "{svc} for {clients}, done quietly", "A hand with {svc} at {company}"]
+SUBJECTS_CLOSE = ["One last note", "Before I go quiet", "Leaving this with you", "An open offer for {company}", "My last email on this",
+                  "If {clients} need {svc} help", "Parking this here", "{svc} help, whenever it suits", "A last word on {svc}",
+                  "Wrapping up my notes"]
+
+
+def subject_company(name: str) -> str:
+    """The company as a subject names it: a domain-style ending dropped ("Jetfuel.agency" -> "Jetfuel"); the whole name when it is
+    short (3 words, 24 characters: "Integrated Media Group", never "Integrated"), else short_company() ("Full Circle")."""
+    n = re.sub(r"\.(?:agency|com|co|io|net|org|digital|marketing)$", "", str(name or "").strip(), flags=re.I)
+    return n if len(n.split()) <= 3 and len(n) <= 24 else short_company(n)
+
+
+def subject_text(pool: list[str], i: int, *, service: str | None, niche_words: str | None, company: str) -> str:
+    """P12 Part E 1: an agency subject from its pool, filled; sentence case is applied later by apply_rules (subject_case).
+    niche_words: the niche as a word before "clients" (endings.NICHE_ACCOUNT: "dental", "law firm"), or None."""
+    svc = {"ppc": "Google Ads", "seo": "SEO"}.get(str(service or ""), "Google Ads and SEO")
+    clients = f"your {niche_words} clients" if niche_words else "your clients"
+    out = pool[int(i or 0) % len(pool)].replace("{svc}", svc).replace("{clients}", clients).replace("{company}", company or "your agency")
+    return out[:1].upper() + out[1:]
 
 
 def agency_value_job(kind: str, case_title: str | None = None) -> str:
@@ -298,6 +356,15 @@ LEADINS = {
     "followup":    ["Coming back to", "Thinking more about", "Since my last note,"],
 }
 ALL_LEADINS = sorted({x for v in LEADINS.values() for x in v}, key=len, reverse=True)
+# P12 Part E 1 (run 23: "Read that / Was reading" opened 34 of 147 messages): on the AGENCY line the opener of a fact is rotated
+# across the CAMPAIGN, and "" (open straight on the fact, no lead-in) is one of the choices for every kind, the first one tried.
+OPENERS = ["", "Noticed", "Saw that", "I see that", "Was looking at", "Read that", "Was reading about"]
+
+
+def agency_openers(kind: str) -> list[int]:
+    """The OPENERS indices a fact of this kind may open with (always "" first)."""
+    pool = LEADINS.get(kind, LEADINS["services"])
+    return [0] + [OPENERS.index(x) for x in pool if x in OPENERS]
 SOFT_LEADINS = ["Just curious, ", "Out of curiosity, ", "I was wondering, ", "I'm curious, ", "By the way, "]
 FIRST_EMAIL_BRIDGE = "So I wanted to ask:"
 BRIDGES = ["So I'm curious:", "So I wanted to ask:"]
@@ -310,13 +377,16 @@ HAS_LEADIN = re.compile(r"^(So I'm curious|So I wanted to ask|Which made me wond
 # P10 Part G 1 (Oleh, 18 Dec): messages go out as Artem Yatsuk, CEO of IT Force: every self-introduction says he RUNS the company,
 # never "I work at / I'm with / I'm part of IT Force" (claims.SELF_INTRO_BAD flags those). {me} = "I run IT Force" for a role that
 # runs the company (endings.sender_parts), else "I'm the <role> of IT Force". Rotated across the campaign (least used first).
+# P12 Part E 1: at most two of the eight say "behind the scenes" (it was in four of six).
 INTRO_AGENCY = [
     "Good to be connected. {me}, a Google Ads and SEO agency; for other agencies we do the {svc} work behind the scenes.",
-    "Nice to connect. {me}: agencies bring us in as their behind-the-scenes {svc} team, under their own name.",
-    "Glad we're connected. {me}, a {svc} team that agencies use behind the scenes; their clients only ever see the agency.",
+    "Nice to connect. {me}: agencies bring us in for {svc} when their own team is busy.",
+    "Glad we're connected. {me}, a {svc} team that agencies use; their clients only ever see the agency.",
     "Good to have you in my network. {me}, a behind-the-scenes {svc} team for agencies.",
-    "Glad to be connected. A word on me: {me_lc}, where we do {svc} for agencies, behind the scenes.",
+    "Glad to be connected. A word on me: {me_lc}, where we do {svc} for other agencies' clients.",
     "Nice to be connected. {me}; we take on {svc} work for agencies and it goes out under their name.",
+    "Good to connect. {me}; most of our {svc} work is for agencies, on their clients' accounts.",
+    "Glad we're connected. {me}, a {svc} team that works alongside agencies rather than competing with them.",
 ]
 INTRO_DIRECT = [
     "Good to be connected. {me}; we look after Google Ads and SEO for businesses like {company}.",
@@ -335,8 +405,9 @@ POINTERS = [
     "If it's not your area, a pointer to the right person would be great.",
 ]
 GENERIC_TOPIC = "Google Ads and SEO for your clients"
-CLOSE_OPENERS = ["Last note from me on this.", "I'll stop here after this one.", "Closing the loop on my notes."]
-OPENER_LIKE = re.compile(r"(last note|closing the loop|i['’]ll stop here|final note|stop here)", re.I)
+CLOSE_OPENERS = ["Last note from me on this.", "I'll stop here after this one.", "Closing the loop on my notes.", "This is my last email on it.",
+                 "I won't keep filling your inbox.", "One last line from me."]
+OPENER_LIKE = re.compile(r"(last note|closing the loop|i['’]ll stop here|final note|stop here|last email|filling your inbox|last line)", re.I)
 
 # ───────────────────────── 3. Never write ─────────────────────────
 
@@ -976,8 +1047,8 @@ def subject_case(subject: str | None, proper: set[str] | None = None) -> str:
             out.append(w.replace(core, keep[i]) if core else w)
         elif low in props and " " not in props[low]:
             out.append(w.replace(core, props[low]) if core else w)
-        elif len(core) > 1 and core.isupper() and any(c.isalpha() for c in core):
-            out.append(w)
+        elif (len(core) > 1 and core.isupper() and any(c.isalpha() for c in core)) or core in ("I", "I'm", "I'll", "I've", "I'd"):
+            out.append(w)                          # P12: "Before I go quiet" keeps its "I"
         elif i == 0:
             out.append(w[:1].upper() + w[1:].lower())
         else:
@@ -1479,7 +1550,7 @@ BRAD_EXAMPLE = ("Hi Brad,\n\nSaw that most of NetConnect's clients are home serv
                 "useful.\n\nArtem")
 # P9 Part B 4 (16 Dec): ONE call to action per message, the case before the ask
 ERIC_APPROACH_EXAMPLE = ("Hi Eric,\n\nSaw you've done SEO for a family law firm.\n\nWe ran SEO for a law firm for IT "
-                         "companies; its search traffic grew 138%.\n\nSend us one account you're stretched on and we'll scope it."
+                         "companies; its search traffic grew 138%.\n\nHappy to scope one account you're stretched on, if you send it over."
                          "\n\nArtem")
 ERIC_CASE2_EXAMPLE = ("Hi Dana,\n\nLast note from me. We also ran Google Ads for a refrigerator repair service in Orange County, "
                       "California, close to your HVAC work. If an account ever needs extra hands, just reply here.\n\nArtem")
@@ -1527,7 +1598,12 @@ P10_BULLET = """- (P10, code checks every one) THE OFFER IN ANY SHAPE COUNTS ("w
   known. Never read their bio back ("You describe yourself as ...", "You spent X years ..." on its own): a background fact is tied
   to the offer in the same or the next sentence. With a hiring fact we help WHILE they hire, never "instead of the hire". Never
   "their team" / "their hours" for the reader's own team: "your team". The sender RUNS IT Force: never "I work at / I'm with /
-  I'm part of IT Force"."""
+  I'm part of IT Force".
+- (P12, code checks every one) Email 2 with a case: ONE bridge sentence ties their fact to our case ("Clients like <their client>
+  are where we've done this:" then the case sentence); when their fact does not tie to the case, open on why the case matters to
+  their clients instead. No non-sequitur: never "you know ... so we", "from the inside", and never a guess about their future
+  workload ("More work tends to follow that", "that usually means more work"). An ask is an offer ("happy to ..."), never a
+  command ("Start with a free pilot audit ...")."""
 # P6 Part B: the bullets the DIRECT line swaps (old text of the agency rules -> the business-owner version). No direct example is
 # approved yet, so the direct prompt carries no style model (the agency ones would pull it back to the agency offer).
 DIRECT_STYLE = [
@@ -1548,14 +1624,14 @@ DIRECT_STYLE = [
      "next step."),
     # P9 Part B 1-2: the bridge and the offer-once words are the agency line's; the direct line keeps the shape
     ("""A FACT LEADS TO THE OFFER: each fact comes with its BRIDGE (a client of theirs in X -> help on accounts
-  like that; a hire -> capacity; a launch or growth -> more work); the sentence after the fact uses it. Never a fact that only sits
-  there next to a stock offer. THE OFFER ONCE PER WAVE: "behind-the-scenes", "white-label" and "under your name" appear in ONE
-  message of the wave; later messages refer to it in a few new words ("that offer", "the extra hands"); never""",
+  like that; a hire -> help while they hire; a launch or a new client -> help on that client); the sentence after the fact uses it.
+  Never a fact that only sits there next to a stock offer. THE OFFER ONCE PER WAVE: the offer's words appear in ONE message of the
+  wave; later messages refer to it in a few new words ("that offer", "the extra hands"); never""",
      """A FACT LEADS TO THE NEXT STEP: the sentence after the fact says what it costs them and what we would do about
   it. Never a fact that only sits there next to a stock offer. THE OFFER ONCE PER WAVE: later messages refer to it in a few new
   words; never"""),
-    ("""- Our role: "the behind-the-scenes Google Ads and SEO team for agencies, under your name"; "white-label" may be used instead (the
-  approach is a good place), never both words in one message.
+    ("""- Our role: in the words given with message 1 (rotated across the campaign, so each chain says it differently); never add
+  "behind-the-scenes", "white-label" or "under your name" when those are not the words given.
 - Agency proof only VAGUE: "we already work behind a few agencies". No numbers, countries, durations or partner names.""",
      """- Our role: we would run their Google Ads or SEO, or fix the site, for them (never "white-label", "behind the scenes" or "under
   your name": that is the agency line). The proof is the matching case of ours named above; no numbers, countries, durations or
@@ -1602,12 +1678,13 @@ def _style_rules_agency(sender: str) -> str:
 - ONE delivery detail per message at most; the time zone line, "we already work behind a few agencies" and the pilot audit at most
   once per wave.
 - (P9, code checks every one) A FACT LEADS TO THE OFFER: each fact comes with its BRIDGE (a client of theirs in X -> help on accounts
-  like that; a hire -> capacity; a launch or growth -> more work); the sentence after the fact uses it. Never a fact that only sits
-  there next to a stock offer. THE OFFER ONCE PER WAVE: "behind-the-scenes", "white-label" and "under your name" appear in ONE
-  message of the wave; later messages refer to it in a few new words ("that offer", "the extra hands"); never the same sentence of
+  like that; a hire -> help while they hire; a launch or a new client -> help on that client); the sentence after the fact uses it.
+  Never a fact that only sits there next to a stock offer. THE OFFER ONCE PER WAVE: the offer's words appear in ONE message of the
+  wave; later messages refer to it in a few new words ("that offer", "the extra hands"); never the same sentence of
   6+ words twice in a wave. NO STUTTER: never two sentences in a row with the same
   subject, verb and service ("We've run Google Ads for X. We ran Google Ads for Y."). ONE CALL TO ACTION per message: a question OR
-  an ask ("Send us one account ..."), never both; the case sentence comes before it. Email 2: at most 5 short paragraphs.
+  an ask, never both; the case sentence comes before it. An ask is an OFFER from us ("happy to scope one account ..."), never a
+  command ("Send us ...", "Start with ...", "Pick one ..."). Email 2: at most 5 short paragraphs.
 {P10_BULLET}
 - A case result is said as a person says it: "We ran Google Ads for <words>; conversions grew 85%." A whole number, never two
   decimals; above 300% "about Nx". Use the CASE sentence you are given word for word.
@@ -1618,8 +1695,8 @@ def _style_rules_agency(sender: str) -> str:
 {_style_models()}
 - Contractions always (we're, it's, don't, we've). "I" for the observation and the question, "we" for IT Force.
 - Never label the reader ("agency owners", "decision makers"); write to one person. Never ask for a call or a meeting.
-- Our role: "the behind-the-scenes Google Ads and SEO team for agencies, under your name"; "white-label" may be used instead (the
-  approach is a good place), never both words in one message.
+- Our role: in the words given with message 1 (rotated across the campaign, so each chain says it differently); never add
+  "behind-the-scenes", "white-label" or "under your name" when those are not the words given.
 - Agency proof only VAGUE: "we already work behind a few agencies". No numbers, countries, durations or partner names.
 - The case line ("<case title>: <link>") is added by code UNDER the message; never point at it ("below", "Here's a similar project
   of ours", "Below is one close to ...", a line ending with a colon) and never write the link.

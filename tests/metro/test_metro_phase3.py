@@ -402,8 +402,8 @@ def chain_model(bad=False):
                 out.append({"job": "hook", "subject": "Google Ads for your dental clients", "body": body})
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
-                    f"Hi {first},\n\n{leadins[1]} you're hiring a PPC Specialist.\n\n"     # P10: the proof, one call to action
-                    f"Send us one client you'd like a hand with and we'll scope it.\n\nArtem")})
+                    f"Hi {first},\n\n{leadins[1]} you're hiring a PPC Specialist. Dental clients like yours are where we've done this.\n\n"     # P10: the proof, one call to action; P12 E2: the bridge
+                    f"Happy to scope one client you'd like a hand with, if you send it over.\n\nArtem")})
             elif j == "value":
                 out.append({"job": "value", "subject": "Google Ads for dental clinics", "body": (
                     f"Hi {first},\n\nLast note from me. If one of your dental clinics ever needs Google Ads hands, just reply here.\n\nArtem")})

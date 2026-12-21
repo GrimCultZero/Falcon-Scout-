@@ -367,7 +367,7 @@ with S() as s:
 HOME_MAILS = {"hook": mail("Noticed your client logos include three roofers and two HVAC companies.", "We can take that Google Ads work on under your name.",
                            "Who looks after ads for them today?", first="Brad"),   # P10: code drops the question and puts the ending
               "approach": mail("The plumbing company in your case studies is the kind of account we'd work on.", f"We ran Google Ads for {C[link_id]['description']}.",
-                               "Send us one client and we'll scope it.", first="Brad"),   # P9: one call to action
+                               "Happy to scope one client account, if you send it over.", first="Brad"),   # P9: one call to action (P12: an offer)
               "value": mail("You hired a paid media lead in October.", "If one of your accounts ever needs more hours than the team has, I'm happy to look at it with you.", first="Brad")}
 with S() as s:
     r = ch.write_chain(s, s.get(mdb.MetroLead, brad), s.get(mdb.MetroCampaign, AG), ask=model(HOME_MAILS, prompts))

@@ -90,25 +90,36 @@ def ending(i: int, *, service: str | None, with_case: bool = False) -> str:
 # Oleh's own example (18 Dec, Tim): "Last note from me on this. If a flight school account ever needs more Google Ads or SEO hands than
 # your team has, just reply here. Happy to help under Right Rudder's name." Each says plainly it is the last note, points back to the
 # offer in its own words (never "behind-the-scenes", "white-label", "when your team is full" or "we can take on"), one easy reply.
+# P12 Part E 1 (run 23: "Last note / Last one from me / Closing the loop" in 42 of 147 messages): ten wordings, each opening in
+# its own words, so no opening is in more than about one chain of six (the campaign rotates them, least used first).
 CLOSES = [
     "Last note from me on this. If {an_account} ever needs more {svc_or} hands than your team has, just reply here. Happy to help under {company_s} name.",
-    "Last note from me. If the {svc} work on {an_account} ever piles up, a one-line reply here is enough and we'll take it from there.",
-    "That's my last note on this. Should {an_account} ever need a hand with {svc}, just reply here and we'll pick it up under {company_s} name.",
+    "That's all from me on this. If the {svc} work on {an_account} ever piles up, a one-line reply here is enough and we'll take it from there.",
+    "I'll stop here after this one. Should {an_account} ever need a hand with {svc}, just reply here and we'll pick it up under {company_s} name.",
     "Closing the loop on my notes. If {company} ever has more {svc} work than hours, a short reply here is all it takes.",
-    "Last one from me. Whenever {an_account} could use extra {svc} help, reply here and we'll take a share of it.",
-    "I'll stop here after this one. If {niche_accounts} ever need more {svc} capacity, just reply and we'll take it from there.",
+    "This is my last email on it. Whenever {an_account} could use extra {svc} help, reply here and we'll take a share of it.",
+    "I won't keep filling your inbox. If {niche_accounts} ever need more {svc} capacity, just reply and we'll take it from there.",
+    "One last line from me. If {an_account} ever needs {svc} help you can't fit in, a reply here is enough.",
+    "I'll leave it here. Whenever {company} has {svc} work to spare, a short reply is all it takes.",
+    "Signing off on this thread. Should {niche_accounts} ever need extra {svc} help, just reply here.",
+    "That's my last message on this. If {an_account} ever needs a hand with {svc}, one line back is enough.",
 ]
 # with a second case of ours (Oleh, 18 Dec, Chris: "Last note from me: we also ran SEO for <a laser medicine and surgery clinic>,
 # close to your dental work. If an account ever needs extra hands, just reply here."), the case named plainly as evidence
 CLOSES_CASE = [
     "Last note from me. We also ran {svc} for {case}, close to {niche_work}. If an account ever needs extra hands, just reply here.",
-    "Last note from me on this. We've also done {svc} for {case}, not far from {niche_work}. If that work ever piles up, a reply here is enough.",
-    "That's my last note. We also ran {svc} for {case}, which sits close to {niche_work}. If a client account ever needs more hands, just reply here.",
+    "That's all from me on this. We've also done {svc} for {case}, not far from {niche_work}. If that work ever piles up, a reply here is enough.",
+    "I'll stop here after this one. We also ran {svc} for {case}, which sits close to {niche_work}. If a client account ever needs more hands, just reply here.",
     "Closing the loop on my notes. We also ran {svc} for {case}, near {niche_work}. A one-line reply is enough whenever you want help.",
-    "Last one from me. We've also run {svc} for {case}, close to {niche_work}. Whenever an account needs extra {svc} hands, reply here.",
-    "I'll stop here after this one. We also ran {svc} for {case}, not far from {niche_work}. If you ever want a hand with it, just reply.",
+    "This is my last email on it. We've also run {svc} for {case}, close to {niche_work}. Whenever an account needs extra {svc} hands, reply here.",
+    "I won't keep filling your inbox. We also ran {svc} for {case}, not far from {niche_work}. If you ever want a hand with it, just reply.",
+    "One last line from me. We've also done {svc} for {case}, close to {niche_work}. If an account ever needs more hands, a reply is enough.",
+    "I'll leave it here. We also ran {svc} for {case}, near {niche_work}. If that work ever piles up, a short reply is all it takes.",
+    "Signing off on this thread. We also ran {svc} for {case}, close to {niche_work}. If an account ever needs extra hands, just reply here.",
+    "That's my last message on this. We've also run {svc} for {case}, not far from {niche_work}. One line back is enough whenever you want help.",
 ]
-CLOSE_OPEN_RX = re.compile(r"\b(?:last note|last one from me|closing the loop|i'll stop here|that's my last)\b", re.I)
+CLOSE_OPEN_RX = re.compile(r"\b(?:last note|last one from me|closing the loop|i'll stop here|that's my last|that's all from me|last email|"
+                           r"filling your inbox|last line|i'll leave it here|signing off|last message)\b", re.I)
 
 
 def close(i: int, *, service: str | None, niche: str | None, company: str, case_words: str | None = None) -> str:

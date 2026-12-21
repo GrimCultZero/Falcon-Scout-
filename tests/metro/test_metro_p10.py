@@ -506,7 +506,7 @@ check("weak_fact" in {f["rule"] for f in res["by_step"][1]} and "weak_fact" in {
 check(all(not claims.FRAMING.search(x) for x in en.CLOSES + en.CLOSES_CASE), "H1: no close wording announces a thought")
 for fr in ("A quick idea", "One more thing", "A quick tip", "Something I noticed"):
     check("framing" in rules(mail(f"{fr} on your clients.", "If an account ever needs a hand, just reply here."), job="value"), f"H1: '{fr}' is caught")
-check(ch.CHECKS_VERSION == 5, "CHECKS_VERSION 5: every stored chain is checked again by the P10 rules at the next start")
+check(ch.CHECKS_VERSION >= 5, "CHECKS_VERSION 5+: every stored chain is checked again by the P10 rules at the next start (P12: 6)")
 
 print("\n" + ("ALL PASS" if not bad else f"{bad} FAILED"))
 sys.exit(1 if bad else 0)

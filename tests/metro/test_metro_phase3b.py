@@ -286,7 +286,11 @@ check("thanks for connecting" not in intro.lower() and "?" not in intro and intr
 pointer = w.build_pointer(first="Ann", subject="A Google Ads tip for dental clients", company="Bright Pixel")["text"]
 check("a Google Ads tip for dental clients" in pointer and "buried" in pointer, "the pointer is built by code, its topic from the value email's subject")
 hook_t = next(t for t in v["touches"] if t["job"] == "hook")
-check(hook_t["subject"] == "Google Ads for Bright Pixel clients", f"the subject: sentence case, proper nouns kept ({hook_t['subject']})")
+# P12 Part E 1: an agency subject is hand-written and set by code (rotated across the campaign); sentence case, the name kept
+_subjects = {w.subject_case(w.subject_text(w.SUBJECTS_HOOK, i, service=sv, niche_words=nw, company="Bright Pixel"), {"Bright Pixel"})
+             for i in range(len(w.SUBJECTS_HOOK)) for sv in ("ppc", "seo", None) for nw in (None, "dental", "food and drink", "home services")}
+check(hook_t["subject"] in _subjects and ("Bright Pixel" in hook_t["subject"] or "bright pixel" not in hook_t["subject"].lower()),
+      f"the subject: a hand-written one, sentence case, proper nouns kept ({hook_t['subject']})")
 check(hook_t["text"].endswith("\n\nArtem") and hook_t["text"].startswith("Hi Ann,"), "greeting and the 'Artem' sign-off")
 qs = [re.findall(r"[^.\n]*\?", t["text"])[-1].strip() for t in v["touches"] if t["channel"] == "email" and "?" in t["text"]]
 heads = [w.leadin_key(q) or q.split(" ")[0] for q in qs]

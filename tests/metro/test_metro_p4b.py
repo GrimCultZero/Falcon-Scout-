@@ -256,7 +256,7 @@ def stand_in(calls=None):
             elif j == "approach":
                 out.append({"job": "approach", "subject": None, "body": (
                     f"Hi {first},\n\nYour case study for a snack brand shows the kind of account we know.\n\n"
-                    f"Send us one client you'd like a hand with and we'll scope it.\n\nArtem")})   # P9: one call to action
+                    f"Happy to scope one client you'd like a hand with, if you send it over.\n\nArtem")})   # P9: one call to action
             elif j == "value":
                 out.append({"job": "value", "subject": "Food brands and search", "body": (       # P10: the close, no fact
                     f"Hi {first},\n\nLast note from me. If a food brand account ever needs Google Ads hands, just reply here.\n\nArtem")})

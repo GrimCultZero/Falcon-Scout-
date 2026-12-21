@@ -13,6 +13,9 @@ Pinned (Part A):
     read at once; a failed site is read again (browser user agent); the plain line; the run pauses at the limit too.
 Pinned (Part B): a hiring fact is used only when the role is Google Ads or SEO work and that is the wave's service; its message is
   about the role's service; the check flags a hiring fact that offers the other service ("hiring_service").
+Pinned (Part E): 8+ hand-made offer lines, asks, subjects, capacity words and closes, rotated across the CAMPAIGN (12 chains: no
+  wording more than twice), openers that sometimes start straight on the fact; Email 2's bridge to its case; the widened weak facts;
+  the non-sequiturs; a far case in Email 2; a company name is not a service word; an ask is an offer, never a command.
 Run: python tests/metro/test_metro_p12.py
 """
 import json
@@ -304,6 +307,150 @@ msg["body"] = msg["body"].replace("SEO work", "Google Ads work")
 fl = [f["rule"] for f in clm.check_message(msg, {"hooks": {7: hd}, "segment": "agency", "sender": "Artem"})]
 check("hiring_service" not in fl, f"the same hire offering Google Ads passes ({fl})")
 
+
+# ═════════════ Part E: the planning chat's scan of run 23 (48 chains, 147 messages) ═════════════
+from metro import caseid as cid                # noqa: E402
+from metro import endings as end               # noqa: E402
+from metro import writing as wr                # noqa: E402
+
+AG = {"segment": "agency", "sender": "Artem"}
+
+
+def rules_of(body, job="approach", channel="email", first="Gil", **kw):
+    t = {"step": 2, "job": job, "channel": channel, "body": f"Hi {first},\n\n{body}\n\nArtem" if channel == "email" else f"Hi {first},\n\n{body}",
+         "hook_ids": kw.pop("hook_ids", []), "segment": "agency", "case": kw.pop("case", None), "service": kw.pop("service", None)}
+    ctx = dict(AG, **kw)
+    return {f["rule"] for f in clm.check_message(t, ctx)}
+
+
+# E 1: 8+ hand-made wordings of each kind, rotated across the CAMPAIGN (least used first)
+check(len(wr.OFFER_LINES) >= 8 and len(wr.OFFER_HINTS) >= 8 and len(wr.SUBJECTS_HOOK) >= 8 and len(wr.SUBJECTS_CLOSE) >= 8
+      and len(wr.CAPACITY) >= 8 and len(end.CLOSES) >= 8 and len(end.CLOSES_CASE) >= 8,
+      "E1: 8+ hand-made offer lines, asks, subjects (both), capacity words and closes")
+bts = sum("behind-the-scenes" in x or "behind the scenes" in x for x in wr.OFFER_LINES)
+yn = sum("under your name" in x for x in wr.OFFER_LINES)
+check(bts <= 2 and yn <= 2, f"E1: 'behind-the-scenes' ({bts}) and 'under your name' ({yn}) are in at most 2 of the offer lines")
+check(sum("behind the scenes" in x or "behind-the-scenes" in x for x in wr.INTRO_AGENCY) <= 2, "E1: at most 2 intros say 'behind the scenes'")
+check(sum("when your team is full" in x for x in wr.CAPACITY) == 1, "E1: 'when your team is full' is one capacity wording of ten")
+opens = [x.split(".")[0].lower() for x in end.CLOSES]
+check(len(set(opens)) == len(opens) and sum(bool(__import__("re").search(r"last note|one from me|closing the loop", o)) for o in opens) <= 2,
+      f"E1: every close opens in its own words; 'last note / one from me / closing the loop' in at most 2 of {len(opens)}")
+check(all(end.CLOSE_OPEN_RX.search(end.close(i, service="seo", niche="dental", company="Acme")) for i in range(len(end.CLOSES)))
+      and all(end.CLOSE_OPEN_RX.search(end.close(i, service="seo", niche="dental", company="Acme", case_words="a dental clinic"))
+              for i in range(len(end.CLOSES_CASE))), "E1: every close still says plainly it is the last message (the check knows each)")
+subj = {wr.subject_text(wr.SUBJECTS_HOOK, i, service="seo", niche_words="dental", company="Acme").lower() for i in range(len(wr.SUBJECTS_HOOK))}
+check(len(subj) == len(wr.SUBJECTS_HOOK) and not any(x.startswith("google ads and seo for") for x in subj),
+      f"E1: the hook subjects are all different and none is 'Google Ads and SEO for <X> clients' ({sorted(subj)[:3]})")
+check(wr.subject_text(wr.SUBJECTS_HOOK, 0, service="ppc", niche_words="law firm", company="Acme") == "Google Ads help for your law firm clients"
+      and wr.subject_text(wr.SUBJECTS_HOOK, 0, service=None, niche_words=None, company="Acme") == "Google Ads and SEO help for your clients",
+      "E1: a subject names the one service and the client niche (or 'your clients')")
+check(0 in wr.agency_openers("case_study") and wr.OPENERS[0] == "", "E1: 'open straight on the fact' is an opener for every kind")
+# the rotation itself: a campaign of 12 chains, each picking the least-used wordings of the others
+with Session(eng) as s:
+    camp = mdb.MetroCampaign(name="Agencies E1", type="agency")
+    s.add(camp)
+    s.flush()
+    picks = []
+    for i in range(12):
+        ld = mdb.MetroLead(campaign_id=camp.id, full_name=f"Lead {i}", first_name=f"L{i}", company_name=f"Co {i}")
+        s.add(ld)
+        s.flush()
+        fh = {"hook": H("case_study", "A case study for a dental clinic"), "approach": H("clients_niche", "Their clients are dentists")}
+        v = chm.choose_variants(s, ld, "agency", {"steps": []}, ld.id, fact_for=fh)
+        ld.chain_json = json.dumps({"variants": v})
+        s.flush()
+        picks.append(v)
+    s.rollback()
+from collections import Counter                # noqa: E402
+for key in ("offer", "ask", "subject_hook", "subject_close", "capacity", "close_li", "close_email"):
+    c = Counter(v[key] for v in picks)
+    check(max(c.values()) <= 2, f"E1: over 12 chains no {key} wording is used more than twice (about 1 of 6) {dict(c)}")
+c = Counter(wr.OPENERS[v[k]] for v in picks for k in ("leadin_hook", "leadin_approach"))
+check(c[""] >= 4 and max(n for o, n in c.items() if o) <= 6, f"E1: openers vary across the campaign, some straight on the fact {dict(c)}")
+check(all(v["leadin_hook"] == 0 or v["leadin_approach"] == 0 or wr.OPENERS[v["leadin_hook"]].split()[0] != wr.OPENERS[v["leadin_approach"]].split()[0]
+          for v in picks), "E1: never the same opener word twice in one wave")
+check(chm.bridge_text(H("clients_niche", "x"), "seo", 1) == "the clients you work for: help on SEO for clients like those, on the months the work piles up",
+      "E1: the bridge carries the campaign's capacity wording")
+
+# E 2: Email 2 ties the fact to the case
+DENT = {"id": 901, "title": "Dental clinic SEO", "description": "a dental clinic in Toronto", "sectors": ["dental"], "services": ["seo"],
+        "industry_tags": ["dental"], "results": [], "url": "https://itforce.example/case/dental"}
+words = cid.wording(DENT)
+cs = cid.case_sentence(DENT, "seo")
+loose = rules_of(f"Read that you share AI strategies in a weekly newsletter.\n\n{cs}\n\nHappy to scope one account you're stretched on, if you send it over.",
+                 case=DENT, niche="dental", client_niches=["dental"], service="seo")
+check("case_bridge" in loose and "weak_fact" in loose, f"E2/E3: Bernie's shape (newsletter, then a case) is caught ({sorted(loose)})")
+tied = rules_of(f"Saw that First Foundation is a dental group you work with.\n\nClients like First Foundation are where we've done this. {cs}\n\n"
+                "Happy to scope one account you're stretched on, if you send it over.", case=DENT, niche="dental", client_niches=["dental"], service="seo")
+check("case_bridge" not in tied, f"E2: one bridge sentence ties the fact to the case ({sorted(tied)})")
+same = rules_of(f"Saw you've done SEO for a family dental practice.\n\n{cs}\n\nHappy to scope one account you're stretched on, if you send it over.",
+                case=DENT, niche="dental", client_niches=["dental"], service="seo")
+check("case_bridge" not in same, f"E2: a fact in the case's own niche ties by itself (Oleh's Eric shape) ({sorted(same)})")
+
+# E 3: weak facts
+for f_, why in (("your expertise spans business strategy, branding, web design, SEO and paid online marketing", "service list"),
+                ("You lead a media-agnostic approach to client campaigns", "generic method"),
+                ("A certified LinkedIn and social media marketer with over 10 years", "generic bio"),
+                ("You share AI strategies in a weekly newsletter", "no tie"),
+                ("Named among the Top 10 PPC agencies of 2022", "award over 24 months"),
+                ("Listed in the Most Inspiring Women Leaders of 2021", "award over 24 months"),
+                ("Offers branding, web design, social media marketing and SEO", "a plain list of services")):
+    check(clm.weak_reason(f_) and clm.is_weak_fact({"kind": "founder_background", "fact": f_})
+          and chm.no_bridge_reason({"kind": "founder_background", "fact": f_}, "agency"), f"E3: weak ({why}): {f_}")
+from datetime import date                      # noqa: E402
+check(clm.stale_honour("Named a Top 10 agency of 2025", date(2026, 12, 21)) is None
+      and clm.stale_honour("Named a Top 10 agency of 2024", date(2026, 12, 21)), "E3: an honour of 2025 is fresh, 2024 is stale (24 months)")
+for f_ in ("Their client logos include Midtown Dental and Elite Smiles", "They are hiring a PPC Specialist",
+           "Their case study shows SEO for a regional HVAC company", "They launched a new site for Bayside Orthodontics in 2026"):
+    check(not clm.weak_reason(f_), f"E3: a real fact still passes: {f_}")
+check("weak_fact" in rules_of("Your expertise spans business strategy, branding, web design, SEO and paid online marketing.", job="hook"),
+      "E3: a message that opens on a service list is flagged")
+
+# E 4: non-sequitur bridges
+for bad_ in ("You know that work well, so we can take on part of it.", "You know how beauty brands sell, so we can take that work on.",
+             "You know your clients' work from the inside.", "More work tends to follow that.", "That usually means more work for your team."):
+    check("non_sequitur" in rules_of(bad_, job="hook"), f"E4: caught: {bad_}")
+check("non_sequitur" not in rules_of("Saw that your client logos include dental practices.", job="hook"), "E4: a plain fact passes")
+_br = [__import__("re").sub(r"\(never[^)]*\)", "", v) for v in chm.AGENCY_BRIDGE.values()]
+check(all("you know" not in v and "more work coming" not in v and "from the inside" not in v for v in _br),
+      "E4: no bridge given to the model says 'you know', 'more work coming' or 'from the inside'")
+
+# E 5: case fit for Email 2
+TRUCK = {"id": 902, "title": "Food truck builder", "description": "a food truck builder in California", "sectors": [],
+         "industry_tags": ["Manufacturing", "Automotive"], "services": ["ppc"], "results": [], "url": "https://itforce.example/case/truck"}
+PUB = {"id": 903, "title": "Irish pub", "description": "an Irish pub in Switzerland", "sectors": ["restaurants / hospitality"], "services": ["ppc"],
+       "industry_tags": [], "results": [], "url": "https://itforce.example/case/pub"}
+check(not cid.fits(PUB, "travel", "ppc", strict=True)[0], "E5: an Irish pub is too far as proof for a hotel / travel agency")
+secs = cid.case_sectors(TRUCK)
+for n in ("automotive", "manufacturing"):
+    if secs[:1] != [n]:
+        check(not cid.fits(TRUCK, n, "ppc", strict=True)[0], f"E5: the food truck builder (main sector {secs[:1]}) is too far for {n} in Email 2")
+check(cid.fits(DENT, "dental", "seo", strict=True)[0], "E5: a case whose main sector is their clients' niche fits")
+check(cid.pick_case([PUB], {903: "pub"}, "travel", "ppc", strict=True) is None, "E5: no case is better than a far one (pick_case)")
+far = rules_of(f"Saw that you run Google Ads for boutique hotels.\n\nClients like those are where we've done this. {cid.case_sentence(PUB, 'ppc')}\n\n"
+               "Happy to scope one account you're stretched on, if you send it over.", case=PUB, niche="travel", client_niches=["travel"], service="ppc")
+check("case_far" in far, f"E5: a far case in Email 2 is flagged ({sorted(far)})")
+
+# E 6: a company's name is never a service word
+r6 = rules_of("Saw that PPC Ninja runs SEO for dental practices.\n\nWe can take on SEO for practices like those, while your own people stay on "
+              "the bigger accounts.", job="hook", company="PPC Ninja", niche="dental", client_niches=["dental"])
+check("two_services" not in r6, f"E6: 'PPC Ninja' (their name) does not make a second service ({sorted(r6)})")
+r6b = rules_of("Saw that your team runs PPC for dental practices.\n\nWe can take on SEO for practices like those.", job="hook",
+               company="Acme", niche="dental", client_niches=["dental"])
+check("two_services" in r6b, f"E6: two real services are still caught ({sorted(r6b)})")
+check(clm.without_names("Saw that Big SEO Group works with PPC Ninja.", {"company": "PPC Ninja", "proper": {"Big SEO Group", "PPC"}})
+      .count("SEO") == 0 and "PPC" not in clm.without_names("x PPC Ninja's work", {"company": "PPC Ninja"}), "E6: their name and a client's name are left out")
+
+# E 7: an ask is an offer, never a command
+check("command_ask" in rules_of("Saw that you serve dental practices.\n\nStart with a free pilot audit on one of your accounts."),
+      "E7: Gil's 'Start with a free pilot audit on one of your accounts.' is caught")
+check("command_ask" in rules_of("Saw that you serve dental practices.\n\nSend us one account you're stretched on and we'll scope it."),
+      "E7: 'Send us one account ...' is caught")
+check(not any(clm.COMMAND_ASK.search(x) for x in wr.OFFER_HINTS) and all(clm.is_cta(x[0].upper() + x[1:] + ".") for x in wr.OFFER_HINTS),
+      "E7: every ask given to the model is an offer, and the check still sees it as the one call to action")
+ok7 = rules_of("Saw that you serve dental practices.\n\nHappy to start with a free pilot audit on one account.")
+check("command_ask" not in ok7, f"E7: 'happy to start with a free pilot audit on one account' passes ({sorted(ok7)})")
+check(chm.CHECKS_VERSION == 6, "the checks version is 6, so every stored chain is checked again at the next start")
 print()
 print("ALL PASSED" if bad == 0 else f"{bad} FAILED")
 sys.exit(1 if bad else 0)
