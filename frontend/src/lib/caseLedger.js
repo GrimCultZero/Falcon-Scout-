@@ -317,12 +317,20 @@ const _CHRONO_STALE_RES = [
   /,?\s*(?:on\s+)?(?:EUR|€)\s?4[.,]?83\s?k\s+(?:a\s+month\s+in\s+ad\s+spend|monthly(?:\s+ad)?\s+spend|(?:in\s+)?(?:monthly\s+)?ad\s+spend(?:\s+a\s+month)?)/gi,
 ]
 const _AUDIT300_RE = /\$\s?300\b(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)\b|monthly|(?:in\s+)?(?:ad\s+)?(?:spend|budget)))(?=[^.\n]{0,60}\baudit)|(?<=\baudit\b[^.\n]{0,60})\$\s?300\b(?!\s*(?:\/|per\b|a\s+(?:mo|month|day|week)\b|monthly|(?:in\s+)?(?:ad\s+)?(?:spend|budget)))/gi
+// Task 23.8 (owner, 2026-12-21): "Top Map Pack in 70+ cities" is not on the case record (72 city pages, 67 keywords in the
+// top 3, no Map Pack rankings). Wherever Artem claims it, the Golden State Trailers facts stand instead.
+export const GST_LOCAL_FACT = 'SEO geo-expansion with 72 state/city landing pages, +350% organic traffic and 67 keywords in the Top 3 (Golden State Trailers)'
+const _MAP_PACK_CLAIM_RES = [
+  /\ba\s+programmatic\s+local\s+SEO\s+rollout\s+that\s+pushed\s+a\s+multi[\s-]location\s+brand\s+into\s+the\s+top\s+of\s+the\s+map\s+pack\s+across\s+7\d\s?\+?\s+(?:US\s+)?cities\b/gi,
+  /\b(?:(?:city[\s-]silo\s*\/\s*)?(?:top|#1|ranked|ranking|rankings)\s+(?:of\s+|in\s+|at\s+)?(?:the\s+)?(?:google\s+)?map[\s-]?pack|(?:city[\s-]silo\s*\/\s*)?map[\s-]?pack(?:\s+(?:rankings?|positions?|presence))?)\s+(?:in|across|for|over)\s+(?:over\s+|more\s+than\s+)?7\d\s?\+?\s+(?:(?:US|U\.S\.|different)\s+)?cities\b/gi,
+]
 export function scrubStaleFacts(text) {
   let t = scrubRetiredCases(text)
   if (!t) return t
   t = t.replace(_DERMA_MISQUOTE_RE, DERMA_REAL_USERS_LINE)
   for (const re of _CHRONO_STALE_RES) t = t.replace(re, '')
   t = t.replace(_AUDIT300_RE, '$150')
+  for (const re of _MAP_PACK_CLAIM_RES) t = t.replace(re, GST_LOCAL_FACT)   // 23.8
   t = t.replace(/[^.!?\n]*\bfridge\s*fix\b[^.!?\n]*/gi,
     s => s.replace(/\bbooked\s+jobs\b/gi, 'conversions').replace(/\bbooked\s+job\b/gi, 'conversion')
       .replace(/\bqualified\s+leads\b/gi, 'conversions').replace(/\bqualified\s+lead\b/gi, 'conversion'))

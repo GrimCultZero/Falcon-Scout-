@@ -93,7 +93,7 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   // (still strictly BEFORE the CTA insert, so none of them can remove it — the
   // ORDER is what this test actually checks; the distance is a loose proxy
   // that will keep growing as more deterministic fixes land here).
-  assert(chainAt !== -1 && ctaAt > chainAt && ctaAt - chainAt < 6000, 'the insert runs after the strip chain (plus the deterministic lack/years/case-claim strips and ensure-inserts), so none of them can remove it');
+  assert(chainAt !== -1 && ctaAt > chainAt && ctaAt - chainAt < 7000, 'the insert runs after the strip chain (plus the deterministic lack/years/case-claim strips and ensure-inserts), so none of them can remove it');
   assert(/_recordViolations\('generator', job\?\.id, \['auditCtaAutoInserted'\]\)/.test(src), '…and is recorded as auditCtaAutoInserted');
   // _newAccountNote (2026-10-07) sits between them: it is RUNNING ACCOUNT's mirror
   // image for a from-scratch build, and the two are mutually exclusive by gate.

@@ -13,6 +13,7 @@
 
 import { casesMentioned, CASE_BY_ID } from './caseLedger.js'
 import { postingIsBuildNoAudit, intentBlocksAudit } from './lettersV2.js'
+import { stripNotAgencyClaims } from './letterCleanup.js'
 
 // ── call offers ──────────────────────────────────────────────────────────────
 // Offer shapes only. A bare "call" is nearly always a phone-call CONVERSION in
@@ -941,9 +942,28 @@ export function postingRequiredOpener(text) {
 // Acronyms that can genuinely start a letter are not code words.
 const _CODE_WORD_LINE_RE = /^[ \t]*["“]?([A-Z][A-Z0-9&'-]{2,}(?:[ \t]+[A-Z][A-Z0-9&'-]+){0,2})["”]?[.!:]?[ \t]*(?:\n|$)/
 const _NOT_A_CODE_WORD = new Set(['SEO', 'PPC', 'GA4', 'GTM', 'CPA', 'CPC', 'CPL', 'ROAS', 'PMAX', 'AED', 'USD', 'B2B', 'B2C', 'SAAS', 'YMYL', 'LSA', 'GBP', 'CRO', 'HVAC', 'DTC', 'D2C', 'SKU', 'API', 'CRM', 'ROI', 'KPI', 'GSC', 'NAP', 'AEO', 'CTR', 'CTA', 'FAQ', 'USA'])
-export function stripUnrequestedOpenerWord(text, requiredPhrase) {
+// Task 23.3 (owner, 2026-12-21): a one-word or short label line at the top ("Lifecycle", "Finance", the posting's own
+// category) goes too, but ONLY when this posting asked for no opening word. (Generations 132 / 134 / 135 began
+// "Lifecycle" and "FINANCE" because their postings asked for exactly that word: those lines are kept.)
+const _LABEL_WORDS = new Set(('lifecycle finance fintech seo aeo geo ppc ads audit launch analytics tracking marketing ecommerce e-commerce retail healthcare health medical ' +
+  'biopharma pharma legal education travel hospitality automotive construction manufacturing technology software saas b2b b2c wordpress shopify woocommerce opencart ' +
+  'webdev development design content regulated agency local general other beauty fashion realestate insurance nonprofit logistics consulting services').split(' '))
+const _GREETING_RE = /^(?:hi|hello|hey|dear|greetings|good\s+(?:morning|afternoon|evening|day)|thanks|thank\s+you)\b/i
+function _isLabelLine(line, labels) {
+  const l = line.trim().replace(/^[*_"“]+|[*_"”:]+$/g, '').trim()
+  if (!l || /[.!?,;]/.test(l) || _GREETING_RE.test(l) || /^artem\b/i.test(l)) return false
+  const words = l.split(/\s+/)
+  if (words.length > 4) return false
+  const low = l.toLowerCase()
+  if ((labels || []).some(x => String(x || '').trim().toLowerCase() === low)) return true
+  return (words.length === 1 || l === l.toUpperCase()) && words.every(w => /^(?:&|\/|and|-)$/i.test(w) || _LABEL_WORDS.has(w.toLowerCase()))
+}
+/** `ctx.requested`: the posting asks for something at the top (a word, or an answer); `ctx.labels`: its category / skills. */
+export function stripUnrequestedOpenerWord(text, requiredPhrase, ctx = {}) {
   const src = String(text || '')
-  if (requiredPhrase) return { text: src, removed: null }
+  if (requiredPhrase || ctx.requested) return { text: src, removed: null }
+  const first = src.match(/^\s*([^\n]+)\n[ \t]*\n\s*(?=\S)/)
+  if (first && _isLabelLine(first[1], ctx.labels)) return { text: src.slice(first[0].length), removed: first[1].trim() }
   const lead = src.match(/^\s*/)[0].length
   const m = src.slice(lead).match(_CODE_WORD_LINE_RE)
   if (!m || _NOT_A_CODE_WORD.has(m[1])) return { text: src, removed: null }
@@ -1214,8 +1234,13 @@ export function stripAdmissions(text) {
       for (let i = 0; i < pieces.length; i++) {
         const s = pieces[i].text
         if (!isAdmissionClause(s)) continue
+        // Task 23.6 (generation 132): "1. <the client's question>: I haven't worked with X, but my closest match is Y".
+        // The label is not part of the admission: it stays, and only the text after it is split into clauses.
+        const _lab = (s.match(/^[^:]{1,300}:(?:\*\*)?\s+(?=\S)/) || [''])[0]
+        const label = _lab && !isAdmissionClause(_lab) && isAdmissionClause(s.slice(_lab.length)) ? _lab : ''
+        const own = s.slice(label.length)
         // split into clauses; keep the ones that do not admit anything
-        const parts = s.split(_CLAUSE_SPLIT_RE)             // [clause, sep, clause, sep, ...]
+        const parts = own.split(_CLAUSE_SPLIT_RE)             // [clause, sep, clause, sep, ...]
         const clauses = parts.filter((_, k) => k % 2 === 0)
         const kept = clauses.filter(c => !isAdmissionClause(c))
         touched = true
@@ -1223,11 +1248,16 @@ export function stripAdmissions(text) {
           let next = kept.map(c => c.trim().replace(/^[,;\s—–-]+/, '')).join(', ').replace(/[,;\s]+$/, '')
           // a sentence that ended in ':' (a lead-in to a list) keeps it; one that ended in . ! ? keeps that
           if (!/[.!?:]$/.test(next)) next += (s.trim().match(/[.!?:]+$/) || ['.'])[0]
-          next = _capFirst(next)
+          next = label + _capFirst(next)
           rewritten.push({ from: s.trim(), to: next })
           pieces[i] = { text: next, sep: pieces[i].sep }
         } else {
-          removed.push(s.trim())
+          removed.push(own.trim())
+          if (label) {   // the label moves to the next sentence of the answer
+            if (pieces[i + 1]) { pieces[i + 1] = { text: label + _capFirst(pieces[i + 1].text.replace(_LEAD_IN_RE, '')), sep: pieces[i + 1].sep }; pieces.splice(i, 1); i-- }
+            else { pieces.splice(i, 1); i-- }
+            continue
+          }
           // a lead-in left on the NEXT sentence ("That said, ...") goes with it
           if (pieces[i + 1]) pieces[i + 1] = { text: _capFirst(pieces[i + 1].text.replace(_LEAD_IN_RE, '')), sep: pieces[i + 1].sep }
           if (i === pieces.length - 1 && i > 0) pieces[i - 1] = { text: pieces[i - 1].text, sep: '' }
@@ -1609,6 +1639,11 @@ export function insertBeforeSignature(text, addition) {
 // medical aesthetics: +1,861%..." -- the exact repair the owner specified.
 const DOUBLE_PAREN_ORPHAN_RE = /\):\s*\(([^()]+)\):/g
 
+const _CASE_LABEL_SRC = String.raw`(\((?:[^()\n]*,\s*)?(?:case\s+study\s+)?attached\s+(?:as\s+(?:a\s+)?[Pp][Dd][Ff]|in\s+(?:the\s+)?profile\s+highlights?)\))`
+export const LABEL_VERBS = '(?:is|was|are|were|has|had|shows?|showed|reached|went|grew|rose|saw|got|gained|proves?|covers?|came|dropped|moved)'
+const LABEL_COLON_COMMA_RE = new RegExp(`${_CASE_LABEL_SRC}\\s*:\\s*,\\s*`, 'gi')
+const LABEL_COLON_VERB_RE = new RegExp(`${_CASE_LABEL_SRC}\\s*:\\s*(?=${LABEL_VERBS}\\b)`, 'g')
+
 /** Merge a "): (CLAUSE):" orphan into "), CLAUSE:" wherever it appears. */
 export function repairDoubleParenOrphan(text) {
   const src = String(text || '')
@@ -1616,8 +1651,19 @@ export function repairDoubleParenOrphan(text) {
   const cleaned = src.replace(DOUBLE_PAREN_ORPHAN_RE, (m, clause) => {
     repaired.push(m)
     return `), ${clause.trim()}:`
-  })
+  // Task 23.4: a case label's colon in front of a comma or a verb ("(attached in profile highlights):, a US ...",
+  // "(attached as PDF): is a YMYL ...")
+  }).replace(LABEL_COLON_COMMA_RE, (m, label) => { repaired.push(m); return `${label}, ` })
+    .replace(LABEL_COLON_VERB_RE, (m, label) => { repaired.push(m); return `${label} ` })
   return { text: repaired.length ? cleaned : src, repaired }
+}
+
+/** Task 23.6: a repair-call answer never went through the letter's strips; the ones that matter run here. */
+export function cleanInsertedAnswer(answer) {
+  const t = repairDoubleParenOrphan(stripNotAgencyClaims(stripAdmissions(answer).text).text).text.trim()
+  if ((t.match(/[A-Za-z]{2,}/g) || []).length < 4) return ''   // nothing left but the number
+  // "1. <question>.: answer": the client's question echoed as a label with its own full stop
+  return t.replace(/^(\s*\d{1,2}[.)]\s+[^:\n]*?)[.?!]:\s+/, '$1: ')
 }
 
 // ── Task 7.5 (owner, 2026-11-23, job 25615): record-only deliverable checks ──
@@ -1674,11 +1720,11 @@ const _AUDIT_SAMPLE_MENTION_RE = new RegExp(_AUDIT_ATTACH_MENTION_SRC, 'i')
  * generation prompt — pass them through so this check and the prompt can
  * never disagree about what the job asked for.
  */
-export function wrongDeliverableForScope(text, { wantsOngoingWork = false, isAuditJob = false } = {}) {
+export function wrongDeliverableForScope(text, { wantsOngoingWork = false, isAuditJob = false, asksPlan = true } = {}) {
   const src = String(text || '')
   const hasPlanMention = _PLAN_MENTION_RE.test(src)
   const hasAuditSampleMention = _AUDIT_SAMPLE_MENTION_RE.test(src)
   if (hasPlanMention && isAuditJob && !wantsOngoingWork) return 'plan-on-audit-only'
-  if (hasAuditSampleMention && !isAuditJob && wantsOngoingWork) return 'audit-on-growth-retainer'
+  if (hasAuditSampleMention && !isAuditJob && wantsOngoingWork && asksPlan) return 'audit-on-growth-retainer'   // 23.6: the plan is owed only when the posting asks for one
   return null
 }

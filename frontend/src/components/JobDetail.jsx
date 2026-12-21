@@ -13,7 +13,7 @@ import { expandCasePlaceholders, CASE_LEDGER, CASE_BY_ID, renderCaseLine, render
 import { groundingCheck } from '../lib/groundingCheck'
 // Owner rules made certain rather than re-asked of the model (2026-09-24):
 // no call offers, and an offered audit always mentions its sample.
-import { stripCallOffers, findCallOffers, ensureAuditSampleMention, ALREADY_AUDITED_RE, postingAsksForTimeline, findRequestedExample, letterGivesExample, findAuditCaseAsk, isAuditSampleEntry, findOffLedgerSeoPrices, draftAttachesAuditSample, caseStudiesCrammed, blankNegatedLaunch, postingAsksForWhiteLabel, findWhiteLabelPitch, findUnsolicitedLogistics, postingDeclinesAudit, postingNamesGoogleAndMeta, letterCoversMeta, postingHasRunningAccount, ensureRunningAccountAuditCta, ONGOING_SIGNAL_RE, AUDIT_ONLY_NO_ONGOING_RE, ensureAuditOfferLeads, letterHasCaseStudy, digitBombOpenerMiss, postingRequiredOpener, stripUnrequestedOpenerWord, dropPastLetterCodeWord, findOffStandardOngoingFee, stripPlaceholders, stripAdmissions, timingViolationSentences, stripOffStandardYearsClaim, stripVapeNearLocalSeo, stripUnledgeredCaseQualifiers, vapeFabricationSentences, hasOrphanPunctuation, ensureExperienceYearsStated, stripRecordLeakSentences, stripResultsComingSentences, repairDoubleParenOrphan, offerMissingBeforeAttachment, duplicateAttachment, wrongDeliverableForScope } from '../lib/letterGuards'
+import { stripCallOffers, findCallOffers, ensureAuditSampleMention, ALREADY_AUDITED_RE, postingAsksForTimeline, findRequestedExample, letterGivesExample, findAuditCaseAsk, isAuditSampleEntry, findOffLedgerSeoPrices, draftAttachesAuditSample, caseStudiesCrammed, blankNegatedLaunch, postingAsksForWhiteLabel, findWhiteLabelPitch, findUnsolicitedLogistics, postingDeclinesAudit, postingNamesGoogleAndMeta, letterCoversMeta, postingHasRunningAccount, ensureRunningAccountAuditCta, ONGOING_SIGNAL_RE, AUDIT_ONLY_NO_ONGOING_RE, ensureAuditOfferLeads, letterHasCaseStudy, digitBombOpenerMiss, postingRequiredOpener, stripUnrequestedOpenerWord, dropPastLetterCodeWord, findOffStandardOngoingFee, stripPlaceholders, stripAdmissions, timingViolationSentences, stripOffStandardYearsClaim, stripVapeNearLocalSeo, stripUnledgeredCaseQualifiers, vapeFabricationSentences, hasOrphanPunctuation, ensureExperienceYearsStated, stripRecordLeakSentences, stripResultsComingSentences, repairDoubleParenOrphan, LABEL_VERBS, cleanInsertedAnswer, offerMissingBeforeAttachment, duplicateAttachment, wrongDeliverableForScope } from '../lib/letterGuards'
 import { screeningFromJob, screeningPromptBlock, missingFactsNote, screeningCoverage, ensureLocalSeoResultsAnswer, ensurePricingFigureWhenAsked, insertNumberedAnswers } from '../lib/screeningQuestions'
 import { findAutoBomb, directMatchCaseIds } from '../lib/digitBombMatch'
 import { SONNET_MODEL, HAIKU_MODEL } from '../lib/models'
@@ -22,6 +22,7 @@ import { applyLiveSessionGuard } from '../lib/liveSession'
 import { runJobAnalysis, analysisSaveBody } from '../lib/analyseJob'
 import { bidWarning, CATCH_UP_SOURCE } from '../lib/catchUpScan'
 import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC } from '../lib/bidSignals'
+import { cleanupNotes, casesAlreadyNamedNote, stripNotAgencyClaims, postingAsksSeoPlan } from '../lib/letterCleanup'   // Task 23
 import { classifyAdsIntent, adsIntentNote, intentBlocksAudit, openCartMislabeledAsPlatform as _openCartMislabeled, PPC_AUDIT_PRICE, PPC_AUDIT_FEE_FACT, auditPriceStated, staleAuditPrice, classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, postingScopeItems, scopeItemsNote, buildPostingNote, postingAsksHourlyRate, CHATBOT_SETUP_FACT, ARTEM_HOURLY_RATES_FACT, WEB_DEV_PRICING_FACT, SHOPIFY_LIVE_STORES, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
 import { fitWarnings, fitWarningCodes, CONNECTS_DAILY_LIMIT } from '../lib/fitWarnings'
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
@@ -313,7 +314,7 @@ const ARTEM_PROJECT_COUNTS = 'about 50 completed projects for US clients, about 
 // Delivery model: WHO actually does the work, and how it's framed, depends
 // entirely on whether the posting is white-label. On a normal (direct) posting
 // there is no agency/IT Force framing at all — Artem answers as a freelancer.
-const ARTEM_DELIVERY_MODEL = 'On WHITE-LABEL postings: Artem leads every engagement personally, his team at IT Force executes the work — no subcontractors, ever. On a NORMAL (non-white-label) posting: Artem answers as an individual freelancer; do not mention IT Force, an agency, team size, or white-label framing at all unless the posting itself is white-label.'
+const ARTEM_DELIVERY_MODEL = 'On WHITE-LABEL postings: Artem leads every engagement personally, his team at IT Force executes the work — no subcontractors, ever. On a NORMAL (non-white-label) posting: write as Artem, one specialist; do not mention IT Force, an agency, team size, or white-label framing at all unless the posting itself is white-label, and never claim he is "not an agency" (his profile shows an agency badge).'
 // Timing: the only two time-to-result figures Artem will state, and the
 // explicit ceiling — no 12-month promise, ever, however the client phrases
 // the question ("after 3, 6, and 12 months", "realistic timeline", etc.).
@@ -1623,20 +1624,20 @@ ${DELIVERABLE_OFFER_STRUCTURE_RULE}
 SEO JOB DELIVERABLE — pick the RIGHT deliverable by what the client actually wants (mandatory):
 
 DELIVERABLE DECISION FOR THIS JOB (computed from the posting, not a suggestion): wants_ongoing_work = ${wantsOngoingWork}. ${wantsOngoingWork
-  ? 'The posting asks for CONTINUING work (a retainer, ongoing/monthly management, or a long-term engagement) in addition to any one-time deliverable — both an audit offer AND the 3-month plan CTA may belong in this letter if the posting itself describes both phases (see the AUDIT + RETAINER exception in (A) below).'
+  ? 'The posting asks for CONTINUING work (a retainer, ongoing/monthly management, or a long-term engagement). Still EXACTLY ONE offer in this letter (Task 23.6, owner): the 3-month plan ONLY when the posting itself asks for a plan or strategy proposal, otherwise the technical audit as the first step of the work, or the ongoing work itself when the client already has an audit. Never both products.'
   : 'The posting asks for a ONE-TIME deliverable only (no retainer, no ongoing/monthly work, no long-term engagement asked for). Offer EXACTLY ONE deliverable in this letter — the audit (A) or the plan (B), never both. Words like "growth", "roadmap", "foundation", "link building strategy" or "plan" in the posting intro or scope items describe what the ONE audit/report covers or recommends, NOT a second, ongoing engagement — they do NOT flip this to the plan. If the scope is a set of audit/review/check/verify/recommendations deliverables, the one offer is the audit.'}
 
 (A) TECHNICAL-AUDIT / DIAGNOSIS / MIGRATION-RECOVERY SEO jobs — the client wants you to FIND and FIX issues on an EXISTING site (signals: "audit", "technical audit", "site review", "crawl", "GSC / Search Console", "indexation", "redirect chains", "canonicals", "Core Web Vitals", "migration", "recover traffic", "diagnose", "why did rankings drop"). For these you MUST:
   - attach the TECHNICAL SEO AUDIT SAMPLE (inventory item 5). WEAVE the mention into the letter tied to what you diagnosed — do NOT drop it as an isolated boilerplate line floating before the signoff (out-of-context orphan = current failure). Keep it recognizable and named ("sample technical SEO audit … see the format and depth"), but connect it to a surrounding sentence, e.g. "That crawl/indexation matrix is exactly what my audit maps — I've attached a recent technical SEO audit sample so you can see the format and depth." NOT a lone trailing "I'm attaching a sample technical SEO audit so you can see the format and depth."
   - offer the concrete diagnostic deliverable but state NO turnaround time for it (e.g. "i can run a full diagnostic crawl covering redirects, indexation, canonicals, schema and Core Web Vitals, then hand you a prioritized findings doc"). CRITICAL: a technical SEO audit is NOT a 1–2 day job — NEVER attach a day-count to it ("audit in 2 working days", "audit within 2 days", "deliver the audit in 1 working day" are all FORBIDDEN). The "1 working day" turnaround is the GOOGLE ADS audit only; the "2 working days" turnaround is the SEO PROMOTION PLAN only (option B). The technical SEO audit's timeline is OMITTED from the cover letter entirely (internal estimate ~2 weeks; that figure never goes in the letter).
   - ALWAYS convey that the audit itself is performed entirely manually — no automated crawlers spitting out a templated report, every site gone through by hand. State it plainly, woven into the audit description rather than as a standalone line — e.g. "every audit I run is done entirely by hand — no automated tools, no templated report."
-  EXCEPTION — AUDIT + RETAINER JOBS: if the client mentions BOTH an initial audit AND ongoing/retainer/long-term work ("audit project, followed by a retainer", "initial audit then monthly SEO", "audit and ongoing improvements", "audit followed by a 90-day roadmap, with the opportunity for ongoing implementation"), the (A) "do not push the plan" rule does NOT apply. For audit+retainer jobs you MUST include BOTH: (1) the audit sample attachment, AND (2) the 3-month SEO promotion plan CTA. The plan covers the retainer phase — if the client's own word for it is "roadmap" rather than "plan", still offer Artem's 3-month SEO promotion plan as the concrete deliverable that IS that roadmap; do not silently drop the CTA because the client used a different noun for it.
+  AUDIT + RETAINER JOBS (Task 23.6, owner 2026-12-21: one offer per letter; it replaces the older "include both" rule): if the client mentions BOTH an initial audit AND ongoing work, the offer is the audit with its sample, as the first step. Say in one clause that the ongoing work follows from it. Do NOT add the 3-month SEO promotion plan or its sample.
   EXCEPTION — ALREADY-AUDITED / IMPLEMENTATION-ONLY JOBS (mandatory — common on "review and fix" jobs): if the posting explicitly states the client ALREADY completed a technical SEO audit (e.g. "we already have done a technical SEO audit", "we've already had an audit completed", "based on our existing audit", "already identified the issues") and is asking you to review the current setup / validate / implement the fixes — do NOT offer or mention the technical SEO audit sample. The client isn't buying an audit; saying "here's a sample audit so you can see the format" when they just told you they already have one reads as if you didn't read the posting. Skip the audit-sample line entirely and lean on case studies that demonstrate IMPLEMENTATION results (fixed canonicals/schema/redirects/site speed, etc.) as your proof instead. Describe the review-then-fix process directly — no separate audit deliverable to attach or time.
 
-(B) GROWTH / RANKINGS / ONGOING-SEO jobs — the posting asks for ongoing/monthly/retainer work, or explicitly asks for a plan or proposal for ongoing SEO (wants_ongoing_work = true above, OR the posting itself asks for "a plan", "a proposal", "a strategy document" for continuing SEO). Growth WORDS in the intro alone ("growth", "roadmap", "foundation") are NOT this signal when wants_ongoing_work is false — see the DELIVERABLE DECISION above. For jobs that qualify here, you MUST offer the custom 3-month SEO Promotion Plan in 2 working days (deliverables, costs, link building budget, basic site check, competitor overview) and attach the SEO promotion plan sample:
+(B) PLAN jobs — ONLY when the posting itself asks for a plan or a strategy proposal ("send your 3-month plan", "include an SEO strategy", "a proposal for ongoing SEO") and no audit is offered. Ongoing work alone, or growth WORDS in the intro ("growth", "roadmap", "foundation"), is NOT this signal. For jobs that qualify, offer the custom 3-month SEO Promotion Plan in 2 working days (deliverables, costs, link building budget, basic site check, competitor overview) and attach the SEO promotion plan sample:
 "i can prepare a custom 3-month SEO promotion plan within 2 working days — covers deliverables, costs, link building budget, a basic site check, and competitor overview. i'm attaching a sample SEO promotion plan so you can see the format."
 
-A job offers BOTH the audit and the plan ONLY when the posting ITSELF states an audit phase AND ongoing work after it — this is exactly the AUDIT + RETAINER exception in (A) above, not a separate rule. Outside that exception, ONE deliverable per letter, always.
+ONE deliverable per letter, always: never the audit and the plan together.
 
 (C) WEBSITE-BUILD / WEB-DEVELOPMENT jobs where the client wants a site BUILT (not SEO campaigns run) — signals: "WordPress developer", "Shopify developer", "build a website", "develop our site", "create our online store", "website development". Even when the posting includes "SEO-friendly design" or "basic on-page SEO setup", that is a BUILD requirement (architecture and structure are SEO-ready from day one), NOT an ongoing SEO campaign deliverable. For these jobs:
   - Do NOT offer the 3-month SEO promotion plan — it is an ongoing-campaign document and will confuse a client who hired a developer, not an SEO agency.
@@ -2729,6 +2730,12 @@ function _inDomain(str, off, len) {
 // do it deterministically. Each entry becomes "Name: <description>." with a blank
 // line between; PDF cases keep an inline "(attached as PDF)" label; non-PDF cases are
 // covered by a single "(attached in profile highlights):" lead-in.
+// Task 23.3: what the posting wants at the top of the letter, and its own category labels
+const _strayLabelCtx = (job, instr) => ({
+  requested: !!(instr && (instr.readChecks || []).length),
+  labels: [job?.category, ...String(job?.keywords || '').split(/[,;|\n]/)].map(s => String(s || '').trim()).filter(Boolean),
+})
+
 function _splitCrammedCaseStudies(text) {
   if (!text) return text
   const alreadyHasPhrase = /profile\s+highlights?/i.test(text)
@@ -2788,7 +2795,9 @@ function _splitCrammedCaseStudies(text) {
         // Label the FIRST non-PDF case inline (profile highlights) — not the lead-in.
         if (!label && !labeledProfile) { label = ' (attached in profile highlights)'; labeledProfile = true }
       }
-      entries.push(`${hits[i].meta.name}${label}: ${after}`.trim())
+      // Task 23.4: "Name, a US ..." and "Name is a ..." are sentences, not "Name: text" entries: no colon in front of them
+      const _glue = /^,/.test(after) ? '' : new RegExp(`^${LABEL_VERBS}\\b`).test(after) ? ' ' : ': '
+      entries.push(`${hits[i].meta.name}${label}${_glue}${after}`.trim())
     }
     const _prevOut = result.length ? String(result[result.length - 1]).trim() : ''
     const _prevIntro = (_prevOut.match(/[^.!?\n]+[.!?:]?\s*$/) || [''])[0].trim()
@@ -3305,7 +3314,7 @@ const _MANUAL_AUDIT_CLAIM_RE = /\b(?:done\s+)?(?:entirely|completely|fully|all|1
 const _MANUAL_AUDIT_CLAIM_VARIANTS = [
   'Every audit I run is done entirely by hand — no automated tools, no templated report.',
   'The audit itself is 100% manual — no automated scanners, no auto-generated report.',
-  'I run every audit myself, by hand — no automated tools or templated output involved.',
+  'Every audit is done by hand — no automated tools or templated output involved.',
 ]
 // MISSING MANUAL-AUDIT CLAIM, deterministic fallback (job 13388, 2026-08-27).
 // generate()'s missingManualAuditClaim pre-check already fires the enforcer
@@ -4204,6 +4213,8 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
           // 22.4: the offer matches what the client buys after a chat edit too
           const _intent = adsIntentNote(classifyAdsIntent(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`, { fallback: _jobIntentFallback(job) }))
           if (_intent) effectiveSuffix += `\n\n${_intent}`
+          // Task 23: who does the work, the case limit and the one offer hold after a chat edit too
+          effectiveSuffix += `\n\n${cleanupNotes(`${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)}`
           // 17.1: a posting that pays under the floor gets no hourly figure after a chat edit either
           const _subFloor = subFloorRateNote(job?.hourly_rate_max, `${job?.title || ''}\n${job?.description_full || job?.description_snippet || ''}`)
           if (_subFloor) effectiveSuffix += `\n\n${_subFloor}`
@@ -7222,6 +7233,7 @@ function ProposalColumn({
         scopeItemsNote(`${job.title || ''}\n${fullDescription}`, { title: job.title || '' }),   // 19.3: name every piece of work the client listed
         buildPostingNote(`${job.title || ''}\n${fullDescription}`),   // 20.3 / 20.4 / 20.7: a build headline: no unasked audit, a build proof, no unasked build price
         adsIntentNote(classifyAdsIntent(`${job.title || ''}\n${fullDescription}`, { fallback: _jobIntentFallback(job) })),   // 22.4: the offer matches what the client buys
+        cleanupNotes(`${job.title || ''}\n${fullDescription}`, { openerCaseId: _digitBombCase ? _digitBombCase.id : null }),   // Task 23: who does the work, the case limit, one offer
       ].filter(Boolean).join('\n\n')
 
       // Is there FIRST-PARTY evidence about the client's own site in this prompt?
@@ -7289,8 +7301,9 @@ falcon scout to use this style for future cover letters". Follow it whenever the
 posting asks explicit questions. It does not replace any rule below — the case
 facts, pricing, no-call and no-fabrication rules all still bind.
 
-a) OPEN WITH THE OFFER, THEN A DIFFERENTIAL DIAGNOSIS. One sentence taking the
-   job ("I can run this diagnostic audit for NuShape"), then what a symptom that
+a) OPEN WITH THE FIRST CHECK OR ACTION ON THIS CLIENT'S SITE, ACCOUNT OR
+   BUSINESS, THEN A DIFFERENTIAL DIAGNOSIS. Never a paraphrase of what they
+   asked for ("You want ...", "You need ..."). Then what a symptom that
    size USUALLY means, as a short list of NAMED candidate causes — "almost
    always a structural or policy break, not a gradual decline: a Merchant Center
    suspension, a mass product disapproval, a broken conversion tag that starved
@@ -7306,8 +7319,10 @@ c) ANSWER THEIR QUESTIONS, IN THEIR ORDER. When the posting lists questions or
    no line ending in a colon as a label ("Rate:", "Timeline:", "My usual eCom
    structure:", "What I did and how it was measured:"); a rate or fee goes inside
    a normal sentence.
-d) EVERY ANSWER LEADS WITH A NAMED CASE AND A REAL NUMBER from the case facts
-   block. No number you cannot point to in the ledger. Never another case's.
+d) THE ANSWER ABOUT PAST WORK LEADS WITH THE NAMED CASE AND A REAL NUMBER from
+   the case facts block. The other answers lead with the method, not with another
+   case: the CASE LIMIT FOR THIS LETTER counts every case in every answer. No
+   number you cannot point to in the ledger. Never another case's.
 e) STATE METHOD AS POLICY, NOT CAPABILITY. "I do not run blanket PMax campaigns.
    I isolate high-margin products into dedicated structures so we bid for profit
    dollars, not top-line revenue" reads senior; "I am experienced with PMax"
@@ -7333,8 +7348,8 @@ measurably lowers them; short investigated proposals reply ~24-28% vs ~8-12% for
 long-form.)
 
 1. DIAGNOSE FIRST — DO NOT INTRODUCE YOURSELF. The first 1-2 lines must name the
-   client's specific problem/goal FROM THEIR POSTING, in their words, plus the
-   angle you'd take. NOT your credentials, years, partner status, or a pleasantry.
+   first thing you would check or do about the client's specific problem, using a
+   detail from their posting, not a repeat of their request. NOT your credentials, years, partner status, or a pleasantry.
 
    THE 180-CHARACTER TEST — this is the single measurable rule in this prompt and
    it is checked deterministically after you write:
@@ -7481,7 +7496,7 @@ long-form.)
    397/426 in the KB rules below — never volunteer a retainer or audit price
    unless asked): the deliverable offer above still needs to close the letter,
    it just can't be a price quote. Close instead on a concrete, numberless next
-   step — e.g. offering to start with a hands-on audit of the account
+   step — e.g. offering to start with a manual audit of the account
    (described qualitatively: what you'd look at and why, no $ figure attached),
    or a direct, specific question inviting a reply. The closing paragraph is
    still mandatory and still comes last; it just can't be pricing when the
@@ -7641,12 +7656,12 @@ When offering an SEO promotion plan:
 - ALWAYS state: "i can prepare a custom SEO plan within 2 working days."
 
 CASE STUDY SELECTION RULE (mandatory):
-Pick case studies that are as vertically close to the client's industry as possible. Priority order:
+SERVICE FIRST: only cases of the service this posting buys are candidates (an SEO posting: SEO cases only; a Google Ads posting: Google Ads cases only). THEN, among those, pick the one closest to the client's industry. Priority order inside the right service:
 1. Exact vertical match (automotive → automotive, e-commerce → e-commerce, real estate → Atlant Real Estate)
 2. Same conversion mechanic (form fill / phone call → use any local-service case study; online purchase → use e-commerce case study)
 3. Adjacent vertical as last resort — but explicitly frame the parallel: "similar tracking challenge in [vertical], same mechanic"
 
-LEAD WITH THE EXACT-VERTICAL CASE (mandatory — overrides default ordering): if ANY approved case study is in the SAME industry as the job (real estate → Atlant Real Estate; ecommerce → an ecommerce case; medical/YMYL → Derma Solution / Skin Reboot; local services → FridgeFix / House Painting), that case MUST be the FIRST case study cited — the LEAD proof, never buried after a generic one. This is DOUBLY mandatory when the posting explicitly demands experience/portfolio in that vertical (e.g. "provide links to RELEVANT REAL ESTATE experience", "must have X experience"): the exact-vertical case is then the single most important element of the letter — open the proof block with it, demote or drop off-vertical cases, and do NOT pad with loosely-related ones. Citing a generic local-service case (FridgeFix appliance repair, House Painting) BEFORE the on-vertical case on a job that demanded that vertical is a ranking failure — fix it before emitting.
+LEAD WITH THE EXACT-VERTICAL CASE (mandatory — overrides default ordering): if ANY approved case study OF THE RIGHT SERVICE is in the SAME industry as the job (real estate → Atlant Real Estate; ecommerce → an ecommerce case; medical/YMYL → Derma Solution / Skin Reboot; local services → FridgeFix / House Painting on a Google Ads job, Golden State Trailers' city pages on an SEO job), that case MUST be the FIRST case study cited — the LEAD proof, never buried after a generic one. This is DOUBLY mandatory when the posting explicitly demands experience/portfolio in that vertical (e.g. "provide links to RELEVANT REAL ESTATE experience", "must have X experience"): the exact-vertical case is then the single most important element of the letter — open the proof block with it, demote or drop off-vertical cases, and do NOT pad with loosely-related ones. Citing a generic local-service case (FridgeFix appliance repair, House Painting) BEFORE the on-vertical case on a job that demanded that vertical is a ranking failure — fix it before emitting.
 NEVER use a consumer appliance repair or painting contractor case study for a B2B or automotive brief without explicitly bridging the analogy. If no close match exists, say so and lean on the Premier Partner credential and process description instead of a weak case study.
 EXPERIENCE-GAP EXCEPTION (critical — prevents self-disqualification): If the analyser flags an experience gap OR the posting explicitly asks for proof/examples/portfolio of work Artem hasn't done, do NOT cite a case study from a completely different service type as a substitute. An off-target case study (e.g. owned-domain SEO results on a parasite SEO / third-party platform job; Google Ads case studies on a social media management job) actively signals that you didn't read the brief and don't have the specific experience. In these situations: skip the case study section entirely and lean on process depth, credentials (Top Rated, Premier Partner, 12 years), and the audit/discovery offer. Zero case studies is better than the wrong case study.
 
@@ -7657,7 +7672,7 @@ When a posting's application questions explicitly demand examples, case studies,
 - Invent client examples, projects, platforms, or verticals that are not in the approved case studies. NO "bridal dress Webflow site", NO "luxury skincare Shopify store" — if it is not an approved case with that exact platform/vertical, it does not exist.
 - Invent a COUNT or DURATION of relationships ("currently deliver white-label for 3 agencies", "longest relationship running 18 months", "worked with X clients over Y years"). These are specific, checkable claims Artem has NOT given you — never state a number of agencies/clients or a tenure that is not a documented fact.
 - Relabel an approved case's platform or vertical to fit the question. The OpenCart builds (SMASH, Game-X, GKit) are OpenCart — never "Shopify" or "Webflow". Skin Reboot is medical-aesthetic ecommerce — never "Shopify". paramusmegafurniture.com and casaeleganza.com are live Shopify stores (links only, no figures); ToTheBeauty / EnvieQ / Redwall Mural are WordPress.
-Instead: cite the REAL approved cases as the examples (SMASH, GKit and, for a tech store only, Game-X on OpenCart for web-dev builds; the live Shopify and WordPress sites as plain links; the SEO/PPC cases where relevant), and describe Artem's genuine model honestly — on a white-label job (CLIENT TYPE: agency / white-label) that is "Artem's team, IT Force, delivers behind agencies' brands: build in staging, hand off for your QA, no end-client contact."; on any other job it is Artem, the specialist doing the work himself. If the question asks for something the real cases don't cover, state what IS true and pivot to the closest real proof — do NOT manufacture a track record. Three real builds plus an honest hand-off model beats an invented white-label history that collapses on the client's first follow-up question.
+Instead: cite the REAL approved cases as the examples (SMASH, GKit and, for a tech store only, Game-X on OpenCart for web-dev builds; the live Shopify and WordPress sites as plain links; the SEO/PPC cases where relevant), and describe Artem's genuine model honestly — on a white-label job (CLIENT TYPE: agency / white-label) that is "Artem's team, IT Force, delivers behind agencies' brands: build in staging, hand off for your QA, no end-client contact."; on any other job describe the work and what the client receives, with no claim about who does it. If the question asks for something the real cases don't cover, state what IS true and pivot to the closest real proof — do NOT manufacture a track record. Three real builds plus an honest hand-off model beats an invented white-label history that collapses on the client's first follow-up question.
 
 WHEN THE CLIENT ASKS FOR A SPECIFIC NUMBER TYPE A CASE DOESN'T HAVE (confirmed real fabrication, job 12068, 2026-08-18): a posting demanding "actual cost-per-lead numbers" pressured the model into inventing "$4.20 cost per lead" for Atlant and, in an earlier draft, "$142" / "$11 cost per conversion" for FridgeFix — neither figure exists anywhere in either case's real, approved metrics (Atlant has only +56.5% conversions / -31% CPC / +144% clicks; FridgeFix has only -92% cost per conversion / +1,405% conversions / $1.71 CPC). Case-study metrics are FIXED DATA, not something you estimate, translate, or back-calculate into whatever unit the client happened to ask for. If a client asks for "cost per lead" and the closest real case only has a percentage change or a cost-per-CLICK figure, do NOT convert or invent an absolute cost-per-lead dollar amount to match the ask — state the REAL metric, in its REAL unit, exactly as documented (e.g., "cost per conversion dropped 92%" is a real, honest answer to a "what's your cost per lead" question even though it isn't itself a dollar figure). A real percentage that doesn't exactly match the requested unit beats a fabricated dollar figure that does — the client can't disprove the real one, and the invented one collapses the moment they ask how it was calculated.
 
@@ -7823,8 +7838,8 @@ After this opening, proceed with the rest of the letter NORMALLY per the rules a
   // dropped it, and "Here are some relevant results:" was left with nothing under it.
   const _ask = findRequestedExample(fullDescription)
   return _ask
-    ? `THIS POSTING ASKS FOR EXAMPLES ("${_ask.sentence.slice(0, 160)}"): the opener counts as one — the case-study block must still cite 1-2 OTHER relevant cases from the approved list (never ${_digitBombCase.name} again), per the normal CASE STUDY SELECTION RULE.`
-    : 'If other case studies are genuinely relevant, cite THOSE instead per the normal CASE STUDY SELECTION RULE; zero additional case studies is fine too.'
+    ? `THIS POSTING ASKS FOR EXAMPLES ("${_ask.sentence.slice(0, 160)}"): the opener counts as one. The CASE LIMIT FOR THIS LETTER decides whether ONE other case may follow (only a direct match, never ${_digitBombCase.name} again); with no direct match, answer the ask from the opener's case ("that account") and add no case.`
+    : 'If other case studies are genuinely relevant, cite at most ONE, within the CASE LIMIT FOR THIS LETTER; zero additional case studies is fine too.'
 })()}
 ═══════════════════════════════════════════════════════════════════
 ` : ''}${portfolioText}${portfolioText ? renderCaseFactsBlock() : ''}${referenceText}${auditSamplesText}${_auditCaseBlock}${_digitBombCase ? _dropPastLetterOpenings(pastProposalsText) : pastProposalsText}${examplesText}${adjustments}
@@ -7899,7 +7914,7 @@ PRIORITY RULE: the JOB POSTING defines what this proposal must accomplish. An at
       // example opened with another client's "BUILD". Never touches a phrase the
       // posting requires (_requiredOpenerPhrase).
       {
-        const _ow = stripUnrequestedOpenerWord(text, _requiredOpenerPhrase)
+        const _ow = stripUnrequestedOpenerWord(text, _requiredOpenerPhrase, _strayLabelCtx(job, _postingInstr))   // Task 23.3: job-type labels too
         if (_ow.removed) {
           console.log(`[Falcon] Removed "${_ow.removed}" from the top of the letter — the posting asks for no verification word (KB #427 is only for a phrase the posting gives).`)
           _recordViolations('generator', job?.id, ['unrequestedOpenerWord'])
@@ -8015,6 +8030,16 @@ PRIORITY RULE: the JOB POSTING defines what this proposal must accomplish. An at
       // if any of the next three strips leaves orphan punctuation behind, we
       // revert to exactly this text rather than ship a visibly broken sentence.
       const _preDeterministicStripsText = text
+
+      // ── Task 23.7 (owner, 2026-12-21): never "not an agency" ──
+      {
+        const _na = stripNotAgencyClaims(text)
+        if (_na.changed.length) {
+          console.log('[Falcon] Took "not an agency" out of the letter:', _na.changed)
+          _recordViolations('generator', job?.id, ['notAgencyClaimStripped'])
+          text = _na.text
+        }
+      }
 
       // ── Years-experience guard (owner, 2026-11-20) ──
       // Artem's ONE experience figure is "12 years" — never "since <year>",
@@ -8194,6 +8219,8 @@ ${CORRECT_WRITING_RULE}
 ${SUB_FLOOR_RATE_RULE}${subFloorRateNote(job?.hourly_rate_max, _postingTitleDesc) ? `\n${subFloorRateNote(job?.hourly_rate_max, _postingTitleDesc)}` : ''}
 MISSING QUESTIONS TO ANSWER:
 ${_missingList}
+${cleanupNotes(_postingTitleDesc, { openerCaseId: _digitBombCase ? _digitBombCase.id : null })}
+${casesAlreadyNamedNote(text)}
 ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
                 messages: [{ role: 'user', content: 'Write the missing answer(s) now.' }],
               }),
@@ -8204,8 +8231,11 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               const _answered = []
               for (const para of _repairText.split(/\n{2,}/)) {
                 const m = para.match(/^\s*(?:\*\*)?(\d{1,2})\s*[.)]/)
-                if (m && _cov.missing.includes(Number(m[1]))) _answered.push({ n: Number(m[1]), text: para.trim() })
+                // Task 23.6: the repair call's answers arrive after the letter's own strips ran (generation 132's
+                // "I haven't worked with a CRO or pharma company"), so they are cleaned here, before the insert
+                if (m && _cov.missing.includes(Number(m[1]))) _answered.push({ n: Number(m[1]), text: cleanInsertedAnswer(para.trim()) })
               }
+              for (let k = _answered.length - 1; k >= 0; k--) if (!_answered[k].text) _answered.splice(k, 1)
               if (_answered.length) {
                 text = insertNumberedAnswers(text, _answered)
                 console.log(`[Falcon] Repair call wrote ${_answered.length} missing answer(s): ${_answered.map(a => a.n).join(', ')}`)
@@ -9478,7 +9508,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               // job is audit-only (the audit sample IS the deliverable there) OR
               // when the draft already offers an audit sample — never force BOTH.
               const planSuppressedByAuditCTA = jobIsAuditOnly || draftHasAuditSampleAttach
-              missingSeoPlanOffer = !hasSeoPlanMention && !planSuppressedByAuditCTA
+              missingSeoPlanOffer = postingAsksSeoPlan(_postingTitleDesc) && !hasSeoPlanMention && !planSuppressedByAuditCTA   // 23.6: only when the posting asks for a plan
               // Inverse: on a pure AUDIT-ONLY job, the 3-month SEO promotion plan is
               // the WRONG deliverable — it's an ongoing-campaign document. If the
               // draft offers it, strip it (the client asked for an audit, not a
@@ -9862,7 +9892,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               && !unrequestedWhiteLabel
               && !metaChannelMissing
               && !offerMissingBeforeAttachment(text) && !duplicateAttachment(text)
-              && !wrongDeliverableForScope(text, { wantsOngoingWork, isAuditJob })
+              && !wrongDeliverableForScope(text, { wantsOngoingWork, isAuditJob, asksPlan: postingAsksSeoPlan(_postingTitleDesc) })
 
             // ── Task 7.5 (owner, 2026-11-23, job 25615): deliverable checks ──
             // Record-only, same as every other check in this block — never
@@ -9871,7 +9901,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             // used, so the check and the prompt can never disagree.
             const _offerMissingBeforeAttachment = offerMissingBeforeAttachment(text)
             const _duplicateAttachment = duplicateAttachment(text)
-            const _wrongDeliverableForScope = wrongDeliverableForScope(text, { wantsOngoingWork, isAuditJob })
+            const _wrongDeliverableForScope = wrongDeliverableForScope(text, { wantsOngoingWork, isAuditJob, asksPlan: postingAsksSeoPlan(_postingTitleDesc) })
 
             // Telemetry (Phase C): record every guard that fired this run.
             // Captured into a named list (not passed inline) because the enforcer's
@@ -10103,6 +10133,11 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         _recordViolations('generator', job?.id, ['statedWhatArtemLacks'])
         text = _adm.text
       }
+      // Task 23.7 / 23.4 / 23.3: the same cleanups as the standard letter
+      const _na = stripNotAgencyClaims(text)
+      if (_na.changed.length) { _recordViolations('generator', job?.id, ['notAgencyClaimStripped']); text = _na.text }
+      text = repairDoubleParenOrphan(text).text
+      text = stripUnrequestedOpenerWord(text, requiredStartPhrase(instr, postingRequiredOpener(postingText)), _strayLabelCtx(job, instr)).text
       // E: numbered screening answers, the same coverage check and one repair call as the standard letter
       if (sq) {
         const _cov = screeningCoverage(text, sq)
@@ -10114,7 +10149,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ _kind: 'proposal_repair', model: SONNET_MODEL, max_tokens: 3000,
-                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. ${CORRECT_WRITING_RULE} ${SUB_FLOOR_RATE_RULE}${subFloorRateNote(job?.hourly_rate_max, titleDesc) ? ' ' + subFloorRateNote(job?.hourly_rate_max, titleDesc) : ''} Figures only from the facts below; a figure not on record is left out silently. Never write anything about Artem being AI, a bot or human (the client's own AI deliverables, such as a chatbot, are named plainly).\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
+                system: `You write ONLY the MISSING numbered screening answers for a short Upwork reply already drafted for Artem Yatsuk (${ARTEM_EXPERIENCE_YEARS}, Google Ads/PPC/SEO and ecommerce web development). Each answer: ONE paragraph, 1-3 sentences, the answer first, one specific detail, beginning with its number exactly like "1.". Never restate the question, no lists. ${CORRECT_WRITING_RULE} ${SUB_FLOOR_RATE_RULE}${subFloorRateNote(job?.hourly_rate_max, titleDesc) ? ' ' + subFloorRateNote(job?.hourly_rate_max, titleDesc) : ''} Figures only from the facts below; a figure not on record is left out silently. Never write anything about Artem being AI, a bot or human (the client's own AI deliverables, such as a chatbot, are named plainly).\n${cleanupNotes(titleDesc)}\n${casesAlreadyNamedNote(text)}\nMISSING QUESTIONS:\n${_missingQs.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')}\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`,
                 messages: [{ role: 'user', content: 'Write the missing answer(s) now.' }] }),
             })
             const _rd = await _rr.json()
@@ -10122,8 +10157,9 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               const _answered = []
               for (const para of (_rd.content || []).map(b => b.text || '').join('').trim().split(/\n{2,}/)) {
                 const m = para.match(/^\s*(?:\*\*)?(\d{1,2})\s*[.)]/)
-                if (m && _cov.missing.includes(Number(m[1]))) _answered.push({ n: Number(m[1]), text: _cleanPasteText(para).trim() })
+                if (m && _cov.missing.includes(Number(m[1]))) _answered.push({ n: Number(m[1]), text: cleanInsertedAnswer(_cleanPasteText(para).trim()) })   // 23.6
               }
+              for (let k = _answered.length - 1; k >= 0; k--) if (!_answered[k].text) _answered.splice(k, 1)
               if (_answered.length) {
                 text = insertNumberedAnswers(text, _answered)
                 _recordViolations('generator', job?.id, ['screeningAnswerRepairCallInserted'])
@@ -10750,7 +10786,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             // Task 14 A.3 after a chat edit: the same read-check insert / AI-trap removal as generation.
             const _chatPost = job?.description_full || job?.description_snippet || job?.raw_message || ''
             const _chatInstr = classifyPostingInstructions(_chatPost)
-            const _chatPi = applyPostingInstructions(_blockPlaceholders(_gcShadow(stripAdmissions(text).text, job), job, 'chat'), _chatInstr, { postingText: _chatPost })
+            const _chatPi = applyPostingInstructions(_blockPlaceholders(_gcShadow(repairDoubleParenOrphan(stripNotAgencyClaims(stripAdmissions(text).text).text).text, job), job, 'chat'), _chatInstr, { postingText: _chatPost })
             const _t = _chatPi.text
             _recordGeneration(job?.id, 'chat', _t, SONNET_MODEL)
             setProposal(_t)
@@ -10772,7 +10808,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             const _chatChecks = [
               offerMissingBeforeAttachment(_t) && 'offerMissingBeforeAttachment',
               duplicateAttachment(_t) && 'duplicateAttachment',
-              wrongDeliverableForScope(_t, { wantsOngoingWork: _chatWantsOngoingWork, isAuditJob: _chatIsAuditJob }) && 'wrongDeliverableForScope',
+              wrongDeliverableForScope(_t, { wantsOngoingWork: _chatWantsOngoingWork, isAuditJob: _chatIsAuditJob, asksPlan: postingAsksSeoPlan(_chatPostingText) }) && 'wrongDeliverableForScope',
               _chatPi.trapRemoved.length && 'aiTrapObeyedRemoved',
               _chatPi.inserted.length && 'readCheckInserted',
               _chatPi.needsOwner.length && 'readCheckNeedsOwner',
