@@ -11,6 +11,8 @@ Pinned (Part A):
   * "Enrich all (N)": the enrich-next route takes more than 500 and gives a time estimate (measured from finished runs when any);
   * ONE "Fix missing websites (N)": no website (tried) + sites that did not answer; the finder runs for the first, a site it finds is
     read at once; a failed site is read again (browser user agent); the plain line; the run pauses at the limit too.
+Pinned (Part B): a hiring fact is used only when the role is Google Ads or SEO work and that is the wave's service; its message is
+  about the role's service; the check flags a hiring fact that offers the other service ("hiring_service").
 Run: python tests/metro/test_metro_p12.py
 """
 import json
@@ -277,6 +279,30 @@ with S() as s:
     check(fx.status == "paused", f"the fix run pauses at the limit too ({fx.status})")
     rq.dismiss(fx.id)
 check(client.post(f"/metro/campaigns/{CAMP}/fix-sites", json={"lead_ids": []}).json()["started"] is False, "nothing ticked that needs it: not started, with a reason")
+
+# ═════════════ Part B: a hiring fact offers that role's service ═════════════
+from metro import chains as chm                # noqa: E402
+from metro import claims as clm                # noqa: E402
+check(clm.hiring_service("They are hiring a Media Buying Analyst (paid media)") == {"ppc"}, "a media buying / paid media role = Google Ads")
+check(clm.hiring_service("Careers page lists an open SEO Specialist role") == {"seo"}, "an SEO role = SEO")
+check(clm.hiring_service("Hiring a Paid Search Strategist") == {"ppc"} and clm.hiring_service("Open role: PPC / SEO Manager") == {"ppc", "seo"}, "paid search; a role naming both")
+check(clm.hiring_service("Hiring a Social Media Manager") == set() and clm.hiring_service("Hiring a Digital Marketing Manager") == set(), "a role we do not offer = none")
+H = lambda kind, fact: mdb.MetroHook(kind=kind, fact=fact, source_field="website.careers.ppc_seo_roles")   # noqa: E731
+mb = H("hiring", "They are hiring a Media Buying Analyst (paid media)")
+check(not chm.hiring_fits(mb, "seo"), "Agatha's case: an SEO wave does not use the paid media hiring fact")
+check(chm.hiring_fits(mb, "ppc") and chm.hiring_fits(mb, "both"), "a Google Ads wave or a capacity wave may use it")
+check(not chm.hiring_fits(H("hiring", "Hiring a Social Media Manager"), "both"), "a social media hire is never used")
+check(chm.hiring_fits(H("clients_niche", "Their clients are restaurants"), "seo"), "other facts are not touched")
+check(chm.msg_service(mb, {"service_key": "both"}) == "ppc", "in a capacity wave the hiring fact's message is about Google Ads (the role)")
+check(chm.msg_service(H("hiring", "Open role: PPC / SEO Manager"), {"service_key": "both"}) is None, "a role naming both: capacity on both")
+hd = {"kind": "hiring", "fact": mb.fact, "paths": ["website.careers.ppc_seo_roles"]}
+msg = {"step": 1, "job": "hook", "channel": "email", "body": "Hi Agatha,\n\nI see you're hiring a Media Buying Analyst.\n\nWhile you hire, "
+       "we can take on part of the SEO work as your behind-the-scenes team.\n\nArtem", "hook_ids": [7], "segment": "agency"}
+fl = [f["rule"] for f in clm.check_message(msg, {"hooks": {7: hd}, "segment": "agency", "sender": "Artem"})]
+check("hiring_service" in fl, f"the check catches a paid media hire that offers SEO ({fl})")
+msg["body"] = msg["body"].replace("SEO work", "Google Ads work")
+fl = [f["rule"] for f in clm.check_message(msg, {"hooks": {7: hd}, "segment": "agency", "sender": "Artem"})]
+check("hiring_service" not in fl, f"the same hire offering Google Ads passes ({fl})")
 
 print()
 print("ALL PASSED" if bad == 0 else f"{bad} FAILED")

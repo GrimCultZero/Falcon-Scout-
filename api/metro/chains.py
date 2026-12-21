@@ -686,11 +686,26 @@ def fact_on_service(h: MetroHook, service_key: str) -> bool:
     return not named or service_key in named
 
 
+def hiring_fits(h: MetroHook, service_key: str) -> bool:
+    """P12 Part B: a hiring fact stands in the wave only when its role is Google Ads or SEO work AND that is the wave's service
+    (in a capacity wave on both, any of the two)."""
+    if _hd(h)["kind"] != "hiring":
+        return True
+    role = claims.hiring_service(h.fact or "")
+    if not role:
+        return False
+    return service_key not in ("ppc", "seo") or service_key in role
+
+
 def msg_service(h: MetroHook | None, angle: dict) -> str | None:
     """The one service a message is about (P8 Part E 6): the angle's in a gap wave; else the service its fact is about; else
-    None (capacity on both)."""
+    None (capacity on both). P12 Part B: a hiring fact's message is about the role's service."""
     if angle.get("service_key") in ("ppc", "seo"):
         return angle["service_key"]
+    if h is not None and _hd(h)["kind"] == "hiring":
+        role = claims.hiring_service(h.fact or "")
+        if len(role) == 1:
+            return next(iter(role))
     named = claims.services_named(h.fact or "") if h is not None else set()
     return next(iter(named)) if len(named) == 1 else None
 
@@ -709,7 +724,8 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     # P8 Part F 4 / E 1: ONE client niche per wave, from their client facts; a fact naming another industry waits for a later wave.
     # In a gap wave (one service likely missing) a fact about the other service waits too (Part E 6: one service per message).
     niche = wave_niche(ordered_all, angle0["client_niches"]) if seg == "agency" else angle0["niche"]
-    ordered = [h for h in ordered_all if (seg != "agency" or fact_on_niche(h, niche)) and fact_on_service(h, angle0["service_key"])]
+    ordered = [h for h in ordered_all if (seg != "agency" or fact_on_niche(h, niche)) and fact_on_service(h, angle0["service_key"])
+               and (seg != "agency" or hiring_fits(h, angle0["service_key"]))]
     p = plan(lead, len(ordered), kept_jobs, seg)
     fact_for = allocate(ordered, p["steps"], kept_jobs, seg)
     facts = [fact_for[j] for j in slot_order(seg) if j in fact_for]

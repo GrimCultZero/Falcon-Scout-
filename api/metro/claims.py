@@ -111,6 +111,39 @@ def services_named(text: str) -> set[str]:
 
 SVC_LABEL = {"ppc": "Google Ads", "seo": "SEO"}
 
+# ───────────────────────── P12 Part B: a hiring fact offers that role's service ─────────────────────────
+# Agatha / GRAIN Group (P10 trial): message 1 used a hiring fact for a Media Buying Analyst (paid media) and offered SEO. A hiring fact
+# may only lead to the service of the role: a paid media / PPC role -> Google Ads; an SEO role -> SEO; a role naming neither (social,
+# content, "digital marketing manager") or the other service than the wave's -> the fact is not used.
+HIRE_PPC = re.compile(r"\bppc\b|\bpaid search\b|\bgoogle ads\b|\badwords\b|\bsem\b|search engine marketing|\bpaid media\b|"
+                      r"\bmedia buy(?:ing|er|ers)?\b|\bpaid (?:ads|advertising|acquisition|digital)\b|\bperformance market\w*|"
+                      r"\bdigital advertising\b|\bsearch ads\b|\bad ops\b|\bpay[- ]per[- ]click\b", re.I)
+HIRE_SEO = re.compile(r"\bseo\b|search engine optimi[sz]|\borganic (?:search|growth)\b", re.I)
+
+
+def hiring_service(fact: str) -> set[str]:
+    """{ppc} / {seo} / {ppc, seo} the role in a hiring fact is about; empty = a role we do not offer (the fact is not used)."""
+    t = fact or ""
+    out = set()
+    if HIRE_PPC.search(t):
+        out.add("ppc")
+    if HIRE_SEO.search(t):
+        out.add("seo")
+    return out
+
+
+def hiring_mismatch(text: str, fact: str) -> str | None:
+    """The message carries a hiring fact but offers the other service (or one the role is not about). -> the reason, or None."""
+    role = hiring_service(fact)
+    named = services_named(text)
+    if not role:
+        return "the role they hire for is not Google Ads or SEO work, so the hiring fact cannot lead to our offer"
+    other = named - role
+    if other and not (named & role):
+        return (f"the role they hire for is {' and '.join(SVC_LABEL[x] for x in sorted(role))} work but the message offers "
+                f"{' and '.join(SVC_LABEL[x] for x in sorted(other))}")
+    return None
+
 # ───────────────────────── Part E 6 / G 3 / G 4 / G 5: facts that are never an opener ─────────────────────────
 GAP_ASSERT = re.compile(r"\b(?:you|they|your (?:team|agency|site|services?)|[A-Z][\w&'-]+)\s+(?:don't|do not|doesn't|does not|isn't|is not|aren't|"
                         r"are not|never)\s+(?:offer|offering|do|doing|sell|selling|provide|run|running|cover|list|have|handle)\b[^.?!\n]{0,30}"
@@ -750,6 +783,12 @@ def p10_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hook
     m = INSTEAD_HIRE.search(low)
     if m:
         flags.append(_f("instead_of_hire", f'"{m.group(0)}": with a hiring fact we help WHILE they hire, never instead of the hire'))
+    for h in fact_hooks:                      # P12 Part B
+        if (h.get("kind") or "") == "hiring":
+            why = hiring_mismatch(text, h.get("fact") or "")
+            if why:
+                flags.append(_f("hiring_service", f"{why}: a hiring fact offers only the service of that role"))
+                break
     m = DESCRIBE.search(low)
     if m:
         flags.append(_f("bio", f'"{m.group(0)}" reads their bio back to them: tie the background to the offer in one sentence'))
