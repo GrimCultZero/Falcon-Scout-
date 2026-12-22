@@ -2661,7 +2661,7 @@ Artem
   1. Case pages 55 ("+3871%") and 60 ("+1509%") show a ROAS growth that looks wrong; 71 and 64 disagree with themselves; 20 shows a second figure (+23.67%). Can someone check these pages on the site?
   2. Do we have any hotel client we may name? Lotus and other hotel agencies get no case today.
 - What Oleh must do by hand before the next task:
-  1. `git pull` on main, then restart falconscout.bat. The first start checks every stored chain again (v7): on the copy the flagged count went from 13 to 35-36. That is expected, the old texts hold the untrue lines.
+  1. Restart falconscout.bat (this folder already has the P13 code; another machine: pull main first). The first start checks every stored chain again (v7): on the copy the flagged count went from 13 to 35-36. That is expected, the old texts hold the untrue lines.
   2. Metro > Leads > the campaign > "Write chains": it writes the new leads and rewrites the old drafts (about 9 minutes on the copy). "Rewrite flagged" alone fixes only the flagged ones. The live texts will differ in wording from the ones below.
   3. Look at the Flagged chip after it, then approve as usual.
 - Suggested next task: more facts for the 18 leads with 0 usable facts (their case study and client pages), since that is now the only thing keeping them out.
