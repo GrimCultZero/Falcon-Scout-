@@ -80,7 +80,10 @@ def check_touch(touch: dict, *, lead_first: str | None, hooks: dict[int, dict], 
     flags: list[dict] = []
     body = str(touch.get("body") or "")
     subject = str(touch.get("subject") or "")
-    full = f"{subject}\n{body}" if subject else body
+    # P13 Part D 2: the company's and its clients' names are masked before every check ("215" of 215 Marketing is no unknown number,
+    # "i5 Web Works" no lowercase i); the words and the greeting are still counted on the text as written
+    from .named import mask
+    full = mask(f"{subject}\n{body}" if subject else body, [str(x) for x in own_names or [] if x])
     low = full.replace("’", "'").lower()
     if not body.strip():
         return [_flag("empty", "the message is empty")]

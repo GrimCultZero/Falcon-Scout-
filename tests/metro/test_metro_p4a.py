@@ -458,7 +458,8 @@ with S() as s:
     l_.email_status, l_.invite_status = None, "connected"
     l_.email = None
     s.commit()
-    check(ch.chain_status(s, l_)["label"] == "ready to write", "connected = a channel: 'ready to write'")
+    st_ = ch.chain_status(s, l_)                 # P13 Part E: a channel, but no facts read: the row says what is missing
+    check(st_["state"] == "too_few" and "Write hooks first" in st_["label"], f"connected = a channel: no longer waiting ({st_['label']})")
     r = ch.write_chain(s, l_, s.get(mdb.MetroCampaign, CID), ask=model)
     ts = s.query(mdb.MetroTouch).filter_by(lead_id=NOB).all()
     # P6 rule 5 (nothing new = no message): P4a's intro-only draft is gone; with no fact the lead is not written and says why

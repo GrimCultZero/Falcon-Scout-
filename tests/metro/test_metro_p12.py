@@ -23,6 +23,7 @@ import os
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -80,6 +81,13 @@ check(at == datetime(2026, 12, 24, 13, 0, tzinfo=timezone.utc), f"a dated reset 
 check(aiclient.limit_resets_at("Claude AI usage limit reached|1766361000", NOW) == datetime.fromtimestamp(1766361000, tz=timezone.utc), "the epoch form")
 check(aiclient.limit_resets_at("You've hit your limit", NOW) is None, "no reset time: None (the pause uses a fallback)")
 
+# the runs below pause and resume against the real clock (P13: a fixed 21 Dec reset failed from 22 Dec on): a reset 3 hours from now
+RUN_NOW = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+_k = (RUN_NOW + timedelta(hours=3)).astimezone(ZoneInfo("Europe/Kyiv"))
+RUN_MSG = MSG.replace("1:10am", f"{_k.hour % 12 or 12}:{_k.minute:02d}{'am' if _k.hour < 12 else 'pm'}")
+RUN_RESET = aiclient.limit_resets_at(RUN_MSG, RUN_NOW)
+check(RUN_RESET == RUN_NOW + timedelta(hours=3), f"the runs' reset is 3 hours from now ({RUN_RESET})")
+
 # ═════════════ the campaign ═════════════
 PAGE = "<html><head><title>{name}</title></head><body><h1>{name}</h1><p>Google Ads and SEO agency. Services: PPC, SEO.</p></body></html>"
 
@@ -123,7 +131,7 @@ def ask_limit_on_second(prompt, **kw):
     """The AI domain lookup: the 2nd call hits the usage limit, the others find nothing."""
     asks["n"] += 1
     if asks["n"] == 2:
-        raise aiclient.limit_error(MSG, NOW)
+        raise aiclient.limit_error(RUN_MSG, RUN_NOW)
     return json.dumps({"domain": None, "reason": "nothing found"})
 
 
@@ -136,7 +144,7 @@ with S() as s:
     done = json.loads(run.done_json)
     check(run.status == "paused", f"the run is paused, not done ({run.status})")
     check(done == [str(A), str(B)], f"the companies before the limit are done; the one it was on is not ({done})")
-    check(params.get("resume_at", "").startswith("2026-12-21T23:11"), f"it resumes a minute after the reset ({params.get('resume_at')})")
+    check(params.get("resume_at", "").startswith((RUN_RESET + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M")), f"it resumes a minute after the reset ({params.get('resume_at')})")
     check(s.get(mdb.MetroCompany, C).enrich_tried_at is None, "the company it was on is not marked tried (no 'not found' stored)")
     QID = run.id
 lst = rq.interrupted(CAMP)
@@ -148,7 +156,7 @@ snap = client.get("/metro/progress", params={"campaign_id": CAMP}).json()
 mine = [x for x in snap["runs"] if x.get("queue_id") == QID]
 check(len(mine) == 1 and mine[0]["status"] == "interrupted", f"/progress shows the paused run once, as the queue row ({len(mine)})")
 
-check(rq.auto_resume_due(NOW) == [], "before the reset nothing starts")
+check(rq.auto_resume_due(RUN_NOW) == [], "before the reset nothing starts")
 check(rq.mark_interrupted(mdb.get_engine()) == 0 and S().get(rq.MetroRun, QID).status == "paused", "a restart keeps the pause (only running rows become interrupted)")
 
 # after the reset: the run goes on with C and D (the fake model now finds nothing)
@@ -156,7 +164,7 @@ asks["n"] = 10
 orig = en.start_run
 en.start_run = lambda cid, lids=None, **kw: orig(cid, lids, fetch=fetch, ask=ask_limit_on_second, background=False, sleep=lambda _x: None, web=True,
                                                **{k: v for k, v in kw.items() if k in ("company_ids", "use_ai")})
-res = rq.auto_resume_due(NOW + timedelta(hours=4))
+res = rq.auto_resume_due(RUN_NOW + timedelta(hours=4))
 en.start_run = orig
 check(len(res) == 1 and res[0].get("started"), f"after the reset it resumes by itself ({res})")
 with S() as s:
@@ -273,7 +281,7 @@ with S() as s:
 
 
 def fix_ask_limit(prompt, **kw):
-    raise aiclient.limit_error(MSG, NOW)
+    raise aiclient.limit_error(RUN_MSG, RUN_NOW)
 
 
 r = rescan.start_fix_run(CAMP, None, fetch=fix_fetch, ask=fix_ask_limit, background=False, sleep=lambda _x: None, web=True)
@@ -381,7 +389,7 @@ cs = cid.case_sentence(DENT, "seo")
 loose = rules_of(f"Read that you share AI strategies in a weekly newsletter.\n\n{cs}\n\nHappy to scope one account you're stretched on, if you send it over.",
                  case=DENT, niche="dental", client_niches=["dental"], service="seo")
 check("case_bridge" in loose and "weak_fact" in loose, f"E2/E3: Bernie's shape (newsletter, then a case) is caught ({sorted(loose)})")
-tied = rules_of(f"Saw that First Foundation is a dental group you work with.\n\nClients like First Foundation are where we've done this. {cs}\n\n"
+tied = rules_of(f"Saw that First Foundation is a dental group you work with.\n\nFirst Foundation is close to work we've done in dental care. {cs}\n\n"
                 "Happy to scope one account you're stretched on, if you send it over.", case=DENT, niche="dental", client_niches=["dental"], service="seo")
 check("case_bridge" not in tied, f"E2: one bridge sentence ties the fact to the case ({sorted(tied)})")
 same = rules_of(f"Saw you've done SEO for a family dental practice.\n\n{cs}\n\nHappy to scope one account you're stretched on, if you send it over.",
@@ -430,7 +438,7 @@ check(cid.fits(DENT, "dental", "seo", strict=True)[0], "E5: a case whose main se
 check(cid.pick_case([PUB], {903: "pub"}, "travel", "ppc", strict=True) is None, "E5: no case is better than a far one (pick_case)")
 far = rules_of(f"Saw that you run Google Ads for boutique hotels.\n\nClients like those are where we've done this. {cid.case_sentence(PUB, 'ppc')}\n\n"
                "Happy to scope one account you're stretched on, if you send it over.", case=PUB, niche="travel", client_niches=["travel"], service="ppc")
-check("case_far" in far, f"E5: a far case in Email 2 is flagged ({sorted(far)})")
+check("no_shared_trait" in far, f"E5: a far case in Email 2 is flagged (P13: no shared trait with a client it names) ({sorted(far)})")
 
 # E 6: a company's name is never a service word
 r6 = rules_of("Saw that PPC Ninja runs SEO for dental practices.\n\nWe can take on SEO for practices like those, while your own people stay on "
@@ -451,7 +459,7 @@ check(not any(clm.COMMAND_ASK.search(x) for x in wr.OFFER_HINTS) and all(clm.is_
       "E7: every ask given to the model is an offer, and the check still sees it as the one call to action")
 ok7 = rules_of("Saw that you serve dental practices.\n\nHappy to start with a free pilot audit on one account.")
 check("command_ask" not in ok7, f"E7: 'happy to start with a free pilot audit on one account' passes ({sorted(ok7)})")
-check(chm.CHECKS_VERSION == 6, "the checks version is 6, so every stored chain is checked again at the next start")
+check(chm.CHECKS_VERSION >= 6, "the checks version is 6+ (P13: 7), so every stored chain is checked again at the next start")
 
 # the real-model trial's fixes (21 Dec, on a copy)
 check(not any(clm.offer_shapes(x[0].upper() + x[1:] + ".") for x in wr.OFFER_HINTS),
@@ -460,7 +468,7 @@ check(all(v["capacity_email"] != v["capacity"] and v["offer_email"] != v["offer"
       "trial: the LinkedIn and the email wave state the offer and the capacity in different words (Gil's two waves repeated them)")
 src = (ROOT / "api" / "metro" / "chains.py").read_text(encoding="utf-8")
 check('linkedin=st["channel"] == "linkedin", strict=True' in src, "trial: the close's second case is picked strictly too (Onur's Irish pub, Kyle's food truck builder)")
-check("RIGHT BEFORE the case sentence, ONE bridge sentence" in src, "trial: Email 2's job carries the bridge sentence (3 of 4 Email 2s had none)")
+check("bridge=(ctx.get(\"bridge_for\")" in src, "trial: Email 2 carries the bridge sentence (P13: code writes it, true of both clients)")
 print()
 print("ALL PASSED" if bad == 0 else f"{bad} FAILED")
 sys.exit(1 if bad else 0)

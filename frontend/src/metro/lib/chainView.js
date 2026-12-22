@@ -120,6 +120,7 @@ export function chainStatesLine(states = {}) {
   add(states.approved, 'approved')
   add(states.held, 'held (same company)')
   add(states.ready, 'ready to write')
+  add(states.too_few, 'not written (too few facts, or no fitting case)')
   add(states.waiting, 'waiting for a channel')
   add(states.none, 'not written yet')
   add(states.due, 'due for a new wave')

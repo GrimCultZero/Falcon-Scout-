@@ -190,7 +190,7 @@ def stand_in(calls=None):
             elif j == "hook":
                 body = f"Hi {first},\n\nSaw your roofing case study.\n\nWe could run Google Ads next to it, under your name.\n\nWhat do roofers ask you for most?\n\nArtem"
             elif j == "approach":
-                body = (f"Hi {first},\n\nYour plumbing case study shows the kind of account we know.\n\nWe never "      # P9: the offer said once (Email 1)
+                body = (f"Hi {first},\n\nRead your plumbing case study.\n\nWe never "      # P9: the offer said once (Email 1)
                         f"talk to your client. Happy to scope one account you're stretched on, if you send it over.\n\nArtem")
             else:
                 body = f"Hi {first},\n\nYou know when a client is ready for search.\n\nIf one is, I'm here.\n\nArtem"
@@ -226,7 +226,7 @@ with S() as s:
     st = ch.chain_status(s, s.get(mdb.MetroLead, ben))
 check(not r["written"] and r["too_few"] and "nothing new = no message" in r["reason"],
       f"ben (connected, no fact): not written, no model call, the reason says why ({r['reason'][:90]})")
-check(st["state"] == "ready", "its cell still says ready to write (it has a channel); the run line counts it as not written")
+check(st["state"] == "too_few" and st["label"].startswith("not written:"), f"P13 Part E: its cell says it is not written and why ({st['label']})")
 with S() as s:                                   # an old plain draft of a lead with too few facts is removed (it cannot go as it is)
     s.add(mdb.MetroTouch(lead_id=cy, cycle=1, step=1, channel="email", subject="Old", body="Hi Cy,\n\nOld.\n\nArtem", status="draft"))
     l = s.get(mdb.MetroLead, cy)

@@ -224,6 +224,7 @@ def campaign_rewrite_flagged(cid: int):
 CHIPS = ("review", "flagged", "approved", "held", "waiting", "not_written")
 CHIP_OF = {"written": "review", "issues": "flagged", "approved": "approved", "held": "held", "waiting": "waiting",
            "ready": "not_written", "none": "not_written",
+           "too_few": "not_written",          # P13 Part E: too few facts, or one fact with no fitting case (its label says which)
            "not_fit": "not_written"}          # P8: a white-label vendor (its row says why); "sending" / "stopped": in no chip
 
 
@@ -278,7 +279,10 @@ def campaign_chains_summary(cid: int):
         logos_missing = len(_logos.missing(s, cid))
         # P4a, fix 14: the chains the Write click would write = one primary per company (accounts.choose, read only), and of those
         # the ones with a channel now; the others wait for an email or an acceptance.
-        with_channel, waiting, ready, not_fit = 0, 0, 0, 0
+        # P13 Part E: `to_write` = what the click will really write: the same plan decides (chains.unwritable), and an approved, sending,
+        # resting or hand-edited chain is not among them; `too_few` = with a channel, but the rules would not write them.
+        with_channel, waiting, ready, not_fit, to_write, too_few = 0, 0, 0, 0, 0, 0
+        camp = s.get(MetroCampaign, cid)
         seen_co: set = set()
         for l in leads:
             key = l.company_id or f"l{l.id}"
@@ -298,10 +302,14 @@ def campaign_chains_summary(cid: int):
                 with_channel += 1
                 if st == "ready":
                     ready += 1
+                if st == "too_few" or (st in ("ready", "due", "written", "issues") and chains.unwritable(s, primary, camp)):
+                    too_few += 1
+                elif st in ("ready", "due", "written", "issues") and not chains.keeps_edits(s, primary):
+                    to_write += 1
             else:
                 waiting += 1
         return {"shortlisted": len(leads), "companies": companies, "states": states, "chips": chip_counts(cells), "approved": approved, "drafts": drafts,
-                "with_channel": with_channel, "waiting": waiting, "ready": ready, "not_fit": not_fit,
+                "with_channel": with_channel, "to_write": to_write, "too_few": too_few, "waiting": waiting, "ready": ready, "not_fit": not_fit,
                 "flagged_rewrite": len([l for l in leads if cells[l.id]["chain"]["state"] == "issues" and chains.rewritable(s, l)]),
                 "hooks_written": sum(1 for c in cells.values() if c["hooks"] > 0),
                 "hook_companies": len({l.company_id or f"l{l.id}" for l in leads if cells[l.id]["hooks"] > 0}), "logos_missing": logos_missing}

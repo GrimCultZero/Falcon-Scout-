@@ -393,3 +393,7 @@ intro loading screen does not exist yet (item 1 names it), CRM cards get logos w
 40. (Oleh, 18 Dec) No probing closing questions ("How do you handle it when ..."). Message 1 ends with a warm line plus an offer
     to send case studies and a sample of our reporting; message 2 keeps one ask (scope one account / pilot audit); the last
     message is the short close (39).
+
+41. (Oleh, 22 Dec) A wave may be written with ONE strong fact (a named client, a published result, an open role for the offered
+    service) when message 2 has a fitting case of ours. Otherwise 2 facts stay the rule. Supersedes item 39's "2 usable facts" for that case.
+42. (22 Dec, planning chat) A case result is told only with the service its page ties it to; a combined case is told as combined.
