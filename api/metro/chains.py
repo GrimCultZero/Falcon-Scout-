@@ -535,7 +535,7 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         if seg == "agency" and st["job"] in ("value", "value4", "li_close"):     # P10 Part C 1: the close
             kind = (ctx.get("close_kind") or {}).get("value" if st["job"] != "li_close" else "li_close", "close")
             job = (writing.agency_value_job(kind) if st["job"] != "li_close" else writing.WAVE_JOBS["li_close"].replace("{close_job}", writing.CLOSE_JOB))
-            who = caseid.NICHE_WORDS.get(ctx.get("wave_niche") or "", "")
+            who = caseid.NICHE_WORDS.get(ctx.get("said_kind") or "", "")
             job = (job.replace("{close}", (ctx.get("close_for") or {}).get(st["step"], ""))
                       .replace("{niche}", who or "no industry named: keep it general")
                       .replace("{company}", writing.short_company(ctx["company"]) or "the agency"))
@@ -592,7 +592,7 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         about = ""
         if seg == "agency":
             # P8 Part E: the one client industry and the one service of this message (code checks both)
-            who = caseid.NICHE_WORDS.get(ctx.get("wave_niche") or "", ctx.get("wave_niche") or "")
+            who = caseid.NICHE_WORDS.get(ctx.get("said_kind") or "", ctx.get("said_kind") or "")
             about = (f" [their clients: {who or 'no industry (no client fact names one)'}; the one service: "
                      f"{claims.SVC_LABEL.get(svc or '', 'Google Ads and SEO as extra capacity (no other service idea)')}]")
         jobs.append(f"  {name}{when}{mark}{about}: {job}")
@@ -854,6 +854,7 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
     # P13 Part C 1: the niche a text or a subject may NAME ("your dental clients"): 2+ named clients in it, or the only one they serve
     cn = angle0["client_niches"]
     say_niche = niche if seg != "agency" or niche in cn else next((n for n in cn if any({n, niche} <= g for g, _w in named.SHARED_WORD)), None)
+    kind = caseid.said_kind(say_niche, " ".join([h.fact or "" for h in all_h] + [str(x) for k in ("client_logos", "case_studies") for x in _scan(company).get(k) or []]))
     angle = angle_of(company, lead, facts, seg, all_hooks=all_h, wave_niche=say_niche if seg == "agency" else "")
     # P8 Part A: the case each message carries is picked BY CODE (caseid.pick_case): the closest stored case for the wave's client
     # niche AND the message's service, never an excluded case, never an identity this chain or an earlier wave of the lead already
@@ -932,7 +933,7 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
                                                    service=svc_for.get(j) or angle.get("service_key"), with_case=bool(c))
             elif j in ("li_close", "value"):
                 close_for[st["step"]] = close_text(variants["close_li" if j == "li_close" else "close_email"], c, svc_for.get(j),
-                                                   angle, say_niche, company_name0, st["channel"])
+                                                   angle, kind, company_name0, st["channel"])
     bridge_for = {}
     for k, (step_, (cl, word)) in enumerate(sorted(bridge_to.items())):
         if next(x["job"] for x in p["steps"] if x["step"] == step_) == "approach":     # Email 2 ties the two; L2's case follows its own fact
@@ -967,7 +968,7 @@ def wave_context(s: Session, lead: MetroLead, campaign: MetroCampaign, *, kept_j
             "fact_for": fact_for, "leadin_for": leadin_for, "leadins": list(leadin_for.values()), "plan": p, "angle": angle,
             "case": case, "case_for": case_for, "seed": seed, "taglines": taglines, "kept_jobs": set(kept_jobs), "value_kind": value_kind, "case2_far": case2_far, "approach_far": approach_far,
             "audit_job": audit_job, "next_for": next_for, "ident": ident, "backed": caseid.backed(rows), "svc_for": svc_for,
-            "wave_niche": say_niche if seg == "agency" else niche, "case_niche": niche, "bridge_for": bridge_for, "bridge_to": bridge_to,
+            "said_kind": kind if seg == "agency" else niche, "wave_niche": say_niche if seg == "agency" else niche, "case_niche": niche, "bridge_for": bridge_for, "bridge_to": bridge_to,
             "told": {h.id: (named.told_fact(_hd(h), niche) if seg == "agency" else h.fact) for h in facts}, "why_one": why_one, "sender": sender_of(s)["first"], "sender_info": sender_of(s), "close_kind": close_kind,
             "variants": variants, "ending_for": ending_for, "close_for": close_for}
 
@@ -1370,6 +1371,8 @@ def close_problems(body: str, channel: str, *, earlier_shapes: set[str], case: d
         out.append("the offer in the wave's earlier words")
     if case and caseid.wording(case).lower() not in low.lower():
         out.append("the case's words are missing")
+    elif case and caseid.sentence_issue(case, next((x for x in sents if caseid.wording(case).lower() in x.lower()), "")):
+        out.append("not what the case page says")            # P13 Part A 1: the model shortened "Google Ads and SEO" to one of them
     if any(b in low.lower() for b in writing.BANNED):
         out.append("a banned phrase")
     return out
@@ -1514,7 +1517,7 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
                 from .endings import NICHE_ACCOUNT
                 x["subject"] = writing.subject_text(pool, (ctx.get("variants") or {}).get(key, 0),
                                                     service=(ctx.get("svc_for") or {}).get(j) or ctx["angle"].get("service_key"),
-                                                    niche_words=NICHE_ACCOUNT.get(str(ctx.get("wave_niche") or "")),
+                                                    niche_words=NICHE_ACCOUNT.get(str(ctx.get("said_kind") or "")),
                                                     company=writing.subject_company(company) if company else "")
     # P10 Part E 1: message 1 ends on the warm line + small offer given (no question)
     for x in items:
@@ -1547,7 +1550,7 @@ def write_chain(s: Session, lead: MetroLead, campaign: MetroCampaign, *, ask: Ca
         x["body"], close_source[x["step"]] = finish_close(
             x["body"], x["channel"], first=first, sender=ctx["sender"],
             variant=ctx["variants"]["close_li" if j == "li_close" else "close_email"], case=ctx["case_for"].get(x["step"]),
-            svc=(ctx.get("svc_for") or {}).get(j), angle=ctx["angle"], niche=ctx.get("wave_niche"), company=company, earlier_shapes=earlier)
+            svc=(ctx.get("svc_for") or {}).get(j), angle=ctx["angle"], niche=ctx.get("said_kind"), company=company, earlier_shapes=earlier)
     by_step = {x["step"]: x for x in items}
     # intro and (P3b's) pointer: BUILT by code
     value = next((x for x in items if x["job"] in ("value", "value4")), None)

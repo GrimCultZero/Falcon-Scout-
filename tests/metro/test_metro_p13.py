@@ -131,6 +131,23 @@ check(named.clients_in(HK("Edwin says their team runs growth for brands like Nuu
       and "SEO" not in [c["name"].strip(".") for c in named.clients_in(HK("Their team runs growth for brands like Nuun and Jinx across Meta, CRO and SEO.", "case_study", "website.case_studies"))],
       "trial: 'SEO' at a sentence's end is no client (it was masked, so Edwin's true case sentence was flagged)")
 
+# the full rewrite on a copy (22 Dec): five flags that came from the code, not from the model
+CO2 = case(990, "an online cosmetics store", ["beauty", "e-commerce"], ["seo", "ppc"])
+SHORTENED = "Hi Bernie,\n\nThat's all from me on this. We've also done SEO for an online cosmetics store, not far from your online store work. If that work ever piles up, a reply here is enough.\n\nArtem"
+got_close, by = ch.finish_close(SHORTENED, "email", first="Bernie", sender="Artem", variant=1, case=CO2, svc="seo", angle={}, niche="e-commerce", company="PPC Ninja", earlier_shapes=set())
+check(by == "code" and "Google Ads and SEO for an online cosmetics store" in got_close, "A1: a close the model shortened to one service of a combined case goes back to the hand-written one")
+VULCAN = HK("They work with industrial and B2B clients like Vulcan Materials alongside their consumer brands.", "case_study", "website.client_logos")
+check("their_clients" not in rules_of("You work with industrial and B2B clients like Vulcan Materials alongside your consumer brands.", hooks={1: VULCAN}, hook_ids=[1], names=["Vulcan Materials"])
+      and "their_clients" in rules_of("You work with industrial and B2B clients alongside your consumer brands.", hooks={1: VULCAN}, hook_ids=[1], names=["Vulcan Materials"]),
+      "C1: 'industrial clients like <the client>' is told by the client it names; without the name it still needs 2+")
+check(w.fix_marks("we can take that on as a SEO desk") == "we can take that on as an SEO desk", "'a SEO desk' -> 'an SEO desk'")
+check(caseid.said_kind("restaurants / hospitality", "They led marketing for hotel brands. Hotel openings and renovations.") == "hotels"
+      and caseid.said_kind("restaurants / hospitality", "Hotels like Arlo. Peter Piper Pizza.") == "restaurants / hospitality"
+      and "a hotel account" in en.close(0, service="ppc", niche="hotels", company="Lotus"), "B3: a hotel-only agency is offered help with a hotel account, no restaurant")
+_two = [{"step": 1, "job": "hook", "channel": "email", "subject": "x", "body": "Hi Daniel,\n\nWas looking at your dental case studies, including Crooked Oak Dental Associates.\n\nArtem", "mask": ["Crooked Oak Dental Associates"]},
+        {"step": 2, "job": "approach", "channel": "email", "subject": None, "body": "Hi Daniel,\n\nFor Crooked Oak Dental Associates, the fitting example from our side is in dental care.\n\nArtem", "mask": ["Crooked Oak Dental Associates"]}]
+check(not [f for f in w.lint_wave(_two, names=["Daniel"])["chain"] if f["rule"] == "repeat"], "D2: the bridge naming message 1's client again is no repeated wording")
+
 # ═════════════ Part B: strong facts, mixed lists, one niche ═════════════
 for fact, kind, path, want in [
         ("Their client logos include Rebel Roofing.", "clients_niche", "website.client_logos", "client"),

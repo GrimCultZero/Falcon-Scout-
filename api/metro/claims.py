@@ -684,8 +684,12 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
     cn = {caseid.family(x) for x in ctx.get("client_niches") or []}
     for m in YOUR_CLIENTS.finditer(text):
         phrase = m.group(0)
+        # P13 (the full rewrite, Chris: "You work with industrial and B2B clients like Vulcan Materials"): the sentence that names such a
+        # client IS the client fact ("your manufacturing clients" alone still needs 2+ of them: Part C 1)
+        beside = {caseid.family(c["niche"]) for snt in _sents(real) if phrase in snt.replace("\u2019", "'") for h in fact_hooks for c in named.clients_in(h)
+                  if c["niche"] and named.mentions(snt, c["name"])}
         for n in niches_named(phrase):
-            if caseid.family(n) not in cn:
+            if caseid.family(n) not in cn | beside:
                 flags.append(_f("their_clients", f'"{phrase.strip()}": no client fact of theirs in {n} (logos, case studies, reviews); '
                                                  "a menu page is not one"))
                 break
@@ -740,7 +744,7 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
         comp = str(ctx.get("company") or "")
         # P10 Part B 4: a name of several words ("Skyway Flight", the company's own name) is kept whole; any other capitalised
         # word after the first must be a name of one word ("Flight school clients" is not)
-        phrases = [x for x in list(w.PROPER) + list(ctx.get("proper") or set()) + [comp] if x and " " in x]
+        phrases = [x for x in list(w.PROPER) + list(ctx.get("proper") or set()) + [comp, w.short_company(comp)] if x and " " in x]
         subj = subject
         for ph in sorted(phrases, key=len, reverse=True):
             subj = re.sub(rf"(?<![\w]){re.escape(ph)}(?![\w])", lambda m: ("X" if not m.start() else "x") + "x" * (len(m.group(0)) - 1), subj, flags=re.I)

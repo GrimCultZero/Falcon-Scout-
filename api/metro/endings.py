@@ -33,7 +33,7 @@ SVC = {"ppc": "Google Ads", "seo": "SEO"}
 REPORT = {"ppc": "Google Ads report", "seo": "monthly SEO report"}
 # the niche as a word before "account" / "work" ("a dental account", "your dental work")
 NICHE_ACCOUNT = {"dental": "dental", "medical": "medical", "med spa / aesthetics": "med spa", "wellness": "wellness", "legal": "law firm",
-                 "home services": "home services", "real estate": "real estate", "restaurants / hospitality": "restaurant",
+                 "home services": "home services", "real estate": "real estate", "restaurants / hospitality": "restaurant", "hotels": "hotel",
                  "e-commerce": "online store", "beauty": "beauty", "fashion": "fashion", "fitness": "fitness", "automotive": "automotive",
                  "manufacturing": "manufacturing", "education": "school", "food & beverage": "food and drink", "construction": "contractor",
                  "entertainment": "entertainment", "professional services": "professional services", "travel": "travel",

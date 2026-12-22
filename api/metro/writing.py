@@ -755,6 +755,7 @@ def fix_marks(text: str, extra: list[str] | None = None) -> str:
     t = re.sub(r",\s*,", ",", t)
     t = re.sub(r"!+", ".", t)
     t = re.sub(r"\.\.(?!\.)", ".", t)
+    t = re.sub(r"\b([Aa]) (?=SEO\b)", r"\1n ", t)                      # P13: "as a SEO desk"
     t = re.sub(r"\b(?:quietly|genuinely) (?=[a-z])", "", t)        # DevScout's AI-sounding adverbs: dropped, the verb stays
     return unprotect(t, saved)
 
@@ -1454,6 +1455,11 @@ def lint_wave(touches: list[dict], *, names: list[str], tagline_texts: list[str]
     from .endings import ENDING_OPENS
     for k in list(text):
         text[k] = "\n".join(p_ for p_ in text[k].split("\n") if not p_.strip().startswith(ENDING_OPENS))
+    # P13 Part D 2: Email 2 of a wave on one fact names message 1's client again in its bridge: a name is no repeated wording
+    from .named import MASK, mask
+    for t in touches:
+        if t.get("mask"):
+            text[t["step"]] = mask(text[t["step"]], list(t["mask"])).replace(MASK, "")
     closes = {t["step"] for t in touches if t["job"] in ("li_close", "value")}
     steps = [t["step"] for t in touches]
     built = {t["step"] for t in touches if t["job"] == "pointer"}

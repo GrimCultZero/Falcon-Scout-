@@ -202,7 +202,7 @@ FAMILY = {
 NICHE_WORDS = {
     "dental": "dental practices", "medical": "medical practices", "med spa / aesthetics": "med spas", "wellness": "wellness businesses",
     "legal": "law firms", "home services": "home services businesses", "real estate": "real estate businesses",
-    "restaurants / hospitality": "restaurants and hotels", "e-commerce": "online stores", "saas / tech": "SaaS companies",
+    "restaurants / hospitality": "restaurants and hotels", "hotels": "hotels", "e-commerce": "online stores", "saas / tech": "SaaS companies",
     "b2b": "B2B companies", "beauty": "beauty brands", "fashion": "fashion brands", "fitness": "fitness businesses",
     "automotive": "automotive businesses", "manufacturing": "manufacturers", "education": "schools", "food & beverage": "food and drink brands",
     "construction": "contractors", "entertainment": "entertainment businesses", "professional services": "professional services firms",
@@ -459,6 +459,17 @@ SUBNICHE = {"restaurants / hospitality": re.compile(r"\bhotels?\b|\bresorts?\b|\
                                                   r"\bb&b\b|\bbed and breakfasts?\b|\bvacation rentals?\b", re.I),
             "automotive": re.compile(r"\bdealers?(?:hips?)?\b|\bcar (?:sales|lots?)\b|\bauto (?:repair|body|shops?)\b|\bcollision\b|"
                                      r"\btires?\b|\bmechanics?\b|\bcar washe?s?\b", re.I)}
+
+
+_RESTAURANT = re.compile(r"\brestaurants?\b|\bcaf[eé]s?\b|\bpubs?\b|\bbars?\b|\bdiners?\b|\bpizz\w+|\bfood\b|\bdining\b|\bcater\w+|\bkitchens?\b", re.I)
+
+
+def said_kind(niche: str | None, client_text: str) -> str | None:
+    """How the niche is SAID: "hotels" when every client fact of a restaurant / hotel agency is about hotels (the full rewrite of 22 Dec:
+    a hotel-only agency was offered help with "a restaurant or hotel account"), else the niche itself. Pure."""
+    if niche == "restaurants / hospitality" and SUBNICHE[niche].search(client_text or "") and not _RESTAURANT.search(client_text or ""):
+        return "hotels"
+    return niche
 
 
 def too_far(c: dict, niche: str, client_text: str = "") -> str | None:
