@@ -664,6 +664,8 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
             secs = list(by_fam.values()) or ([seen_niches[-1]] if seen_niches and re.search(r"\b(?:accounts?|firms?|clients?|businesses|practices|those)\b", snt, re.I) else [])
             svcs = said or ideas or ({current_svc} if current_svc else set())
             for sec in secs:
+                if ctx.get("said_kind") == "hotels" and caseid.family(sec) == caseid.family("restaurants / hospitality"):
+                    sec = "hotels"                 # P13: a hotel agency reads "that field" as hotels
                 if sec not in caseid.FAMILY and sec not in caseid.NICHE_WORDS:
                     continue
                 if svcs:

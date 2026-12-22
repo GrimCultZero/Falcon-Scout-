@@ -232,6 +232,9 @@ def backed(rows: list[dict]) -> set[tuple[str, str]]:
         for sec in case_sectors(c):
             for svc in cases.case_services(c) & {"ppc", "seo"}:
                 out.add((sec, svc))
+                # P13: a hotel agency's claim is backed by a hotel case, not by an Irish pub ("We do Google Ads for clients in that field")
+                if sec == "restaurants / hospitality" and SUBNICHE[sec].search(f"{wording(c)} {c.get('title') or ''}"):
+                    out.add(("hotels", svc))
     return out
 
 

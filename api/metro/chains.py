@@ -139,8 +139,23 @@ def no_bridge_reason(d: dict, segment: str) -> str | None:
     return "no bridge to the offer: " + NO_BRIDGE.get(kind, f"a {kind.replace('_', ' ') or 'plain'} fact: nothing ties it to the offer")
 
 
-def bridge_text(h: MetroHook, svc: str | None, cap: int = 0) -> str:
+# P13 (the full rewrite, April: "We do Google Ads for clients in that field" to a hotel agency, with no hotel case of ours): the
+# founder bridge claims the field only when a stored case backs it; else it is an offer
+FIELD_UNBACKED = ("your own background in the field your clients are in (tie it to the offer in the SAME or the NEXT sentence): we can take on "
+                  "{svc} for clients like theirs, {cap} (an offer only: NEVER \"we do ... for clients in that field\", we have no work of ours there)")
+
+
+def field_backed(ctx: dict, svc: str | None) -> bool:
+    """Do our stored cases back "we do <svc> for clients in that field" for this wave's niche (both services when it names both)?"""
+    n = ctx.get("said_kind")
+    return bool(n) and all(caseid.is_backed(ctx.get("backed") or set(), n, x) for x in ([svc] if svc in ("ppc", "seo") else ["ppc", "seo"]))
+
+
+def bridge_text(h: MetroHook, svc: str | None, cap: int = 0, *, field_backed: bool = True) -> str:
     """The BRIDGE of a fact, filled: the message's service and the campaign's least-used capacity words (P12 Part E 1)."""
+    if _hd(h)["kind"] == "founder_background" and not field_backed:
+        return (FIELD_UNBACKED.replace("{svc}", claims.SVC_LABEL.get(svc or "", "Google Ads and SEO"))
+                .replace("{cap}", writing.CAPACITY[int(cap or 0) % len(writing.CAPACITY)]))
     return (AGENCY_BRIDGE.get(_hd(h)["kind"], "").replace("{svc}", claims.SVC_LABEL.get(svc or "", "Google Ads and SEO"))
             .replace("{cap}", writing.CAPACITY[int(cap or 0) % len(writing.CAPACITY)]))
 # A hook that is their positioning line in their own words ("They position themselves as ...") is never a fact to recite: the
@@ -512,7 +527,8 @@ def build_prompt(s: Session, lead: MetroLead, campaign: MetroCampaign, ctx: dict
         if seg == "agency":                      # P9 Part B 1: how THIS fact leads to the offer (code picked only facts that have one)
             vv0 = ctx.get("variants") or {}
             br = bridge_text(h, (ctx.get("svc_for") or {}).get(j),
-                             vv0.get("capacity" if j.startswith("li_") else "capacity_email", vv0.get("capacity", 0)))
+                             vv0.get("capacity" if j.startswith("li_") else "capacity_email", vv0.get("capacity", 0)),
+                             field_backed=field_backed(ctx, (ctx.get("svc_for") or {}).get(j)))
             if br:
                 facts_txt.append(f"     BRIDGE to the offer: {br}")
     jobs_in = {st["job"] for st in p["steps"]}
@@ -688,7 +704,7 @@ def _our_work(ctx: dict) -> str:
 def _proof(ctx: dict, svc: str | None) -> str:
     """The proof sentence of an agency hook / L2 (P8 Part D 1): the backed track record for the wave's niche and the message's
     service, else the capability in fixed safe words."""
-    niche = ctx.get("wave_niche")
+    niche = ctx.get("said_kind") or ctx.get("wave_niche")
     who = caseid.NICHE_WORDS.get(niche or "", niche or "their clients")
     svcs = [svc] if svc in ("ppc", "seo") else ["ppc", "seo"]
     ok = [x for x in svcs if niche and caseid.is_backed(ctx.get("backed") or set(), niche, x)]
@@ -1177,6 +1193,7 @@ def claims_context(s: Session, lead: MetroLead, campaign: MetroCampaign, notes: 
     niche = notes.get("wave_niche") if "wave_niche" in notes else (client[0] if client else None) if seg == "agency" else angle["niche"]
     first = lead.first_name or (lead.full_name or "").split(" ")[0]
     return {"segment": seg, "backed": caseid.backed(rows), "client_niches": client, "hooks": ledger, "niche": niche,
+            "said_kind": caseid.said_kind(niche, " ".join([str(h["fact"] or "") for h in ledger.values()] + [str(x) for k in ("client_logos", "case_studies") for x in scan.get(k) or []])),
             "service": angle["service_key"] if angle["service_key"] in ("ppc", "seo") else None, "sells_both": angle["sells_both"],
             "names": _own_names(s, lead) + named.client_names(list(ledger.values())),
             "company": (company.name if company else None) or lead.company_name or "",

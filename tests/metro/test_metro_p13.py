@@ -148,6 +148,15 @@ _two = [{"step": 1, "job": "hook", "channel": "email", "subject": "x", "body": "
         {"step": 2, "job": "approach", "channel": "email", "subject": None, "body": "Hi Daniel,\n\nFor Crooked Oak Dental Associates, the fitting example from our side is in dental care.\n\nArtem", "mask": ["Crooked Oak Dental Associates"]}]
 check(not [f for f in w.lint_wave(_two, names=["Daniel"])["chain"] if f["rule"] == "repeat"], "D2: the bridge naming message 1's client again is no repeated wording")
 
+PUB = case(991, "an Irish pub in Switzerland", ["restaurants / hospitality"], ["seo", "ppc"])
+HOTEL = case(992, "a small hotel in Italy", ["restaurants / hospitality"], ["ppc"])
+FIELD = "You've led marketing for hotel brands for nearly 30 years. We do Google Ads for clients in that field, and we can take that work on."
+_kw = dict(job="hook", first="April", service="ppc", niche="restaurants / hospitality", said_kind="hotels", client_niches=["restaurants / hospitality"])
+check("unbacked" in rules_of(FIELD, backed=caseid.backed([PUB]), **_kw) and "unbacked" not in rules_of(FIELD, backed=caseid.backed([PUB, HOTEL]), **_kw),
+      "A: 'we do Google Ads for clients in that field' to a hotel agency needs a hotel case, a pub is none")
+check(not ch.field_backed({"said_kind": "hotels", "backed": caseid.backed([PUB])}, "ppc") and ch.field_backed({"said_kind": "hotels", "backed": caseid.backed([HOTEL])}, "ppc")
+      and not ch.field_backed({"said_kind": "hotels", "backed": caseid.backed([HOTEL])}, None), "A: ... and the prompt offers that sentence only when it is backed")
+
 # ═════════════ Part B: strong facts, mixed lists, one niche ═════════════
 for fact, kind, path, want in [
         ("Their client logos include Rebel Roofing.", "clients_niche", "website.client_logos", "client"),
