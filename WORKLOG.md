@@ -12023,3 +12023,14 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   38 -> 16, subject "Google Ads and SEO for <X> clients" 24 chains -> 0.
 - Gotcha: once weak facts are out, leads with one usable fact get no chain (P6 "nothing new = no message"): Tony, John, Sabrina.
 - Gotcha: the scratch backend resumes a paused run by itself; stop it after a trial so it does not spend the subscription later.
+
+## 2026-12-22 - Metro P13 (METRO_TASK.md): true case results, honest bridges, one strong fact plus a case, why not written
+- A number is said only with the service its case page ties it to; a combined case says "We ran SEO and Google Ads for ...". Email 2's
+  bridge names their client and the field it shares with our case; no shared field = no case. One strong fact + a fitting case is a wave.
+- Measured on a DB copy (49 chains written through the CLI bridge): ready 31 -> 48, flagged 13 -> 1, not written 35 -> 29 (each with its reason).
+  "The kind we know" / "where we've done this" 21 -> 0. 11 of the 34 unwritten leads now get a chain.
+- Gotcha: reading the texts found what no check did ("We do Google Ads for clients in that field" to a hotel agency, no hotel case).
+  Read a sample after every full rewrite, a green flag count is not enough.
+- Gotcha: copy a live SQLite file with its -wal and -shm; without them the counts were partial (45 chains instead of 49).
+- Page 14's +1171% belongs to Google Ads alone, not to both services as the task text said.
+- Known failing tests, not from P13: test_metro_p11.py (Bob's due step), test_country_codes.py (live data).

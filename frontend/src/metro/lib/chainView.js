@@ -2,6 +2,16 @@
 // (tests/metro/phase3-ui.test.js). The backend decides the states (api/metro/chains.py chain_status, routes_p3.channels_of).
 
 // Channels cell: { email: 'business'|'personal'|'none', email_sendable, linkedin: 'connected'|'invited'|'not', open_profile }
+// P13 Part E: what an empty chain says. A lead the run leaves out says why (never "Write chains writes it").
+export function noChainText(status) {
+  if (status?.state === 'too_few') {
+    const why = String(status.label || '').replace(/^not written:\s*/, '')
+    return `No chain: ${why || 'too few facts, or no fitting case'}. “Write chains” leaves this lead out until a new read of its sources finds more.`
+  }
+  if (status?.state === 'waiting' || status?.state === 'not_fit') return ''
+  return 'No chain yet. “Write chains” on the Write card writes it.'
+}
+
 export function channelsText(ch) {
   if (!ch) return { email: 'email: none', linkedin: 'LinkedIn: not', extra: '' }
   const email = ch.email === 'none' ? 'email: none'

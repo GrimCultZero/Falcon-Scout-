@@ -14,7 +14,7 @@ import { api } from '../api.js'
 import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill, input } from './ui.jsx'
 import { Empty } from './Marks.jsx'
-import { case2FarText, chainNotesText, chainPill, channelsText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
+import { case2FarText, chainNotesText, chainPill, channelsText, noChainText, sizeNote, touchHead, trackText, waveGroups } from '../lib/chainView.js'
 import { canMarkVerified, emailChip, neighbours, panelKey } from '../lib/p4a.js'
 import LinkedInDoneButton from './LinkedInDoneButton.jsx'
 import { LINE_TONE, lineNote } from '../lib/p6.js'
@@ -223,7 +223,7 @@ export default function LeadPanel({ leadId, section = 'summary', list = null, on
             {chainNotesText(chain?.notes) && <div className="mt-note" data-testid="chain-notes">Note (does not block Approve): {chainNotesText(chain.notes)}</div>}
             {(chain?.notes?.issues || []).length > 0 && <div className="mt-warn-line">{chain.notes.issues.join('; ')}</div>}
             {lead.account_role === 'held' && <div style={muted}>Held: the company's primary contact gets the chain. This person is not written to until that chain ends.</div>}
-            {chain?.touches?.length === 0 && lead.account_role !== 'held' && !['replied', 'excluded'].includes(chain?.status?.state) && <div style={muted}>No chain yet. "Write chains" on the Write card writes it (or use Rewrite below).</div>}
+            {chain?.touches?.length === 0 && lead.account_role !== 'held' && !['replied', 'excluded'].includes(chain?.status?.state) && <div style={muted}>{noChainText(chain?.status)}</div>}
             {chain?.notes?.shape_note && <div className="mt-warn-line" data-testid="chain-shape-note">{chain.notes.shape_note}</div>}
             {waveGroups(chain?.touches || []).map((g, gi) => (
               <div key={`${g.wave || 'w'}-${gi}`} data-testid={g.wave ? `wave-${g.wave}` : undefined}>

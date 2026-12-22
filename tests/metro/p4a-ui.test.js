@@ -24,6 +24,11 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   const p = await imp('lib', 'p4a.js')
   const cv = await imp('lib', 'chainView.js')
 
+  // ── P13 Part E: an empty chain says why; it never promises that the run writes a lead it leaves out ──
+  const nt = cv.noChainText({ state: 'too_few', label: 'not written: 0 usable facts' })
+  assert(/0 usable facts/.test(nt) && !/writes it/.test(nt) && /leaves this lead out/.test(nt), `a lead left out says why ("${nt}")`)
+  assert(/writes it/.test(cv.noChainText({ state: 'ready' })) && cv.noChainText({ state: 'waiting' }) === '', 'a lead the run will write says so; a waiting one has its own reason')
+
   // ── Part A: the Hunter button ──
   const noKey = p.hunterButton({ key: false })
   assert(noKey.disabled && /no API key/.test(noKey.label), `no key: the button says so and is off ("${noKey.label}")`)

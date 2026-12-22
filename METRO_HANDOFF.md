@@ -2593,3 +2593,309 @@ That's my last message on this. If a restaurant or hotel account at Gourmet ever
 Artem
 
 ```
+
+---
+
+### 2026-12-22 16:54 Kyiv - P13, True case results, honest bridges, one strong fact plus a case, no false flags, why not written - DONE
+- Model and effort used: Claude Opus 5.6 (claude-opus-5-6) in Claude Code; the effort setting is not visible to me.
+- Branch / commits: metro/phase-13 (from origin/main), merged to main and pushed.
+  - ee05d84 Parts A-E; 7e58fa9, 2d37f6a, 7930288 fixes found by reading the trial and the full rewrite; then the "why no chain" text and these docs.
+- Done:
+  - **A1.** Every number is tied to the service its case page ties it to (`api/metro/case_results.py`). A page of both services says "We ran SEO and Google Ads for ...". Code checks each case sentence against the page (`case_claim`).
+  - **A2.** Email 2's bridge is a hand-written sentence placed by code. It names THEIR client and the field both share. No shared field = no bridge and no case (`no_shared_trait`, `empty_bridge`). 9 wordings, rotated.
+  - **B.** One strong fact plus a case that fits a client it NAMES is a wave. A client whose industry is a guess is never used for this. Lotus gets its niche from its own only-serve statement; it has no hotel case, so it is written on two facts with no case.
+  - **C.** A niche is named in a text or a subject only with 2+ named clients (one client spelled two ways counts once) or their own only-serve statement. Career-bio openers are weak facts.
+  - **D.** "done quietly" is gone from the subjects; a test runs every hand-written pool through every check; client and company names are masked before the checks; a LinkedIn close says "message"; Ahmad's stale draft is removed by Write chains or Rewrite flagged.
+  - **E.** Leads the run leaves out sit under "Not written" with the reason; the Write button counts only the leads it will write.
+- **Full rewrite on a DB copy (real model, CLI bridge, campaign 1, 176 shortlisted):**
+
+| | before (P12) | after (P13) |
+|---|---|---|
+| chains ready to review | 31 | 48 |
+| flagged | 13 (35 once the v7 checks read the same old texts) | 1 |
+| not written, with a channel | 35 (34 shown as "ready to write" + 1 not a fit) | 29 (28 with a reason + 1 not a fit) |
+
+  - Honest reading: the first pass of the full rewrite gave 44 clean and 5 flagged. All 5 were read; 4 came from our own code, were fixed and only those leads were written again (plus 4 more leads for wording). It was not a second full rewrite.
+  - The 1 still flagged is Magee / Cleartail (231), `two_services`: its only second fact names SEO and PPC together. The flag is right; edit it by hand or skip.
+- **P12 E1 variety counts again** (before = 44 chains / 128 messages, after = 49 / 144): behind-the-scenes 6 -> 4; under your name 6 -> 4; when your team is full 1 -> 1; Send us one / Pick one 1 -> 0; Read that / Was reading 12 -> 11; Last note family 16 -> 14; old subject 0 -> 0; "the kind we know" + "where we've done this" 21 -> 0. Bridges: 38, the most used wording is in 5 of 49 chains (about 1 in 10; the limit was 1 in 6).
+- **B4, the 34 leads** (fact 1 -> case of Email 2; [client] = a client of theirs):
+
+| Lead | Result |
+|---|---|
+| 8 FIREBELLY | WRITTEN: case studies for food and drink brands -> coffee and coffee machine store; close: alcohol store |
+| 19 Webolutions | WRITTEN: case study for an orthopedics client -> laser medicine clinic |
+| 24 Healthcare Success | WRITTEN: hospital logo + case studies -> laser medicine clinic; close: dental clinic |
+| 66 PPC Profit Pros | WRITTEN: case study for a public adjuster -> car insurance seller |
+| 183 Executive Digital | WRITTEN: a realty client logo -> residential complex developer |
+| 202 Jacob Tyler | WRITTEN: published work for a financial services client -> car insurance seller |
+| 221 Lotus Marketing | WRITTEN: 30 years in hotel marketing + hotel openings -> no case (we have no hotel case) |
+| 261 Marketing Websites | WRITTEN: a college logo -> English language school |
+| 268 United SEO Canada | WRITTEN: case study for a university -> English language school |
+| 444 Ziton Digital | WRITTEN: a beauty club logo -> cosmetics store |
+| 465 Social Native | WRITTEN: shoe brand logos -> handmade bags store; close: Italian shoe and clothing store |
+| 6 The frank Agency | not written: 1 usable fact, not a strong one (their SEO menu) |
+| 22 Parkour3, 44 Nowspeed, 276 Digital Dot, 450 Rise Marketing | not written: 1 usable fact, no fitting case (no client it names shares a field with a case of ours) |
+| 16, 29, 51, 57, 59, 92, 96, 107, 133, 157, 169, 228, 232, 266, 272, 278, 434, 456 | not written: 0 usable facts (only service menus, taglines, bios, badges, places, follower counts, or a niche list that names no client) |
+
+  - 11 of 34 written. The rules were not loosened to raise it.
+  - Leads that HAD a chain and now get none: 35 Kyrin, 100 Bob, 124 Michael (0 usable facts), 75 Frank, 246 Chris / Operatic (1 usable fact, no fitting case), 209 Ahmad (no channel; the stale draft is removed).
+- **A1, the case pages re-read (89).**
+  - Combined (SEO and Google Ads): 7 (sessions +25.8% SEO; conversions Google Ads), 13 (conversions +112.34%, revenue +47.73% Google Ads; its traffic figure is not tied to one), 14 (conversions +1171.40% Google Ads; visits and top-10 SEO), 18 (traffic +91.58%, income +693.8% SEO; conversions +134.12% Google Ads), 44 (income +264% Google Ads; the SEO figure is an absolute), 56 (three channels, absolutes, no growth: named with no number).
+  - **Differs from the task:** it says page 14's +1171% is "for both together". The page puts it under its PPC promotion results, so the text says "conversions from the ads grew about 13x".
+  - Unknown or unsafe, so no number is used: 61 (ROAS 670% is a level, not growth), 87 (16% is a share), 89 (from web push), 42 and 45 (ad revenue), 24 (YouTube subscriptions), 71 and 64 (the tile and the text disagree).
+  - Figure only on the tile, not in the text: 39, 47, 53, 60, 69, 72, 77, 78, 79, 84, 86. No growth result at all: 3, 8, 10, 11, 21, 32, 40, 43, 48, 49, 52, 54, 59, 62, 74, 76, 80.
+- **Causes found:** Healthcare Success lost its best fact because a client's name holds the word "cancer" (read as personal health). Ahmad's draft stayed because that lead has no channel: Write chains skipped it and Rewrite flagged saw "waiting".
+- Acceptance checks:
+  - Tests per Part with the task's examples: PASSED (tests/metro/test_metro_p13.py). CHECKS_VERSION 6 -> 7: DONE.
+  - 12-lead real-model trial: every rule holds (chains below). Rounds: the first trial had 2 false flags (Edwin, Joe), fixed; the full rewrite had 5 flags, 4 fixed; one untrue line caught by reading, not by a check ("We do Google Ads for clients in that field" to a hotel agency), fixed, and now a check.
+  - Screens (tools/scratch_check.py on a copy): PASSED. Write card "Write chains (49 to write · 59 waiting)", its state line adds up to 176, Not written 29, each lead shows its reason.
+- Tests: every suite run: 102 JS suites, 0 failing; 81 Python suites, 79 passing. The 2 failing are not from P13: test_metro_p11.py ("a LinkedIn step of Bob's is due for the dry run") and test_country_codes.py (reads the live data). After the last small changes the Metro writer suites and the UI suites ran again: same result.
+- Files changed: api/metro/{case_results,named}.py (new), {caseid,claims,chains,chaincheck,writing,endings,cases,routes_p3}.py; frontend/src/metro/lib/{p4a,chainView,p6}.js, components/{LeadsTab,LeadPanel,ReviewChains}.jsx; tests/metro/test_metro_p13.py (new) and updated suites; DESIGN.md, WORKLOG.md, METRO_PLAN.md, METRO_TASK.md.
+- Decisions made on my own (need Oleh's OK):
+  - The case is chosen by the client the message NAMES, not by the agency's general niche.
+  - A LinkedIn message may carry a case only with a shared field, without a bridge sentence.
+  - An alcohol, tobacco or vape case is used only when nothing else fits.
+  - A hotel agency needs a hotel case; the Irish pub is not proof for it.
+  - Write chains still rewrites plain drafts that are not approved or hand-edited (as before), so its count includes them.
+- Questions for Oleh:
+  1. Case pages 55 ("+3871%") and 60 ("+1509%") show a ROAS growth that looks wrong; 71 and 64 disagree with themselves; 20 shows a second figure (+23.67%). Can someone check these pages on the site?
+  2. Do we have any hotel client we may name? Lotus and other hotel agencies get no case today.
+- What Oleh must do by hand before the next task:
+  1. `git pull` on main, then restart falconscout.bat. The first start checks every stored chain again (v7): on the copy the flagged count went from 13 to 35-36. That is expected, the old texts hold the untrue lines.
+  2. Metro > Leads > the campaign > "Write chains": it writes the new leads and rewrites the old drafts (about 9 minutes on the copy). "Rewrite flagged" alone fixes only the flagged ones. The live texts will differ in wording from the ones below.
+  3. Look at the Flagged chip after it, then approve as usual.
+- Suggested next task: more facts for the 18 leads with 0 usable facts (their case study and client pages), since that is now the only thing keeping them out.
+
+The 12 trial chains (final texts from the copy; the agencies' client names are replaced with [client], greetings and sign-offs as sent):
+
+```
+===== lead 46 Edwin / Jetfuel.agency | flags: []
+--- step 1 email hook | Subject: Google Ads and SEO support behind Jetfuel
+Hi Edwin,
+You launched the agency in 2017 as a former e-commerce operator who saw how much waste and poor strategy there was in the agency space.
+We do Google Ads and SEO for e-commerce brands, and you can hand accounts to our desk with your name on the reports.
+Would be good to team up. Happy to share a couple of case studies and what our monthly report looks like, if useful.
+Artem
+--- step 2 email approach
+Hi Edwin,
+[client] is among your client logos.
+Our nearest match to [client] is this one, from beauty as well. We ran SEO and Google Ads for an online cosmetics store; organic traffic grew 92%.
+If an account is waiting for hands, we'd be glad to scope it.
+Artem
+--- step 3 email value | Subject: Parking this here
+Hi Edwin,
+Signing off on this one. We also ran Google Ads for a barber supplies store in Slovakia, close to your beauty clients. If an account ever needs extra hands, just reply here.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (two facts; case 1 combined, says so, organic traffic number; beauty named (2+ clients))
+
+===== lead 79 Joe / Digitopia Agency | flags: []
+--- step 1 linkedin intro
+Hi Joe,
+Good to be connected. I run IT Force, a Google Ads and SEO agency; for other agencies we do the Google Ads work behind the scenes.
+--- step 2 linkedin li_hook
+Hi Joe,
+Digitopia publishes case studies for [client] and [client], among others.
+For accounts like those, we can be the Google Ads people behind your team, never in front of the client, when you want to say yes to more clients.
+It would be good to work together. If it helps, I can share a couple of case studies and an example of the Google Ads report your clients would get.
+--- step 3 linkedin li_close
+Hi Joe,
+That's all from me on this. If the Google Ads work on a client account ever piles up at Digitopia, a one-line reply here is enough and we'll take it from there.
+--- step 4 email hook | Subject: A hand with Google Ads at Digitopia Agency
+Hi Joe,
+Was looking at Digitopia's clients, and [client] is one of them.
+For clients like that, when your team is full, we can take that work on as your behind-the-scenes Google Ads team.
+Glad to help whenever it suits you. I can send a couple of case studies and a sample Google Ads report, so you can see how we work.
+Artem
+--- step 5 email approach
+Hi Joe,
+Finance and insurance is what [client] and this client of ours have in common. We ran SEO and Google Ads for a car insurance seller; conversions from the ads grew about 13x.
+If it helps, we can begin with a single account and see how it goes.
+Artem
+--- step 6 email value | Subject: Wrapping up my notes
+Hi Joe,
+I'll stop here after this one. Should a client account ever need a hand with Google Ads, just reply here and we'll pick it up under Digitopia's name.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (L2 no case; Email 2 says the shared field; combined, ads number only)
+
+===== lead 200 Isadora / Isadora Agency | flags: []
+--- step 1 email hook | Subject: Extra Google Ads and SEO hands for Isadora Agency
+Hi Isadora,
+Isadora Agency's case studies include consumer brands such as [client] and [client].
+When a new client like that lands before you have the hands for it, we can take on the Google Ads and SEO work as a team your clients never see. They only ever hear from you.
+Would be happy to work alongside your team. A couple of case studies and a sample monthly report are ready to send if you'd like a look.
+Artem
+--- step 2 email approach
+Hi Isadora,
+[client] is among the client logos on your site.
+[client] is in real estate, and so was this account. We ran Google Ads for a residential complex developer; conversions grew 85%.
+Happy to start with a free pilot audit on one account.
+Artem
+--- step 3 email value | Subject: Before I go quiet
+Hi Isadora,
+That's all from me on this. If the Google Ads and SEO work on a client account ever piles up, a one-line reply here is enough and we'll take it from there.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (the case stands next to the real estate client, not the consumer brands)
+
+===== lead 129 Jesse / Solid Digital | flags: []
+--- step 1 email hook | Subject: Google Ads and SEO work for your clients
+Hi Jesse,
+Was looking at your [client] website redesign case study, which reports 67% more search visibility.
+For a client like that, we can take on Google Ads and SEO help on the accounts you choose, invisible to the client, for the overflow.
+It would be good to work together. If it helps, I can share a couple of case studies and an example of the monthly report your clients would get.
+Artem
+--- step 2 email approach
+Hi Jesse,
+Your [client] online college case study shows enrollment grew 497%.
+Our nearest match to [client] is this one, from education as well. We ran SEO for an English language school; organic traffic grew 155% since we started.
+Happy to put together a short plan for one of your accounts, free.
+Artem
+--- step 3 email value | Subject: My last email on this
+Hi Jesse,
+Last note from me on this. If a client account ever needs more Google Ads or SEO hands than your team has, just reply here. Happy to help under Solid's name.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (education client next to the school case; no niche named in the subject (one client))
+
+===== lead 159 Grant / Digital Position | flags: []
+--- step 1 email hook | Subject: Extra Google Ads hands for Digital Position
+Hi Grant,
+Digital Position published a PPC case study on [client]'s video campaigns built around UGC-style video.
+If a client like that lands before you have the hands for Google Ads, we can take that work on as a Google Ads team your clients never see: they only ever hear from you.
+Hope we get to work together. I'm happy to send a sample Google Ads report and a couple of case studies if that's useful.
+Artem
+--- step 2 email approach
+Hi Grant,
+Digital Position also published a PPC case study on rebuilding [client]' severely underoptimized shopping feed.
+The closest thing we've done to [client] comes from fashion. We ran Google Ads for a handmade bags store.
+Happy to start with a free pilot audit on one account.
+Artem
+--- step 3 email value | Subject: Before I go quiet
+Hi Grant,
+Last note from me. We also ran SEO for an Italian shoe and clothing store, close to Digital Position's fashion work. If an account ever needs extra hands, just reply here.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (fashion next to fashion, no number (the page has none we may use))
+
+===== lead 119 Carly / FlyDog Digital | flags: []
+--- step 1 email hook | Subject: A hand with SEO at FlyDog Digital
+Hi Carly,
+I see that FlyDog Digital has an opening for SEO experts on its careers page.
+While you hire, we can take part of that work on as your behind-the-scenes SEO team.
+Would be glad to work together. Happy to send a couple of case studies and a sample monthly SEO report if useful.
+Artem
+--- step 2 email approach
+Hi Carly,
+Your published case studies are almost all wellness and health practices, from naturopathic medicine to a boutique fitness studio.
+Healthcare is what those clients and this client of ours have in common. We ran SEO for a laser medicine and surgery clinic.
+Happy to begin with a single account and see how it goes.
+Artem
+--- step 3 email value | Subject: Wrapping up my notes
+Hi Carly,
+I'll stop here after this one. We also ran SEO for a dental clinic, which sits close to your medical work. If a client account ever needs more hands, just reply here.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (hiring fact offers SEO only; healthcare on both sides)
+
+===== lead 226 Steve / Full Circle Marketing and Design | flags: []
+--- step 1 email hook | Subject: More Google Ads room for Full Circle
+Hi Steve,
+Full Circle publishes client work for [client].
+For clients like that, we can take Google Ads on as overflow capacity that slots in next to your team, while your own people stay on the bigger accounts.
+Would be good to team up. Happy to share a couple of case studies and what our Google Ads report looks like, if useful.
+Artem
+--- step 2 email approach
+Hi Steve,
+Full Circle publishes client work for [client].
+[client] is close to work we've done in furniture. We ran Google Ads for an IKEA furniture reseller; orders grew about 5x.
+Happy to walk you through one of your accounts and what we'd change, if you point us to one.
+Artem
+--- step 3 email value | Subject: Google Ads help, whenever it suits
+Hi Steve,
+Nothing more from me after this. If a furniture account at Full Circle ever needs a hand with Google Ads, one line back is enough.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (furniture on both sides; niche named (2 clients))
+
+===== lead 64 Gil / Integrated Media Group | flags: []
+--- step 1 linkedin intro
+Hi Gil,
+Nice to connect. I run IT Force: agencies bring us in for Google Ads and SEO when their own team is busy.
+--- step 2 linkedin li_hook
+Hi Gil,
+One of Integrated Media Group's case studies describes a high-performing landing page delivered in just 8 business days.
+For accounts like that one, we can be extra Google Ads and SEO help on the clients you choose, invisible to the client, for the overflow.
+Hope we get to work together. I'm happy to send a sample monthly report and a couple of case studies if that's useful.
+--- step 3 linkedin li_close
+Hi Gil,
+This is my last message on it. Whenever a client account at Integrated could use extra Google Ads and SEO help, reply here and we'll take a share of it.
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (no client with a shared trait, so no case and no bridge; 'last message', not 'last email')
+
+===== lead 66 Aaron / PPC Profit Pros | flags: []
+--- step 1 email hook | Subject: SEO support behind PPC Profit Pros
+Hi Aaron,
+Was reading about your work for [client].
+For accounts like that one that need more hours than you have spare, we can take on the SEO as a desk you can hand accounts to, with your name on the reports.
+Glad to help whenever it suits you. I can send a couple of case studies and a sample monthly SEO report, so you can see how we work.
+Artem
+--- step 2 email approach
+Hi Aaron,
+[client] is in insurance, and so was this account. We ran SEO and Google Ads for a car insurance seller.
+If an account is waiting for hands, we'd be glad to scope it.
+Artem
+--- step 3 email value | Subject: Parking this here
+Hi Aaron,
+I'll stop here after this one. Should a client account ever need a hand with SEO, just reply here and we'll pick it up under PPC Profit Pros' name.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (ONE strong fact + case; combined page, SEO wave, so no ads number)
+
+===== lead 8 Duncan / FIREBELLY Marketing | flags: []
+--- step 1 email hook | Subject: Room for more Google Ads at FIREBELLY Marketing
+Hi Duncan,
+FIREBELLY's case studies cover food and beverage brands like [client] and [client].
+When you want to say yes to more clients like those, we can take on the Google Ads work as the people behind your team, never in front of the client.
+Hope we get to work together. I'm happy to send a sample Google Ads report and a couple of case studies if that's useful.
+Artem
+--- step 2 email approach
+Hi Duncan,
+For [client], the fitting example from our side is in food and drink. We ran Google Ads for an online coffee and coffee machine store; revenue grew 80%.
+Glad to take a first look at one account, free of charge.
+Artem
+--- step 3 email value | Subject: A last word on Google Ads
+Hi Duncan,
+Nothing more from me after this. We've also run Google Ads for an online alcohol store, not far from your food and drink work. One line back is enough whenever you want help.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (ONE strong fact + case; second case in the close)
+
+===== lead 24 Stewart / Healthcare Success | flags: []
+--- step 1 email hook | Subject: Google Ads and SEO work for your medical clients
+Hi Stewart,
+Saw [client] among the client logos at Healthcare Success.
+For clients like those, we can take that work on as Google Ads and SEO help on the accounts you choose, invisible to the client, for the overflow.
+It would be good to work together. If it helps, I can share a couple of case studies and an example of the monthly report your clients would get.
+Artem
+--- step 2 email approach
+Hi Stewart,
+Was looking at the Healthcare Success case studies, [client] and [client] among them.
+The closest thing we've done to [client] comes from healthcare. We ran SEO for a laser medicine and surgery clinic.
+Happy to put together a short plan for one of your accounts, free.
+Artem
+--- step 3 email value | Subject: My last email on this
+Hi Stewart,
+I'll leave it here. We also ran SEO for a dental clinic, near the medical work Healthcare Success does. If that ever piles up, a short reply is all it takes.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (two facts; niche named (10 clients))
+
+===== lead 444 Tyler / Ziton Digital | flags: []
+--- step 1 email hook | Subject: Google Ads work for your clients
+Hi Tyler,
+[client] is one of the clients Ziton Digital works for.
+For clients like that, we can take on Google Ads help on the accounts you choose, for the overflow, invisible to the client.
+Glad to help whenever it suits you. I can send a couple of case studies and a sample Google Ads report, so you can see how we work.
+Artem
+--- step 2 email approach
+Hi Tyler,
+Our nearest match to [client] is this one, from beauty as well. We ran SEO and Google Ads for an online cosmetics store; conversions from the ads grew 134%.
+Happy to put together a short plan for one of your accounts, free.
+Artem
+--- step 3 email value | Subject: My last email on this
+Hi Tyler,
+One last line from me. If a Ziton Digital client account ever needs Google Ads help you can't fit in, a reply here is enough.
+Artem
+RULES: true case sentence HOLDS | honest bridge or no case HOLDS | enough facts HOLDS | niche words HOLD | real opener HOLDS | channel word HOLDS | 0 flags. (ONE strong fact + case; combined, ads number; no niche named (one client))
+```
