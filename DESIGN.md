@@ -2756,6 +2756,24 @@ to L2's case (the approach); the card says which case was left out and why.
   service word before `services_named` ("PPC Ninja").
 - CHECKS_VERSION 6.
 
+### How P13 built it (2026-12-22): true case results, honest bridges, one strong fact plus a case, why not written
+- **A number belongs to a service (A1).** `case_results.RESULTS` ties each figure of a combined page to SEO, Google Ads or both, from a
+  re-read of the 89 pages. `caseid.case_sentence` writes THE sentence; `caseid.sentence_issue` checks any sentence that names a case
+  (service, number, metric, level vs growth). A page of both services always says "We ran SEO and Google Ads for ...", also in a close.
+- **The bridge names the shared trait (A2).** `named.py` reads the clients a fact NAMES and their industry (`clients_in`), and
+  `named.trait` gives the plain word a client and a case share, or None. The bridge is hand-written (`BRIDGES`, 9, rotated) and placed by
+  code. No trait = no bridge AND no case. This replaces P12's model-written bridge ("the kind we know"), which was mostly untrue.
+- **One strong fact + a fitting case = a wave (B1).** Strong = it names a client (or work) of theirs. Email 2 then has no fact of its own.
+  P6's "two new facts" stays for everything else. A guessed industry never makes a case fit.
+- **Naming a niche (C1)** needs 2+ named clients or an only-serve statement (`named.stated_niches`); one client written two ways
+  (with and without a hyphen, or with "logo" added) counts once. `caseid.said_kind`: a hotel-only agency is told "hotel", and "we do <service> for
+  clients in that field" needs a hotel case (`caseid.backed` "hotels"), a pub is no proof.
+- **Names are masked before every check (D2)** (`named.mask`): most false flags came from words inside a client's or agency's name.
+- **Every hand-written pool runs through every check in a test (D1).** A new wording that trips a check fails the suite.
+- **Why not written (E).** `chains.unwritable` runs the first half of the plan (`facts_plan`, reads only), so the screens and the run give
+  the same answer: state `too_few` with "0 usable facts" / "1 usable fact, no fitting case" / "1 usable fact, not a strong one".
+- CHECKS_VERSION 7. Not loosened on purpose: 11 of the 34 unwritten leads get a chain; the rest need better facts, not softer rules.
+
 ## 26. Catch-up scan: score the backlog with the analyser, best first (owner design 2026-12-08, Task 12)
 
 **Problem.** After a night or a few hours away the feed holds dozens of unread jobs. The owner trusts the analyser's score

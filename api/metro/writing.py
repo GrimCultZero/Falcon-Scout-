@@ -59,6 +59,9 @@ WAVE_JOBS = {
                  "Never the offer again in any words: no \"we can take on\", \"we can carry\", \"when your team is full\", \"more ... than "
                  "your team has\", \"for accounts like those\", \"for your <niche> clients\", \"behind-the-scenes\", \"under your name\". "
                  "No question. At most 4 short paragraphs, 35-90 words."),
+    # P13 Part B 1 (Oleh, 22 Dec): a wave may stand on ONE strong fact; then message 2 is our case next to the client it named
+    "approach_one": ("A reply in the same thread (NO subject). Write ONLY its last sentence: ONE call to action ({offer_hint}). {case} "
+                     "Never repeat the fact of the first email, never the offer again, no question. One sentence."),
     "value": ("A NEW thread (write a subject): one practical Google Ads or SEO tip for THEIR clients ({niche}) that they can use "
               "without us. No re-sell, no delivery details, no new fact about them. It closes this 3-email wave, so end with ONE "
               "soft way back (no question needed). 55-85 words."),
@@ -216,7 +219,7 @@ CAPACITY = ["when your team is full", "on the months the work piles up", "when a
 # {svc} the message's one service, {clients} "your dental clients" / "your clients", {company} their short name.
 SUBJECTS_HOOK = ["{svc} help for {clients}", "Extra {svc} hands for {company}", "A {svc} team for {clients}", "{svc} capacity for {company}",
                  "{svc} work for {clients}", "Help with {svc} for {company}", "{svc} support behind {company}", "More {svc} room for {company}",
-                 "{svc} for {clients}, done quietly", "A hand with {svc} at {company}"]
+                 "Room for more {svc} at {company}", "A hand with {svc} at {company}"]
 SUBJECTS_CLOSE = ["One last note", "Before I go quiet", "Leaving this with you", "An open offer for {company}", "My last email on this",
                   "If {clients} need {svc} help", "Parking this here", "{svc} help, whenever it suits", "A last word on {svc}",
                   "Wrapping up my notes"]
@@ -752,6 +755,7 @@ def fix_marks(text: str, extra: list[str] | None = None) -> str:
     t = re.sub(r",\s*,", ",", t)
     t = re.sub(r"!+", ".", t)
     t = re.sub(r"\.\.(?!\.)", ".", t)
+    t = re.sub(r"\b([Aa]) (?=SEO\b)", r"\1n ", t)                      # P13: "as a SEO desk"
     t = re.sub(r"\b(?:quietly|genuinely) (?=[a-z])", "", t)        # DevScout's AI-sounding adverbs: dropped, the verb stays
     return unprotect(t, saved)
 
@@ -1270,7 +1274,9 @@ def lint_message(t: dict, *, tagline_texts: list[str] | None = None, sender: str
     """Flags for one message of a wave: {job, channel, subject, body (model text, no case line)}."""
     flags = []
     body = str(t.get("body") or "")
-    full = (str(t.get("subject") or "") + "\n" + body).replace("’", "'")
+    # P13 Part D 2: phrase checks read the text with the company's and its clients' names masked (`mask`: named.name_forms / client_names)
+    from .named import mask
+    full = mask(str(t.get("subject") or "") + "\n" + body, list(t.get("mask") or [])).replace("’", "'")
     low = full.lower()
     job = t.get("job")
 
@@ -1421,7 +1427,8 @@ def lint_message(t: dict, *, tagline_texts: list[str] | None = None, sender: str
         ps = split_email(body, sender)
         head = " ".join(ps[:2]).lower()
         own = {t["company"].lower(), short_company(t["company"]).lower()} - {""}
-        if ps and not any(n in head for n in own) and not re.search(r"\byour\b|\byou\b", head):
+        from . import named                               # P13 Part B 1: Email 2 of a one-fact wave opens on the bridge: THEIR client
+        if ps and not any(n in head for n in own) and not re.search(r"\byour\b|\byou\b", head) and not named.BRIDGE_RX.search(" ".join(ps[:2])):
             f("this_company", "a follow-up opens on THIS company (their name or \"your ...\" in the first lines)")
     return flags
 
@@ -1448,6 +1455,11 @@ def lint_wave(touches: list[dict], *, names: list[str], tagline_texts: list[str]
     from .endings import ENDING_OPENS
     for k in list(text):
         text[k] = "\n".join(p_ for p_ in text[k].split("\n") if not p_.strip().startswith(ENDING_OPENS))
+    # P13 Part D 2: Email 2 of a wave on one fact names message 1's client again in its bridge: a name is no repeated wording
+    from .named import MASK, mask
+    for t in touches:
+        if t.get("mask"):
+            text[t["step"]] = mask(text[t["step"]], list(t["mask"])).replace(MASK, "")
     closes = {t["step"] for t in touches if t["job"] in ("li_close", "value")}
     steps = [t["step"] for t in touches]
     built = {t["step"] for t in touches if t["job"] == "pointer"}
@@ -1601,9 +1613,9 @@ P10_BULLET = """- (P10, code checks every one) THE OFFER IN ANY SHAPE COUNTS ("w
   to the offer in the same or the next sentence. With a hiring fact we help WHILE they hire, never "instead of the hire". Never
   "their team" / "their hours" for the reader's own team: "your team". The sender RUNS IT Force: never "I work at / I'm with /
   I'm part of IT Force".
-- (P12, code checks every one) Email 2 with a case: ONE bridge sentence ties their fact to our case ("Clients like <their client>
-  are where we've done this:" then the case sentence); when their fact does not tie to the case, open on why the case matters to
-  their clients instead. No non-sequitur: never "you know ... so we", "from the inside", and never a guess about their future
+- (P12 / P13, code checks every one) Email 2 with a case: code writes how our case is close to a client of theirs and the case
+  sentence; you write neither, and never "Accounts like that are the kind we know" or "where we've done this" (it was not true).
+  No non-sequitur: never "you know ... so we", "from the inside", and never a guess about their future
   workload ("More work tends to follow that", "that usually means more work"). An ask is an offer ("happy to ..."), never a
   command ("Start with a free pilot audit ...")."""
 # P6 Part B: the bullets the DIRECT line swaps (old text of the agency rules -> the business-owner version). No direct example is

@@ -18,6 +18,7 @@ from typing import Callable
 
 from sqlalchemy.orm import Session
 
+from . import case_results
 from .db import MetroCaseLink, utcnow
 
 INDEX_URL = "https://itforce.ua/en/cases/"
@@ -121,11 +122,13 @@ def case_dict(c: MetroCaseLink) -> dict:
         results = json.loads(c.results_json) if getattr(c, "results_json", None) else []
     except ValueError:
         results = []
-    return {"id": c.id, "url": c.url, "title": c.title, "industry_tags": split(c.industry_tags), "service_tags": split(c.service_tags),
-            "country": c.country, "task": c.task,
+    tags = {"title": c.title, "industry_tags": split(c.industry_tags), "service_tags": split(c.service_tags)}
+    # P13 Part A 1: every result with the service and the exact metric its page ties it to (case_results.py; a page re-read keeps it)
+    results = case_results.annotate(c.url, results, case_services(tags)) if isinstance(results, list) else []
+    return {"id": c.id, "url": c.url, **tags, "country": c.country, "task": c.task,
             # P8: the case page's client and results, the English wording the writer must use, the sectors it proves, exclusion
             "client_name": getattr(c, "client_name", None), "client_domain": getattr(c, "client_domain", None),
-            "client_line": getattr(c, "client_line", None), "results": results if isinstance(results, list) else [],
+            "client_line": getattr(c, "client_line", None), "results": results,
             "description": getattr(c, "description", None), "description_source": getattr(c, "description_source", None),
             "sectors": split(getattr(c, "sectors", None)),
             "excluded": getattr(c, "excluded_at", None) is not None,
@@ -308,9 +311,9 @@ NICHE_TEXT = {                       # the same niches found in free text (a cli
     "wellness": r"wellness", "legal": r"\blegal\b|law firm|lawyer|attorney", "home services": r"home services|hvac|plumb|roofing|landscap|contractor",
     "real estate": r"real estate|realtor|property", "restaurants / hospitality": r"restaurant|hospitality|hotel|cafe|coffee",
     "e-commerce": r"e-?commerce|online stores?|\bdtc\b|\bd2c\b|shopify|retail", "saas / tech": r"\bsaas\b|software|tech compan|startup",
-    "b2b": r"\bb2b\b", "beauty": r"beauty|cosmetic|skincare|perfume", "fashion": r"fashion|apparel|clothing|jewel", "fitness": r"fitness|\bgyms?\b|sport",
+    "b2b": r"\bb2b\b", "beauty": r"beauty|cosmetic|skincare|perfume", "fashion": r"fashion|apparel|clothing|jewel", "fitness": r"fitness|\bgyms?\b|sports nutrition",
     "automotive": r"automotive|car dealer|dealership|\bauto\b", "manufacturing": r"manufactur|industrial|equipment",
-    "education": r"education|school|universit", "food & beverage": r"food|beverage|\bcpg\b|spirits|brewer|drink|snack",
+    "education": r"education|school|universit", "food & beverage": r"food|beverage|spirits|brewer|drink|snack",
     "franchise / multi-location": r"franchis|multi-location", "construction": r"construction", "entertainment": r"entertainment|gaming|events?\b",
     "professional services": r"professional services|consult", "travel": r"travel|tourism", "finance": r"financ|fintech|insurance|accounting",
     "furniture": r"furniture|home decor|interior", "gifts": r"flowers?|gifts?", "hr / staffing": r"recruit|staffing|\bhr\b",

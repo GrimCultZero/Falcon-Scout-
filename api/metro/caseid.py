@@ -202,7 +202,7 @@ FAMILY = {
 NICHE_WORDS = {
     "dental": "dental practices", "medical": "medical practices", "med spa / aesthetics": "med spas", "wellness": "wellness businesses",
     "legal": "law firms", "home services": "home services businesses", "real estate": "real estate businesses",
-    "restaurants / hospitality": "restaurants and hotels", "e-commerce": "online stores", "saas / tech": "SaaS companies",
+    "restaurants / hospitality": "restaurants and hotels", "hotels": "hotels", "e-commerce": "online stores", "saas / tech": "SaaS companies",
     "b2b": "B2B companies", "beauty": "beauty brands", "fashion": "fashion brands", "fitness": "fitness businesses",
     "automotive": "automotive businesses", "manufacturing": "manufacturers", "education": "schools", "food & beverage": "food and drink brands",
     "construction": "contractors", "entertainment": "entertainment businesses", "professional services": "professional services firms",
@@ -232,6 +232,9 @@ def backed(rows: list[dict]) -> set[tuple[str, str]]:
         for sec in case_sectors(c):
             for svc in cases.case_services(c) & {"ppc", "seo"}:
                 out.add((sec, svc))
+                # P13: a hotel agency's claim is backed by a hotel case, not by an Irish pub ("We do Google Ads for clients in that field")
+                if sec == "restaurants / hospitality" and SUBNICHE[sec].search(f"{wording(c)} {c.get('title') or ''}"):
+                    out.add(("hotels", svc))
     return out
 
 
@@ -264,15 +267,18 @@ _RESULT_LABEL = [(re.compile(r"^(?:purchase )?conversions?$", re.I), "conversion
 SINCE = " since we started"
 
 
-def case_result(c: dict) -> str | None:
-    """One result from the case page a message may state ("conversions +1405%"): growth in a percentage under a plain English
-    label (conversions, traffic, revenue, orders, ROAS ...); never money, a cost, a rate or a ranking count.
-    P10 Part B 3 (Oleh, 18 Dec: "it grew 155% since we started": it = what?): a "growth since the start of work" result names the
-    metric of the result stored before it ("Traffic 3406", then "Growth since the start of work +155%" = "organic traffic ... since
-    we started" on an SEO case); with no metric before it, it is not stated at all (no metric name, no number)."""
-    metric = None
+def told_results(c: dict) -> list[dict]:
+    """The results of a case page a message may state, in the page's order: [{"service", "metric", "value", "phrase"}]. Growth in a
+    percentage under a plain English label (conversions, traffic, revenue, orders, ROAS ...) or an absolute ROAS; never money, a cost, a
+    rate, a ranking count, a share, or a number whose page does not say which service it is of. P10 Part B 3: a "growth since the start"
+    result names the metric of the result stored before it. P13 Part A 1: each with the service its page ties it to (case_results.py).
+    Pure."""
+    out, metric = [], None
+    own = cases.case_services(c) & {"ppc", "seo"}
+    default = next(iter(own)) if len(own) == 1 else "unknown"
     for r in c.get("results") or []:
         lab, val = str(r.get("label") or "").strip(), str(r.get("value") or "").strip()
+        svc, kind = r.get("service") or default, r.get("kind") or ("growth" if val.startswith("+") else "absolute")
         name = next((n for rx, n in _RESULT_LABEL if rx.search(lab)), None)
         if name == "growth since we started":
             name = (metric + SINCE) if metric else None
@@ -280,13 +286,25 @@ def case_result(c: dict) -> str | None:
             metric = name
         if "%" not in val or _MONEY.search(lab + " " + val) or re.search(r"[^\x00-\x7f]", lab + val) or val.startswith("-"):
             continue
-        if not name or (name != "ROAS" and not val.startswith("+")):
+        if not name or svc not in ("ppc", "seo", "both") or (own and svc != "both" and svc not in own):
             continue
-        if name.startswith("traffic") and (cases.case_services(c) & {"ppc", "seo"}) == {"seo"}:
-            name = "organic " + name             # the traffic an SEO case grew is organic traffic
-        v = val.replace(",", ".").replace(" ", "")
-        return f"{name} {v}"
-    return None
+        if kind != "growth" and not (kind == "absolute" and name == "ROAS"):
+            continue
+        if r.get("metric"):
+            name = r["metric"] + (SINCE if name.endswith(SINCE) else "")
+        elif name.startswith("traffic") and svc == "seo":
+            name = "organic " + name             # the traffic SEO grew is organic traffic
+        val = re.sub(r"(?<=\d)\s+(?=\d)", "", val)          # "+1 171.40%" is one number
+        phrase = _phrase(name, val, absolute=kind == "absolute")
+        if phrase:
+            out.append({"service": svc, "metric": name.replace(SINCE, ""), "value": val, "phrase": phrase})
+    return out
+
+
+def _result_for(c: dict, service: str | None) -> dict | None:
+    """The one result a sentence about `service` may carry: the first the page ties to it (or to the whole project). With no single
+    service: the first of any."""
+    return next((r for r in told_results(c) if service not in ("ppc", "seo") or r["service"] in (service, "both")), None)
 
 
 SERVICE_DONE = {"ppc": "ran Google Ads", "seo": "ran SEO", "social": "ran social ads", "email": "ran email marketing", "web": "built the site",
@@ -303,17 +321,11 @@ def _pct(val: str) -> float | None:
     return float(m.group(0).replace(",", ".")) if m else None
 
 
-def result_phrase(c: dict) -> str | None:
-    """The case's one result in plain words, or None: "conversions grew 85%", "conversions grew about 15x", "ROAS grew 50%",
-    "ROAS reached about 10x" (an absolute ROAS of 978%). Pure."""
-    res = case_result(c)
-    if not res:
-        return None
-    name, val = res.rsplit(" ", 1)
+def _phrase(name: str, val: str, *, absolute: bool = False) -> str | None:
     n = _pct(val)
     if n is None:
         return None
-    if name == "ROAS" and not val.startswith("+"):          # an absolute ROAS: revenue per unit of spend, never "growth"
+    if absolute:                                            # an absolute ROAS: revenue per unit of spend, never "growth"
         x = n / 100
         return f"ROAS reached about {round(x)}x" if x >= 3 else f"ROAS reached {round(n)}%"
     subj, tail = (name[: -len(SINCE)], SINCE) if name.endswith(SINCE) else (name, "")
@@ -321,38 +333,103 @@ def result_phrase(c: dict) -> str | None:
     return f"{subj} grew {amount}{tail}"
 
 
+def result_phrase(c: dict, service: str | None = None) -> str | None:
+    """The case's one result in plain words, or None: "conversions grew 85%", "conversions grew about 15x", "ROAS grew 50%",
+    "ROAS reached about 10x" (an absolute ROAS of 978%). P13: with `service`, only a result its page ties to that service. Pure."""
+    r = _result_for(c, service)
+    return r["phrase"] if r else None
+
+
+BOTH_WORDS = "SEO and Google Ads"
+
+
+def is_combined(c: dict) -> bool:
+    """The page is about SEO AND Google Ads for one client."""
+    return {"ppc", "seo"} <= cases.case_services(c)
+
+
+def _combined_phrase(r: dict) -> str:
+    """The result of a combined project says whose it is: "organic traffic grew 92%", "conversions from the ads grew about 13x"."""
+    if r["service"] != "ppc" or r["metric"].startswith("ad ") or r["metric"] == "ROAS":
+        return r["phrase"]
+    return r["phrase"].replace(r["metric"], r["metric"] + " from the ads", 1)
+
+
 def case_sentence(c: dict, service: str | None = None) -> str:
     """P9 Part B 5: THE sentence a message names the case with (code puts the link on its words): "We ran Google Ads for <the
-    stored English description>; conversions grew 85%." The service is the message's when the case proves it, else the case's own."""
+    stored English description>; conversions grew 85%." P13 Part A 1: the number is one the page ties to the service named; a page of
+    both services says so ("We ran SEO and Google Ads for a car insurance seller; conversions from the ads grew about 13x.") and carries
+    the number of the message's service, or none."""
     own = cases.case_services(c) & {"ppc", "seo"}
-    svc = (own & ({service} if service in ("ppc", "seo") else own)) or own
-    done = SERVICE_DONE[sorted(svc)[0]] if svc else "did the marketing"
-    res = result_phrase(c)
     obj = wording(c)
     if not c.get("description"):                 # a page with no description yet: its title "Google Ads for a dental clinic"
         obj = re.sub(r"^.*?\bfor\s+", "", obj, count=1, flags=re.I) if re.search(r"\bfor\s+\S", obj, re.I) else obj
-    return f"We {done} for {obj}" + (f"; {res}." if res else ".")
+    if is_combined(c):
+        r = _result_for(c, service)
+        return f"We ran {BOTH_WORDS} for {obj}" + (f"; {_combined_phrase(r)}." if r else ".")
+    svc = next(iter(own)) if own else None
+    res = result_phrase(c, svc)
+    return f"We {SERVICE_DONE[svc] if svc else 'did the marketing'} for {obj}" + (f"; {res}." if res else ".")
 
 
 def case_fact(c: dict, service: str | None = None) -> str:
     """The stored fact a message states about the case: a result when the page has one (P9: in plain words), else what we did."""
-    res = result_phrase(c)
-    if res:
-        return res
+    r = _result_for(c, service)
+    if r:
+        return _combined_phrase(r) if is_combined(c) else r["phrase"]
+    if is_combined(c):
+        return f"we ran {BOTH_WORDS}"
     svc = (cases.case_services(c) & ({service} if service in ("ppc", "seo") else {"ppc", "seo"})) or cases.case_services(c)
     return f"we {SERVICE_DONE.get(sorted(svc)[0], 'did the marketing')}" if svc else "what we did, in a few plain words"
 
 
 def case_numbers(c: dict) -> set[str]:
-    """The numbers its results allow a message to carry (the chain check's number rule); P9: the rounded ones of result_phrase too."""
+    """The numbers its TOLD results allow a message to carry (the chain check's number rule), as stored and rounded. P13: a number no
+    service of ours owns (a share, web push, a tile its own page contradicts) is not among them."""
     out = set()
-    for r in c.get("results") or []:
-        for n in re.findall(r"\d[\d,.]*", str(r.get("value") or "")):
+    for r in told_results(c):
+        for n in re.findall(r"\d[\d,.]*", r["value"]):
             out.add(re.sub(r"[^\d]", "", n))
             out.add(re.sub(r"[^\d]", "", re.split(r"[.,](?=\d)", n)[0]))
-    for n in re.findall(r"\d+", result_phrase(c) or ""):
-        out.add(n)
+        out |= set(re.findall(r"\d+", r["phrase"]))
     return {x for x in out if x}
+
+
+def _x_or_pct(text: str) -> list[int]:
+    return [round(float(n.replace(",", "."))) for n in re.findall(r"(\d+(?:[.,]\d+)?)\s*(?:%|x\b|times\b)", text, re.I)]
+
+
+def sentence_issue(c: dict, sentence: str) -> str | None:
+    """P13 Part A 1, the code check: does a sentence that names this case say what its page says? The service named is one the page is
+    about (a page of both names both), and a number in it is one the page ties to that service, under its own metric. -> what is wrong,
+    or None. Pure."""
+    low = (sentence or "").replace("\u2019", "'")
+    rest = re.sub(re.escape(wording(c)), " ", low, flags=re.I) if wording(c) else low
+    own = cases.case_services(c) & {"ppc", "seo"}
+    said = {k for k, rx in (("ppc", r"\bgoogle ads\b|\bppc\b|\bpaid search\b"), ("seo", r"\bseo\b")) if re.search(rx, rest, re.I)}
+    lab = {"ppc": "Google Ads", "seo": "SEO"}
+    if said - own:
+        return f"says {lab[sorted(said - own)[0]]}, but the case page is about {' and '.join(lab[x] for x in sorted(own)) or 'another service'}"
+    if len(own) == 2 and len(said) == 1:
+        return f'the page is about {BOTH_WORDS} together: say so ("We ran {BOTH_WORDS} for ...")'
+    nums = _x_or_pct(rest)
+    if not nums:
+        return None
+    told = told_results(c)
+    for n in nums:
+        hits = [r for r in told if n in _x_or_pct(r["phrase"]) or n in _x_or_pct(r["value"])]
+        if not hits:
+            return f"the number {n} is not a result the case page ties to our work"
+        noun = lambda r: r["metric"].split(" ")[-1]  # noqa: E731
+        fit = [r for r in hits if (r["service"] == "both" or r["service"] in (said or own)) and re.search(rf"\b{re.escape(noun(r))}", rest, re.I)]
+        if not fit:
+            r = hits[0]
+            return f'on the case page {n} is {r["metric"]} from {lab.get(r["service"], "the whole project")}, not what the sentence says'
+        if all(r["metric"].startswith(("organic ", "ad ")) for r in fit) and not any(r["metric"].lower() in rest.lower() for r in fit):
+            return f'name the exact metric of the page: "{fit[0]["metric"]}"'
+        if all("reached" in r["phrase"] for r in fit) and re.search(r"\bgrew\b|\bgrowth\b|\bincreased\b|\brose\b", rest, re.I):
+            return f'{fit[0]["metric"]} of {fit[0]["value"]} is where it stood, not growth: "{fit[0]["phrase"]}"'
+    return None
 
 
 def wording(c: dict | None) -> str:
@@ -385,6 +462,17 @@ SUBNICHE = {"restaurants / hospitality": re.compile(r"\bhotels?\b|\bresorts?\b|\
                                                   r"\bb&b\b|\bbed and breakfasts?\b|\bvacation rentals?\b", re.I),
             "automotive": re.compile(r"\bdealers?(?:hips?)?\b|\bcar (?:sales|lots?)\b|\bauto (?:repair|body|shops?)\b|\bcollision\b|"
                                      r"\btires?\b|\bmechanics?\b|\bcar washe?s?\b", re.I)}
+
+
+_RESTAURANT = re.compile(r"\brestaurants?\b|\bcaf[eé]s?\b|\bpubs?\b|\bbars?\b|\bdiners?\b|\bpizz\w+|\bfood\b|\bdining\b|\bcater\w+|\bkitchens?\b", re.I)
+
+
+def said_kind(niche: str | None, client_text: str) -> str | None:
+    """How the niche is SAID: "hotels" when every client fact of a restaurant / hotel agency is about hotels (the full rewrite of 22 Dec:
+    a hotel-only agency was offered help with "a restaurant or hotel account"), else the niche itself. Pure."""
+    if niche == "restaurants / hospitality" and SUBNICHE[niche].search(client_text or "") and not _RESTAURANT.search(client_text or ""):
+        return "hotels"
+    return niche
 
 
 def too_far(c: dict, niche: str, client_text: str = "") -> str | None:
@@ -445,6 +533,9 @@ def fits(c: dict, niche: str | None, service: str | None, *, strict: bool = Fals
     return True, ""
 
 
+_ADULT_GOODS = re.compile(r"\balcohol\b|\bcigarettes?\b|\bvape\b", re.I)          # P13: the last choice next to a granola brand
+
+
 def pick_case(rows: list[dict], ident: dict[int, str], niche: str | None, service: str | None, *, taken: set[str] | None = None,
               linkedin: bool = False, strict: bool = False, client_text: str = "") -> dict | None:
     """The case for one message, or None. Same sector first, then the same family; a non-Ukrainian client first (North America
@@ -461,7 +552,7 @@ def pick_case(rows: list[dict], ident: dict[int, str], niche: str | None, servic
         want = _SERVICE_OF.get(service or "both", {"ppc", "seo"})
         svc_exact = (cases.case_services(c) & {"ppc", "seo"}) == want
         cands.append(((0 if exact else 1, 2 if country == "ukraine" else 0 if country in cases.NORTH_AMERICA else 1,
-                       0 if svc_exact else 1, -c["id"]), c))
+                       0 if svc_exact else 1, 1 if _ADULT_GOODS.search(wording(c)) else 0, -c["id"]), c))
     cands.sort(key=lambda x: x[0])
     return cands[0][1] if cands else None
 

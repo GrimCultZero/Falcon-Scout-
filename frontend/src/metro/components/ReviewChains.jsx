@@ -15,7 +15,7 @@ import { METRO } from '../theme.js'
 import { Btn, Err, Logo, Pill } from './ui.jsx'
 import { Empty } from './Marks.jsx'
 import { CasePicker } from './LeadPanel.jsx'
-import { case2FarText, chainNotesText, channelsText, shortDate } from '../lib/chainView.js'
+import { case2FarText, chainNotesText, channelsText, noChainText, shortDate } from '../lib/chainView.js'
 import { EmailText } from './EmailWizard.jsx'
 import { emailChip } from '../lib/p4a.js'
 import LinkedInDoneButton from './LinkedInDoneButton.jsx'
@@ -250,7 +250,7 @@ export default function ReviewChains({ campaignId, startLead = null, startChip =
                 <div className="mt-note" data-testid="review-chain-notes">Whole chain, note (does not block Approve): {chainNotesText(chain.notes)}</div>)}
               {chain?.notes?.plan?.waiting && <div className="mt-warn-line">{chain.notes.plan.waiting}</div>}
               {lead.lead.account_role === 'held' && <div style={muted}>Held: the company's primary contact gets the chain. This person is not written to until that chain ends.</div>}
-              {!chain?.touches?.length && lead.lead.account_role !== 'held' && !stoppedByHand && <div style={{ ...muted, marginTop: 8 }}>No chain yet. “Write chains” on the Write card writes it.</div>}
+              {!chain?.touches?.length && lead.lead.account_role !== 'held' && !stoppedByHand && <div style={{ ...muted, marginTop: 8 }}>{noChainText(chain?.status)}</div>}
               {cards.length > 0 && chain?.notes?.dates_from && <div style={{ ...muted, margin: '6px 0 0' }}>Dates: if L1 goes today ({shortDate(chain.notes.dates_from)}).</div>}
               <div className={`mt-cards${busyRewrite ? ' is-rewriting' : ''}`} data-testid="review-cards" aria-busy={busyRewrite || undefined}>
                 {cards.map((c, i) => (

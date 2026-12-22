@@ -24,6 +24,11 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   const p = await imp('lib', 'p4a.js')
   const cv = await imp('lib', 'chainView.js')
 
+  // ── P13 Part E: an empty chain says why; it never promises that the run writes a lead it leaves out ──
+  const nt = cv.noChainText({ state: 'too_few', label: 'not written: 0 usable facts' })
+  assert(/0 usable facts/.test(nt) && !/writes it/.test(nt) && /leaves this lead out/.test(nt), `a lead left out says why ("${nt}")`)
+  assert(/writes it/.test(cv.noChainText({ state: 'ready' })) && cv.noChainText({ state: 'waiting' }) === '', 'a lead the run will write says so; a waiting one has its own reason')
+
   // ── Part A: the Hunter button ──
   const noKey = p.hunterButton({ key: false })
   assert(noKey.disabled && /no API key/.test(noKey.label), `no key: the button says so and is off ("${noKey.label}")`)
@@ -52,6 +57,12 @@ const imp = (...p) => import(pathToFileURL(path.join(M, ...p)).href)
   const wc = p.chainsButton({ with_channel: 3, waiting: 12 })
   assert(wc.label === 'Write chains (3 with a channel · 12 waiting)' && !wc.disabled, `Write chains counts leads with a channel ("${wc.label}")`)
   assert(p.chainsButton({ with_channel: 0, waiting: 15 }).disabled, 'no lead with a channel: off')
+  // P13 Part E: with the backend's to_write the button counts only the leads it will really write
+  const wr = p.chainsButton({ with_channel: 77, to_write: 49, too_few: 28, waiting: 59 })
+  assert(wr.label === 'Write chains (49 to write · 59 waiting)' && !wr.disabled, `P13: only the leads it will write ("${wr.label}")`)
+  assert(p.chainsButton({ with_channel: 5, to_write: 0, too_few: 5, waiting: 0 }).disabled, 'P13: five leads with a channel and nothing to write: off')
+  const p6 = await imp('lib', 'p6.js')
+  assert(p6.stateParts({ too_few: 23 })[0].chip === 'not_written' && /no fitting case/.test(p6.stateParts({ too_few: 23 })[0].text), 'P13: the count of leads not written opens Not written')
   assert(p.chainsButton({ with_channel: 0 }, 2, 1).label === 'Write chains (2 ticked · 1 company)' && !p.chainsButton({}, 2, 1).disabled, 'ticked rows are their own scope')
   const wh = p.hooksButton({ shortlisted: 16, shortlisted_no_hooks: 13, no_hooks_companies: 9 })
   assert(wh.label === 'Write hooks (13 shortlisted without hooks · 9 companies)' && !wh.disabled && wh.missingOnly, `Write hooks counts only those without hooks ("${wh.label}")`)

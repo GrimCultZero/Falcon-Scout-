@@ -338,8 +338,8 @@ check(caseid.pick_case(ROWS, IDENT, "home services", "ppc", taken={IDENT[30]}) i
 ATAK_SCAN = {"ok": True, "case_studies": ["HubSpot Enterprise Data Migration PURE Property Management", "Salesforce CPQ for a staffing firm",
                                           "HubSpot onboarding for a mattress brand", "Alasco SEO and AI visibility"], "client_logos": []}
 check("real estate" not in claims.client_niches({}, ATAK_SCAN), f"ATAK: one 'Property Management' title is no real estate niche ({claims.client_niches({}, ATAK_SCAN)})")
-two = {**ATAK_SCAN, "case_studies": ATAK_SCAN["case_studies"] + ["Google Ads for a property management company"]}
-check("real estate" in claims.client_niches({}, two), "two titles in real estate are one")
+two = {**ATAK_SCAN, "client_logos": ["Harbor Realty", "Lakeside Apartments"]}      # P13 Part C 1: two NAMED clients
+check("real estate" in claims.client_niches({}, two), "two named clients in real estate are one")
 check("real estate" in claims.client_niches({5: H[5]}, ATAK_SCAN), "a client fact that names it is one")
 check("home services" in claims.client_niches({4: H[4]}, {}), "NetConnect: 'moving clients' is home services")
 

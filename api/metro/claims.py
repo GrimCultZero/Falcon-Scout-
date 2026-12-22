@@ -209,11 +209,51 @@ def weak_reason(text: str, today=None) -> str | None:
         return m.group(0)
     if len(svcs) >= 4:
         return "a list of services (" + ", ".join(sorted(svcs)[:4]) + ")"
+    m = NOTHING_SAID.search(t) or BIO_LINE.search(t)
+    if m:                                # P13 Parts B 1 / C 2
+        return m.group(0)
     old = stale_honour(t, today)
     if old:
         return f"an honour over {STALE_MONTHS} months old ({old})"
     return None
 
+
+# P13 Part C 2: the client fields a founder's background may be in
+FIELD_BACKGROUND = re.compile(r"\b(?:pilot|aviation|flight|startups?|pr firms?|public relations|dentist|dental|doctor|physician|nurse|"
+                              r"lawyer|attorney|realtor|real estate|broker|chef|restaurant|hotel|teacher|school|engineer(?:ing)? firms?|"
+                              r"contractor|plumber|hvac|roofer|veterinar|pharmac|fitness|coach|accountant|cpa|mortgage|insurance|"
+                              r"saas|software compan|e-?commerce|retail|fashion|beauty|winery|brewer|farm|nonprofit)\b", re.I)
+# "You've been CEO of Digital Position since March 2023 and list PPC and Google Analytics among your skills" (Grant), "You lead ATAK's
+# technical direction ..." (David), "Over 14 years in digital marketing, and strategies built for 175+ clients." (Frank), "Your focus
+# is connecting brand strategy to real business outcomes" (Michael): a career line, whatever its field words
+BIO_LINE = re.compile(r"\bskills?\b|\bbattle-ready\b|\bteam of experts\b|\b(?:CEO|president|founder) of [^.]{2,40} since\b|\bmaster's degree\b|"
+                      r"\badjunct professor\b|\bteach(?:es|ing)\b|\bco-?chairs?\b|\btechnical direction\b|\bskills? center\b|"
+                      r"\b\d+\+? years? (?:of|in) (?:digital )?marketing\b|\byear veteran of (?:digital )?marketing\b", re.I)
+
+
+def weak_bio(h: dict) -> str | None:
+    """P13 Part C 2: why a founder / team fact is only a bio, or None. A background stands only when it is in a field a client can be
+    in ("a pilot who runs the agency for flight schools", "a hotel marketing veteran across dozens of hotel brands": P10 Part C 3);
+    a career line, a list of skills, a mission sentence or a boast about the team ties to nothing. h = chains._hd(hook). Pure."""
+    if h.get("kind") not in ("founder_background", "team_size"):
+        return None
+    t = str(h.get("fact") or "").replace("’", "'")
+    m = BIO_LINE.search(t)
+    if m:
+        return f'a bio line ("{m.group(0)}")'
+    if h.get("kind") == "founder_background" and not (niches_named(t) or FIELD_BACKGROUND.search(t)):
+        return "a founder's bio that names no field their clients are in"
+    return None
+
+
+def hook_text(h: dict) -> str:
+    """The fact with the client names it states masked (P13 Part D 2): what the word checks read."""
+    from . import named
+    return named.mask(str(h.get("fact") or ""), named.client_names([h]))
+
+
+# P13 Part B 1: "They publish case studies on their site." says nothing about any client
+NOTHING_SAID = re.compile(r"\bpublish(?:es)? (?:client )?case studies on (?:their|its|your) (?:own )?(?:site|website)\b", re.I)
 
 # E 4: non-sequitur bridges
 NON_SEQUITUR = re.compile(r"\byou know\b[^.?!\n]{0,80}\b(?:so|which is why|that's why|and)\s+we\b|\bfrom the inside\b|"
@@ -349,30 +389,13 @@ def is_press_name(name: str) -> bool:
 
 
 def client_niches(hooks: dict[int, dict], scan: dict | None = None) -> list[str]:
-    """Part E 5 / G 7: the client niches their CLIENT facts show (logos, case studies, reviews), most shown first. A menu page,
-    a niche word count or their own description is never one.
-    P9 Part B 7 (16 Dec): ONE raw title on their work page is not a client niche. ATAK's work page has one "HubSpot Enterprise Data
-    Migration PURE Property Management" among HubSpot / Salesforce projects for a staffing firm, a mattress brand and a software
-    company; the word "Property" made "your real estate clients". A niche counts when a client fact the writer can state (a hook)
-    names it, or when 2 or more of the clients on their logos / case-study list are in it."""
-    counts: dict[str, int] = {}
-    stated: set[str] = set()
-    for h in hooks.values():
-        if is_client_fact(h) and not PRESS_FACT.search(h.get("fact") or ""):
-            for n in dict.fromkeys(niches_named(h.get("fact") or "")):
-                counts[n] = counts.get(n, 0) + 1
-                stated.add(n)
-    listed: dict[str, int] = {}
-    for k in ("client_logos", "case_studies"):
-        for x in (scan or {}).get(k) or []:
-            if k == "client_logos" and is_press_name(str(x)):
-                continue                       # P10 Part D 1: a publication logo ("Tech Crunch") is not a client in tech
-            for n in dict.fromkeys(niches_named(str(x))):
-                listed[n] = listed.get(n, 0) + 1
-    for n, c in listed.items():
-        counts[n] = counts.get(n, 0) + c
-    keep = [n for n in counts if n in stated or listed.get(n, 0) >= 2]
-    return sorted(keep, key=lambda n: -counts[n])
+    """Part E 5 / G 7: the client niches a text of ours may name ("your dental clients"), most shown first. A menu page, a niche word
+    count or their own description is never one, except P13's "the only ones we serve".
+    P9 Part B 7: one raw title on their work page is not a client niche (ATAK's "Property Management"). P13 Part C 1 (Oleh, 22 Dec):
+    one STATED client is not one either (Steve: "your financial services clients" from one credit union among furniture makers;
+    Grant, Brian): two or more of their clients are in it, or they say they serve nobody else (named.stated_niches)."""
+    from . import named
+    return named.stated_niches(list(hooks.values()), scan)
 
 
 # ───────────────────────── Part G 6: a vendor TO agencies is a competitor, not a prospect ─────────────────────────
@@ -463,7 +486,7 @@ def phrase_hits(text: str) -> list[dict]:
 
 def is_weak_fact(h: dict) -> bool:
     """P9 B 1: a fact that cannot be tied to an agency offer (their own ads, a badge, a rating, a profile category, skills)."""
-    return (h.get("kind") or "") in WEAK_KINDS or bool(weak_reason(h.get("fact") or ""))
+    return (h.get("kind") or "") in WEAK_KINDS or bool(weak_reason(hook_text(h)) or weak_bio(h))
 
 
 def _norm_words(s: str) -> list[str]:
@@ -535,13 +558,17 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
     """Flags for one message. t = {step, job, channel, subject, body (the model's text, no case line), hook_ids, case (dict or
     None), wave, segment}. ctx (chains.claims_context) = {backed, client_niches, hooks, niche, service, sells_both, gap,
     company, proper, sender}."""
+    from . import named
     sender = ctx.get("sender") or "Artem"
     job = t.get("job")
     seg = t.get("segment") or ctx.get("segment") or "agency"
     body = str(t.get("body") or "")
     subject = str(t.get("subject") or "")
-    text = _content(t, sender)
-    flags = phrase_hits(subject + "\n" + text)
+    real = _content(t, sender)                     # as written: the checks that need the names themselves
+    # P13 Part D 2: company and client names are masked before every other check ("PPC Ninja" is no service, "Tate's Bake Shop" no shop)
+    names = list(ctx.get("names") or []) + named.name_forms(str(ctx.get("company") or ""))
+    text = named.mask(real, names)
+    flags = phrase_hits(named.mask(subject, names) + "\n" + text)
     if job == "intro":
         if not re.match(r"^\s*Hi\b", body):
             flags.append(_f("greeting", 'the LinkedIn intro opens with "Hi <first name>,"'))
@@ -576,7 +603,7 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
     if ABSENCE.search(first) or any(is_absence_fact(h.get("fact") or "") for h in fact_hooks):
         flags.append(_f("absence", "opens on something they do NOT have or do: a missing thing may drive the angle, never be stated"))
     m = PERSONAL.search(text)
-    if m or any(is_personal_fact(h.get("fact") or "") for h in fact_hooks):
+    if m or any(is_personal_fact(hook_text(h)) for h in fact_hooks):
         flags.append(_f("personal", f'a personal life fact ("{m.group(0) if m else "in the fact it carries"}"): work facts only'))
     # ── Part E 6: a gap asserted, a service pushed on an agency that sells both
     for snt in sents:
@@ -589,12 +616,18 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
         if m:
             flags.append(_f("push", f'pushes a service they already sell ("{m.group(0)}"): the angle is extra capacity'))
     # ── services: one per message (E 6), "Google Ads and SEO" only for capacity on both (G 8), no hedged "or" claim (G 11)
-    named = services_named(without_names(text, ctx))          # P12 Part E 6: a name is not a service word
-    if seg == "agency" and len(named) > 1:
+    # P13 Part A 1: the sentence of a page of both services ("We ran SEO and Google Ads for ...; organic traffic grew 92%") is about our
+    # project, not a second service of the message: it is left out of the service count (its own check is case_claim below)
+    words0 = caseid.wording(case).lower() if case else ""
+    own_case = [x for x in sents if words0 and words0 in x.lower()] if case and caseid.is_combined(case) else []
+    svc_text = " ".join(x for x in sents if x not in own_case)
+    svcs_said = services_named(without_names(svc_text, ctx))          # P12 Part E 6: a name is not a service word
+    if seg == "agency" and len(svcs_said) > 1:
         flags.append(_f("two_services", "two services in one message (Google Ads and SEO ideas): the fact, the offer and the case "
                                         "are all Google Ads or all SEO"))
-    if seg == "agency" and ROLE_BOTH.search(text) and ctx.get("service") in ("ppc", "seo"):
-        flags.append(_f("role_both", f'says "{ROLE_BOTH.search(text).group(0)}" but the angle is {SVC_LABEL[ctx["service"]]} only'))
+    if seg == "agency" and ROLE_BOTH.search(svc_text) and ctx.get("service") in ("ppc", "seo") and not (
+            job in LAST_JOBS and case and caseid.is_combined(case)):
+        flags.append(_f("role_both", f'says "{ROLE_BOTH.search(svc_text).group(0)}" but the angle is {SVC_LABEL[ctx["service"]]} only'))
     m = HEDGED_BOTH.search(text)
     if m:
         flags.append(_f("hedged_claim", f'a hedged claim ("{m.group(0)}"): name the one service a stored case backs'))
@@ -603,32 +636,36 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
     current_svc, seen_niches = None, []
     for snt in sents:
         sn = ROLE_BOTH.sub(" ", snt)
-        names = ({"ppc"} if PPC_NAME.search(sn) else set()) | ({"seo"} if SEO_NAME.search(sn) else set())
-        if len(names) == 1:
-            current_svc = next(iter(names))
-        elif len(names) > 1:
+        if snt in own_case:                       # P13: a page of both services, checked by case_claim
+            continue
+        said = ({"ppc"} if PPC_NAME.search(sn) else set()) | ({"seo"} if SEO_NAME.search(sn) else set())
+        if len(said) == 1:
+            current_svc = next(iter(said))
+        elif len(said) > 1:
             current_svc = None
         ideas = ({"ppc"} if PPC_IDEA.search(sn) else set()) | ({"seo"} if SEO_IDEA.search(sn) else set())
         # D 2: a Google Ads idea in an SEO sentence (named here, or the service the message is on), and the other way round
-        if current_svc == "seo" and "ppc" in ideas and "ppc" not in names:
+        if current_svc == "seo" and "ppc" in ideas and "ppc" not in said:
             flags.append(_f("service_mix", f'a Google Ads idea in an SEO sentence ("{PPC_IDEA.search(sn).group(0)}")'))
-        elif current_svc == "ppc" and "seo" in ideas and "seo" not in names:
+        elif current_svc == "ppc" and "seo" in ideas and "seo" not in said:
             flags.append(_f("service_mix", f'an SEO idea in a Google Ads sentence ("{SEO_IDEA.search(sn).group(0)}")'))
         here_all = niches_with_case(snt, case)
         # E 2: "too" / "also" about an industry nobody mentioned before
-        if TOO_ALSO.search(snt) and job not in LAST_JOBS:     # P10: the close's "we also ran ..." is about the wave's earlier work
+        if TOO_ALSO.search(snt) and job not in LAST_JOBS and not named.is_bridge(snt):     # P10: the close's "we also ran ..." is about the wave's earlier work
             new = [n for n in here_all if caseid.family(n) not in {caseid.family(x) for x in seen_niches}]
             if new:
                 flags.append(_f("dangling_too", f'"{TOO_ALSO.search(snt).group(0)}" about {caseid.NICHE_WORDS.get(new[0], new[0])} '
                                                 f'with no earlier mention of it'))
         # D 1: a track record for a sector needs a stored case of that sector AND that service
-        if CLAIM.search(snt):
+        if CLAIM.search(snt) and not named.is_bridge(snt):      # P13: the bridge has its own check (no_shared_trait)
             by_fam: dict = {}
             for n in here_all:                     # "dental clinics" is one sector (dental), not dental and medical
                 by_fam.setdefault(caseid.family(n), n)
             secs = list(by_fam.values()) or ([seen_niches[-1]] if seen_niches and re.search(r"\b(?:accounts?|firms?|clients?|businesses|practices|those)\b", snt, re.I) else [])
-            svcs = names or ideas or ({current_svc} if current_svc else set())
+            svcs = said or ideas or ({current_svc} if current_svc else set())
             for sec in secs:
+                if ctx.get("said_kind") == "hotels" and caseid.family(sec) == caseid.family("restaurants / hospitality"):
+                    sec = "hotels"                 # P13: a hotel agency reads "that field" as hotels
                 if sec not in caseid.FAMILY and sec not in caseid.NICHE_WORDS:
                     continue
                 if svcs:
@@ -649,8 +686,12 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
     cn = {caseid.family(x) for x in ctx.get("client_niches") or []}
     for m in YOUR_CLIENTS.finditer(text):
         phrase = m.group(0)
+        # P13 (the full rewrite, Chris: "You work with industrial and B2B clients like Vulcan Materials"): the sentence that names such a
+        # client IS the client fact ("your manufacturing clients" alone still needs 2+ of them: Part C 1)
+        beside = {caseid.family(c["niche"]) for snt in _sents(real) if phrase in snt.replace("\u2019", "'") for h in fact_hooks for c in named.clients_in(h)
+                  if c["niche"] and named.mentions(snt, c["name"])}
         for n in niches_named(phrase):
-            if caseid.family(n) not in cn:
+            if caseid.family(n) not in cn | beside:
                 flags.append(_f("their_clients", f'"{phrase.strip()}": no client fact of theirs in {n} (logos, case studies, reviews); '
                                                  "a menu page is not one"))
                 break
@@ -673,12 +714,24 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
         if n_ann > 1:
             flags.append(_f("case_twice_msg", "the case is named or announced in two sentences: ONE sentence names the work with the "
                                               "link on its words, plus one stored fact"))
-        fact_niches = [n for h in fact_hooks for n in niches_named(h.get("fact") or "")]
-        msg_niche = (fact_niches[0] if fact_niches else None) or ctx.get("niche") or (seen_niches[0] if seen_niches else None)
-        svc = (next(iter(named)) if len(named) == 1 else None) or ctx.get("service")
-        ok, why = caseid.fits(case, msg_niche, svc if svc in ("ppc", "seo") else None)
-        if not ok and why != "excluded":
-            flags.append(_f("case_fit", f'the case "{words}" does not fit this message: {why}'))
+        svc = (next(iter(svcs_said)) if len(svcs_said) == 1 else None) or ctx.get("service")
+        svc = svc if svc in ("ppc", "seo") else None
+        if seg == "agency" and job in ("hook", "li_hook", "approach"):
+            if not t.get("case_by_hand"):
+                flags += trait_flags(t, ctx, real, case, fact_hooks, svc)
+        else:
+            fact_niches = [n for h in fact_hooks for n in niches_named(h.get("fact") or "")]
+            msg_niche = (fact_niches[0] if fact_niches else None) or ctx.get("niche") or (seen_niches[0] if seen_niches else None)
+            ok, why = caseid.fits(case, msg_niche, svc)
+            if not ok and why != "excluded":
+                flags.append(_f("case_fit", f'the case "{words}" does not fit this message: {why}'))
+        # P13 Part A 1: the service and the number the sentence gives the case are the ones its page ties together
+        for snt in sents:
+            if words and words.lower() in snt.lower():
+                why = caseid.sentence_issue(case, snt)
+                if why:
+                    flags.append(_f("case_claim", f'the case sentence is not what its page says: {why}'))
+                break
         if t.get("channel") == "linkedin" and not case.get("english_url", True):
             flags.append(_f("case_url", "LinkedIn shows the raw link and this case's address is a transliteration: an English "
                                         "address, or no link on LinkedIn"))
@@ -693,7 +746,7 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
         comp = str(ctx.get("company") or "")
         # P10 Part B 4: a name of several words ("Skyway Flight", the company's own name) is kept whole; any other capitalised
         # word after the first must be a name of one word ("Flight school clients" is not)
-        phrases = [x for x in list(w.PROPER) + list(ctx.get("proper") or set()) + [comp] if x and " " in x]
+        phrases = [x for x in list(w.PROPER) + list(ctx.get("proper") or set()) + [comp, w.short_company(comp)] if x and " " in x]
         subj = subject
         for ph in sorted(phrases, key=len, reverse=True):
             subj = re.sub(rf"(?<![\w]){re.escape(ph)}(?![\w])", lambda m: ("X" if not m.start() else "x") + "x" * (len(m.group(0)) - 1), subj, flags=re.I)
@@ -716,6 +769,28 @@ def check_message(t: dict, ctx: dict) -> list[dict]:
             seen_t.add(x["text"])
             out.append(x)
     return out
+
+
+def trait_flags(t: dict, ctx: dict, real: str, case: dict, fact_hooks: list[dict], svc: str | None) -> list[dict]:
+    """P13 Part A 2 (Isadora: The Honest Company -> "Accounts like that are the kind we know" -> a residential complex developer): a
+    case stands in a message only next to a client of theirs the message NAMES and that shares a plain trait with it (named.shared:
+    the industry of THAT client, not of the wave), or next to "your clients" when the text names the niche they are known for."""
+    from . import named
+    hooks = ctx.get("hooks") or {}
+    facts = fact_hooks or [hooks[i] for i in t.get("about_ids") or [] if i in hooks]
+    words = caseid.wording(case)
+    hit = named.shared(case, facts, svc, text=real)
+    if hit is None:
+        rest = re.sub(re.escape(words), " ", real, flags=re.I) if words else real
+        here = {caseid.family(n) for n in niches_named(rest)}
+        for n in ctx.get("client_niches") or []:
+            if caseid.family(n) in here and named.trait(n, case) and caseid.fits(
+                    case, n, svc, strict=True, client_text=" ".join(str(h.get("fact") or "") for h in hooks.values()))[0]:
+                return []
+        who = [c["name"] for h in facts for c in named.clients_in(h) if named.mentions(real, c["name"])]
+        return [_f("no_shared_trait", f'our case "{words}" has nothing in common with ' + (f"the client this message names ({', '.join(who[:2])})" if who else
+                   "a client this message names (it names none)") + ": no bridge and no case in that message")]
+    return []
 
 
 def p9_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hooks: list[dict], seg: str) -> list[dict]:
@@ -874,6 +949,11 @@ def p10_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hook
     if m:
         flags.append(_f("instead_of_hire", f'"{m.group(0)}": with a hiring fact we help WHILE they hire, never instead of the hire'))
     # P12 Part E 4: a non-sequitur bridge; E 7: an ask that is a command
+    from . import named as nm
+    m = nm.EMPTY_BRIDGE.search(low)
+    if m:                                     # P13 Part A 2
+        flags.append(_f("empty_bridge", f'"{m.group(0)}" says our work is like theirs without saying how: name the trait the two clients '
+                                        "share, or leave the case out"))
     m = NON_SEQUITUR.search(low)
     if m:
         flags.append(_f("non_sequitur", f'"{m.group(0)}" does not follow (a guess about their workload or a "you know ... so we"): '
@@ -887,16 +967,12 @@ def p10_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hook
         if idx:
             prev, cs = sents[idx - 1], sents[idx]
             fam = {caseid.family(x) for x in caseid.case_sectors(case)}
-            tied = (CASE_TIE.search(prev) or CASE_TIE.search(re.sub(re.escape(words), " ", cs, flags=re.I))
+            from . import named
+            tied = (named.is_bridge(prev) or CASE_TIE.search(prev) or CASE_TIE.search(re.sub(re.escape(words), " ", cs, flags=re.I))
                     or {caseid.family(x) for x in niches_named(prev)} & fam)
             if not tied:
-                flags.append(_f("case_bridge", "Email 2 jumps from their fact to our case: one bridge sentence ties them (\"Clients like "
-                                               "<their client> are where we've done this:\") or the case's relevance to their clients opens it"))
-        # E 5: the proof's case is their clients' niche itself (its main sector or one set by hand), never a far one
-        ok, why = caseid.fits(case, ctx.get("niche"), t.get("service") or ctx.get("service"), strict=True,
-                              client_text=" ".join(str(h.get("fact") or "") for h in (ctx.get("hooks") or {}).values()))
-        if not ok and ctx.get("niche") and not t.get("case_by_hand"):
-            flags.append(_f("case_far", f"the case is too far for Email 2 ({why}): no case is better than a far one"))
+                flags.append(_f("case_bridge", "Email 2 jumps from their fact to our case: one bridge sentence names what the two "
+                                               "clients share (\"<their client> is close to work we've done in <their field>.\") or the case is left out"))
     for h in fact_hooks:                      # P12 Part B
         if (h.get("kind") or "") == "hiring":
             why = hiring_mismatch(text, h.get("fact") or "")
@@ -915,7 +991,10 @@ def p10_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hook
     # D 1: an industry no client fact of theirs names ("your SaaS clients", "more SaaS work", "for SaaS companies")
     cn = {caseid.family(x) for x in ctx.get("client_niches") or []}
     own = {caseid.family(n) for h in fact_hooks for n in niches_named(h.get("fact") or "")}
-    plain = re.sub(re.escape(words), " ", low, flags=re.I) if words else low
+    # P13: the hand-written bridge names the shared field of a client the wave named ("dental care"): no_shared_trait is its check
+    from . import named as _named
+    plain = " ".join(x.lower() for x in sents if not _named.is_bridge(x))
+    plain = re.sub(re.escape(words), " ", plain, flags=re.I) if words else plain
     for n in niches_named(plain):
         f = caseid.family(n)
         if f not in cn and f not in own:
@@ -950,6 +1029,7 @@ def p10_message_flags(t: dict, ctx: dict, text: str, sents: list[str], fact_hook
 def p10_wave_flags(ts: list[dict], wv: str, sender: str, ctx: dict) -> list[dict]:
     """P10 over one wave: the close points back in its own words (H 2), a sector claim has its case in the wave and says it in the
     case's words (F 1, B 6), Email 2 proves and does not pitch again (F 3). Pure."""
+    from . import named as nm
     out: list[dict] = []
     body = [t for t in ts if t.get("job") not in ("intro", "pointer")]
     if not body:
@@ -967,7 +1047,7 @@ def p10_wave_flags(ts: list[dict], wv: str, sender: str, ctx: dict) -> list[dict
         ss = _sents(_content(t, sender))
         for k, snt in enumerate(ss):
             lowc = snt.lower()
-            if not TRACK.search(snt) or not niches_named(snt) or any(cw in lowc for cw in case_words):
+            if not TRACK.search(snt) or not niches_named(snt) or any(cw in lowc for cw in case_words) or nm.is_bridge(snt):
                 continue
             # P12 Part E 2: the bridge right before the case sentence ("Dental clients like yours are where we've done this.")
             if k + 1 < len(ss) and any(cw in ss[k + 1].lower() for cw in case_words) and CASE_TIE.search(snt):
@@ -1002,14 +1082,20 @@ def _case_leftover(sentence: str, low: str) -> list[str]:
     return [x[:1].upper() + x[1:] + ("." if i < len(rest) - 1 else end) for i, x in enumerate(rest)]
 
 
-def place_case(body: str, channel: str, sentence: str, words: str, *, first: str, sender: str = "Artem") -> str:
+def place_case(body: str, channel: str, sentence: str, words: str, *, first: str, sender: str = "Artem", bridge: str | None = None) -> str:
     """P9 Part B 4-5, made true by code after the model: every sentence that names the case (by its stored words) is replaced by
     THE case sentence (caseid.case_sentence: a subject, a whole number), as its own short paragraph where the model had it, moved up
     to just before the call to action when it came after it. When the model left it out it goes before the last paragraph. It is
-    never moved to the top by code: a message that opens on the case stays flagged (case_opener), the model's shape to fix. Pure."""
+    never moved to the top by code: a message that opens on the case stays flagged (case_opener), the model's shape to fix.
+    P13 Part A 2: `bridge` (hand-written, named.bridge) stands right before the case sentence, and the model's own all-purpose bridge
+    ("Accounts like that are the kind we know.") goes. Pure."""
     if not words or not sentence:
         return body
+    from . import named
     paras = w.split_email(body, sender) if channel == "email" else w._li_paras(body)
+    clean = [" ".join(x for x in w.split_sentences(p) if not (named.is_bridge(x) or named.is_empty_bridge(x))) for p in paras]
+    paras = [p for p in clean if p.strip()] or paras
+    sentence = f"{bridge} {sentence}" if bridge else sentence
     if not paras:
         return body
     low = words.lower()
@@ -1034,6 +1120,19 @@ def place_case(body: str, channel: str, sentence: str, words: str, *, first: str
     if cta is not None and where > cta:
         where = cta
     out.insert(where, sentence)
+    return w.join_email(first, out, sender) if channel == "email" else w.join_linkedin(first, out)
+
+
+def drop_empty_bridge(body: str, channel: str, *, first: str, sender: str = "Artem") -> str:
+    """P13 Part A 2: a message with no case keeps no all-purpose bridge either ("Accounts like that are the kind we know.": the kind
+    of what?). Only a sentence that is nothing but the bridge goes; one that also states their fact stays, flagged. Pure."""
+    from . import named
+    paras = w.split_email(body, sender) if channel == "email" else w._li_paras(body)
+    if not any(named.is_empty_bridge(x) for p in paras for x in w.split_sentences(p)):
+        return body
+    out = [q for q in (" ".join(x for x in w.split_sentences(p) if not named.is_empty_bridge(x)) for p in paras) if q.strip()]
+    if len(out) < 2:
+        return body
     return w.join_email(first, out, sender) if channel == "email" else w.join_linkedin(first, out)
 
 

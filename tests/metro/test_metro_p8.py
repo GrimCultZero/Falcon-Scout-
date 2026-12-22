@@ -170,7 +170,7 @@ ZAK3 = mail("Your store clients keep growing, so I thought one more project of o
 r3 = rules(ZAK3, job="value", case=cos, niche="e-commerce", client_niches=["e-commerce"])
 check({"self_narration", "filler", "case_twice_msg"} <= r3, f"Zak's Email 3: self-narration, a filler, and the case announced twice ({sorted(r3)})")
 # P10 Part C 1 / H 1: Email 3 is the close; a second case is named plainly, close to their clients' work; never "One more thought"
-ONCE = mail("Last note from me. We also ran SEO for an online cosmetics store, close to your store work. If one of your stores ever needs more SEO hands, just reply here.", first="Zak")
+ONCE = mail("Last note from me. We also ran SEO and Google Ads for an online cosmetics store, close to your store work. If one of your stores ever needs more SEO hands, just reply here.", first="Zak")
 ro = rules(ONCE, job="value", case=cos, niche="e-commerce", service="seo", client_niches=["e-commerce"])
 check(ro == set(), f"the task's example shape passes: one sentence, the words, one fact; P9: after a plain line, never as the opener ({sorted(ro)})")
 
@@ -197,7 +197,7 @@ rr = rules(mail("Noticed your client logos include several law firms, Mithoff La
                 "If one of those firms needs SEO, we can take that work on under your name.", en.ending(0, service="seo"), first="Ryan"),
            hooks=[1], niche="legal", client_niches=["legal"], service="seo")
 check(rr == set(), f"the same email written around law firms passes ({sorted(rr)})")
-check("case_fit" in rules(mail("Your 4x ROAS for Texas Mattress Makers is a strong result.", "We ran SEO for an online game boosting service; growth since we started +181%."), hooks=[2], case=C[64],
+check("no_shared_trait" in rules(mail("Your 4x ROAS for Texas Mattress Makers is a strong result.", "We ran SEO for an online game boosting service; growth since we started +181%."), hooks=[2], case=C[64],
                           niche="e-commerce", client_niches=["e-commerce"]), "Ryan's Email 2: a gaming SEO case under a paid search fact about a retailer does not fit")
 check("two_services" in rules(mail("When that kind of paid search work stacks up next to your SEO, we can carry part of it.")), "a bridge sentence that drags in the other service is caught")
 ZAK1 = ["You work with e-commerce clients like Feltman's Hotdogs.", "We've run SEO for online stores. We can add SEO for your clients under your name.",
@@ -251,7 +251,7 @@ res = wave(mail("One of your case studies is for a plumber.", fr), jobs=("approa
            client_niches=["home services"], service="ppc")
 check(any(f["rule"] == "case_repeat" for f in res["chain"]), f"the cross-wave ledger: the other refrigerator page was linked in wave 1 ({[f['text'] for f in res['chain']]})")
 res = wave(mail("Noticed your client logos include several law firms.", "If one of those firms needs SEO, we can take that work on under your name.", en.ending(0, service="seo")),
-           mail("Thiessen Law Firm is on your client page.", f"We ran SEO for {C[29]['description']}; traffic grew 138%.", "Your clients only ever see your name.", "Would one firm be a good place to start?"),
+           mail("Thiessen Law Firm is on your client page.", f"We ran SEO for {C[29]['description']}; organic traffic grew 138%.", "Your clients only ever see your name.", "Would one firm be a good place to start?"),
            mail("Last note from me on this. If one of those firms ever needs more SEO hands, just reply here."), cases_=(None, C[29], None), hooks=((1,), (), ()), niche="legal", client_niches=["legal"], service="seo")
 check(res["chain"] == [] and all(not v for v in res["by_step"].values()), f"a clean chain passes every P8 check ({res})")
 

@@ -217,7 +217,7 @@ with S() as s:
     cat = lead("Cat Duct", a3, camp.id)
     nik = lead("Nik Niche", a4, niche.id)
     hooks(a1, camp.id, 3)
-    hooks(a2, camp.id, 5)                                            # P6: both waves need 2 facts each (L2, L3; E1, E2)
+    hooks(a2, camp.id, 3)                                            # L2, E1 and E2, each a client fact (P13: a case only next to one)
     hooks(a3, camp.id, 4)
     hooks(a4, niche.id, 3)
     for url, title in [("https://itforce.ua/en/cases/hvac-ppc/", "Google Ads for an HVAC and plumbing company"),
@@ -249,7 +249,7 @@ def stand_in(calls=None, angle="ok"):
                     "we can take that Google Ads work on under your name.\n\nArtem")})
             elif j == "approach":
                 out.append({"job": j, "subject": None, "body": (
-                    f"Hi {first},\n\nYour roofing case study shows the kind of client we know.\n\nHappy to scope one account you'd like a hand with, if you send it over.\n\nArtem")})   # P10: proof, one ask (P12: an offer)
+                    f"Hi {first},\n\nRead your roofing case study.\n\nHappy to scope one account you'd like a hand with, if you send it over.\n\nArtem")})   # P10: proof, one ask (P12: an offer)
             elif j == "value":
                 if "second case of ours" in prompt:                # P10: the close; code keeps it if it holds, else its own wording
                     body = (f"Hi {first},\n\nOne more thought on your home service clients."

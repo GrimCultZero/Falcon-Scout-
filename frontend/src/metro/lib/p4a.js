@@ -57,14 +57,16 @@ export function hunterButton(plan) {
 }
 
 // ── Part C, fix 14: the Write chains label counts only leads with a channel ──
-// sum = GET /campaigns/{cid}/chains/summary ({ with_channel, waiting, ready, ... })
+// sum = GET /campaigns/{cid}/chains/summary ({ with_channel, to_write, too_few, waiting, ready, ... })
 export function chainsButton(sum, tickedN = 0, tickedCompanies = 0) {
   if (tickedN) {
     const co = tickedCompanies && tickedCompanies !== tickedN ? ` · ${plural(tickedCompanies, 'company', 'companies')}` : ''
     return { label: `Write chains (${tickedN} ticked${co})`, disabled: false }
   }
-  const w = sum?.with_channel ?? 0, wait = sum?.waiting ?? 0
-  const parts = [`${w} with a channel`]
+  // P13 Part E: `to_write` = the leads the rules will really write (a lead with too few facts is under "Not written", with its reason)
+  const real = sum?.to_write != null
+  const w = (real ? sum.to_write : sum?.with_channel) ?? 0, wait = sum?.waiting ?? 0
+  const parts = [real ? `${w} to write` : `${w} with a channel`]
   if (wait) parts.push(`${wait} waiting`)
   return { label: `Write chains (${parts.join(' · ')})`, disabled: w === 0 }
 }
