@@ -64,7 +64,7 @@ _LEADING = re.compile(r"^(?:they|their|its|it|an?|one|another|both|this|that|the
                       r"google|adwords|linkedin|meta|facebook|instagram|tiktok|bing|youtube|semrush|seo|ppc|sem|smm|aeo|geo|aieo|ai|cro|b2b|b2c|d2c|dtc|cpg)$", re.I)
 # a whole span that is a platform, a metric, a place, a month, an industry or a common noun, not a client
 _NOT_CLIENT = re.compile(
-    r"^(?:the|home|garden|food|beverage|home & garden|food & beverage|clothing|apparel|ads|website|business profile|google business profile|marketing agency|paid media|"
+    r"^(?:the|paid|team|make|yes|place|mom|city|home|garden|food|beverage|home & garden|food & beverage|clothing|apparel|ads|website|business profile|google business profile|marketing agency|paid media|"
     r"shopify(?: plus)?|hubspot|salesforce|wordpress|webflow|klaviyo|amazon|apple|ux|ui|roas|roi|ctr|cpc|cpa|kpi|yoy|saas|led|tv|it|"
     r"crm|ppc-crm|ugc|ugc-style|pmax|performance max|microsoft ads|search|shopping|pay|inc\.? ?5000|k-12|web3|gta|"
     r"january|february|march|april|may|june|july|august|september|october|november|december|"
@@ -139,7 +139,7 @@ def _clients(fact_: str, kind: str, paths: tuple) -> tuple:
     for m in _SPAN.finditer(fact):
         raw, end = m.group(0).strip(), m.end()
         words = raw.split(" ")
-        while words and _LEADING.match(words[0]):
+        while words and _LEADING.match(words[0].strip(".,'")):               # "... email/SMS, CRO and SEO." names no client "SEO"
             words = words[1:]
         name = " ".join(words).strip(" .,'")
         if name.endswith("'s") and re.match(r" [a-z]", fact[end:end + 2]):
@@ -286,7 +286,7 @@ BRIDGE_RX = re.compile("|".join(
     for b in BRIDGES), re.I)
 # the untrue all-purpose bridges of P12, and their relatives, whoever writes them
 EMPTY_BRIDGE = re.compile(r"\b(?:the kind|the sort|the type)(?: of \w+)? we (?:know|like|do|work)\b|\bwe know best\b|\bwhere we(?:'ve| have) done this\b|"
-                          r"\b(?:clients?|accounts?|brands?|businesses|companies|projects?|work) like (?:that|those|this|these)\b[^.?!\n]{0,30}\b(?:is|are)\b[^.?!\n]{0,20}\bwe\b", re.I)
+                          r"\b(?:clients?|accounts?|brands?|businesses|companies|projects?|work) like (?:that|those|this|these)\b[^.,?!\n]{0,30}\b(?:is|are)\b[^.,?!\n]{0,20}\bwe\b", re.I)
 
 
 _ONLY_BRIDGE = re.compile(r"^\s*(?:(?:and |so )?(?:clients?|accounts?|brands?|businesses|companies|projects?|work|practices|stores|firms)\s+like\b|"
@@ -356,15 +356,33 @@ def _described(fact: str) -> dict[str, int]:
     return out
 
 
+# words that do not tell two clients apart ("Insurance allied public adjusters" on the site = "Allied Public Adjusters" in the fact;
+# "Calbright Online college website" = "Calbright"), or that name nobody ("Healthcare ppc marketing case study", "A leading legal firm")
+_NOT_TELLING = set("a an the of and for in on at to by with our their leading local case study studies client website site web design redesign online digital marketing seo ppc "
+                   "google ads campaign project success story inc llc co ltd company firm group branding logo image photo insurance legal law medical health healthcare dental "
+                   "financial finance clinic hospital school college university real estate restaurant hotel store shop services service agency".split())
+
+
+def _telling(name: str) -> frozenset[str]:
+    return frozenset(x for x in re.findall(r"[a-z0-9]+", name.lower().replace("'", "")) if x not in _NOT_TELLING and not re.fullmatch(r"20\d\d", x))
+
+
+def _add_name(names: list[tuple[frozenset, str]], name: str, niche: str) -> None:
+    """Count this client once: the same telling words (or a part of them) as one already there = the same client."""
+    k = _telling(name)
+    if k and not any(k <= o or o <= k for o, _n in names):
+        names.append((k, niche))
+
+
 def niche_counts(facts: list[dict], scan: dict | None = None) -> dict[str, int]:
     """{niche: how many clients of theirs are in it} over their client facts and the logos / case studies the site scan listed; each
     name once. Pure."""
-    names: dict[str, str] = {}
+    names: list[tuple[frozenset, str]] = []
     out: dict[str, int] = {}
     for h in facts:
         for c in clients_in(h):
             if c["niche"]:
-                names.setdefault(c["name"].lower(), c["niche"])
+                _add_name(names, c["name"], c["niche"])
         if claims.is_client_fact(h) and not claims.PRESS_FACT.search(h.get("fact") or ""):
             for n, k in _described(str(h.get("fact") or "")).items():
                 out[n] = max(out.get(n, 0), k)
@@ -374,9 +392,9 @@ def niche_counts(facts: list[dict], scan: dict | None = None) -> dict[str, int]:
             if x and not claims.is_press_name(x) and len(x) <= 60:
                 n = name_niche(x)
                 if n:
-                    names.setdefault(x.lower(), n)
+                    _add_name(names, x, n)
     by: dict[str, int] = {}
-    for n in names.values():
+    for _k, n in names:
         by[n] = by.get(n, 0) + 1
     for n, k in by.items():
         out[n] = max(out.get(n, 0), k)

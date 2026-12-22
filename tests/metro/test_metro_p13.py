@@ -125,6 +125,12 @@ check(len(named.BRIDGES) >= 6, f"A2: {len(named.BRIDGES)} bridge wordings: rotat
 check(named.trait("fashion", case(910, "a pre-owned luxury watch buyer", ["fashion"], ["ppc"]), "Crocs") is None, "A2: a watch buyer is no peer of a shoe brand")
 check(named.trait("finance", FRIDGE) is None, "A2: a repair service is never 'financial services', whatever tag its page has")
 
+# the real-model trial (22 Dec): two false flags of these very checks
+check(not named.EMPTY_BRIDGE.search("For accounts like those, when your team is full, we can be your behind-the-scenes Google Ads team."), "trial: Joe's offer sentence is no empty bridge")
+check(named.clients_in(HK("Edwin says their team runs growth for brands like Nuun and Jinx across Meta, Google, TikTok, email/SMS, CRO and SEO.", "case_study", "website.case_studies"))
+      and "SEO" not in [c["name"].strip(".") for c in named.clients_in(HK("Their team runs growth for brands like Nuun and Jinx across Meta, CRO and SEO.", "case_study", "website.case_studies"))],
+      "trial: 'SEO' at a sentence's end is no client (it was masked, so Edwin's true case sentence was flagged)")
+
 # ═════════════ Part B: strong facts, mixed lists, one niche ═════════════
 for fact, kind, path, want in [
         ("Their client logos include Rebel Roofing.", "clients_niche", "website.client_logos", "client"),
@@ -149,6 +155,9 @@ WELL = HK("Their published case studies are almost all wellness and health pract
 sn = named.stated_niches([WELL], {})
 check(bool({"medical", "wellness"} & set(sn)) and "fitness" not in sn, f"C1: Carly's practices are healthcare, so our clinic cases fit ({sn})")
 check(named.stated_niches([HK("Their client logos include Midtown Dental and Aurora Family Dentistry.")], {}) == ["dental"], "C1: two named dentists are a niche")
+check(named.stated_niches([HK("They publish client work for Allied Public Adjusters.")], {"client_logos": ["Insurance allied public adjusters"], "case_studies": ["Healthcare ppc marketing case study"]}) == []
+      and named.stated_niches([HK("Their client logos include LPL Financial.")], {"client_logos": ["Lpl-financial"]}) == [],
+      "C1 (the trial: Aaron, Joe): one client written two ways, or a case title with no name, is not a second client")
 for who, fact, kind in [
         ("Grant", "Grant has been CEO of Digital Position since 2023.03 and lists Pay Per Click (PPC) and Google Analytics among their skills.", "founder_background"),
         ("David", "They lead ATAK's technical direction and partnership strategy.", "founder_background"),
