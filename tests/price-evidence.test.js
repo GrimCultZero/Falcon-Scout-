@@ -140,7 +140,7 @@ const ROOT = path.join(__dirname, '..');
   const iGuard = an.indexOf('testWeekGuard(parsed,');
   const iRet = an.indexOf('return { parsed', iGuard);
   const iAudit = an.indexOf("parsed.verdict = 'APPLY'");
-  assert(iGuard > iAudit && iAudit > 0 && iRet > iGuard && iRet - iGuard < 1200, 'the backstop runs after the PPC-audit override and before the result is shown or saved');
+  assert(iGuard > iAudit && iAudit > 0 && iRet > iGuard && iRet - iGuard < 2000, 'the backstop runs after the PPC-audit override and before the result is shown or saved');
   assert(/const \{ parsed \} = await runJobAnalysis\(job,/.test(jd) && jd.indexOf('if (_isStaleAnalyse()) {') > jd.indexOf('await runJobAnalysis(job,'), 'JobDetail shows the result only after the shared analyser returned it');
   assert(/if \(_twRateLine\) \{[\s\S]{0,120}rateLine = _twRateLine/.test(an), 'an unstated rate replaces the rate line only when the helper says so');
   assert(/_twEv && \(_twEv\.cheapPayer \|\| _twEv\.weakAvg\)/.test(an), 'in test week the generic avg-rate deductions step aside for the two cases testWeekFlags words itself');

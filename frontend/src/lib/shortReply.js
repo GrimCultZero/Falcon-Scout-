@@ -21,6 +21,7 @@
 //
 // Every check here is RECORD-ONLY. The only text-changing steps on a Short reply are the ones every letter already
 // has (markdown / dash cleanup, the never-state-what-Artem-lacks strip, the placeholder gate) plus A.3.
+import { cleanupNotes } from './letterCleanup.js'   // Task 23
 import { classifyAdsIntent, adsIntentNote, postingIsAgencyReplacement, postingInstructionsNote, LETTERS_V2_RULES, agencyReplacementNote, usdCurrencyNote, subFloorRateNote, vaguePostingNote, postingIsVague, scopeItemsNote, shortMaxWords, buildPostingNote } from './lettersV2.js'
 
 export const SHORT_MIN_WORDS = 60
@@ -175,7 +176,7 @@ ${scope ? `${scope}
 
 ${LETTERS_V2_RULES}
 ${facts}${kbRules}`
-  const v2 = [postingInstructionsNote(instr), agencyReplacementNote(`${title}\n${postingText}`)].filter(Boolean).join('\n\n')
+  const v2 = [postingInstructionsNote(instr), agencyReplacementNote(`${title}\n${postingText}`), cleanupNotes(`${title}\n${postingText}`)].filter(Boolean).join('\n\n')
   const user = `Write the short reply for this job.\n\nTITLE: ${title}\n\nPOSTING:\n${String(postingText).slice(0, 6000)}${v2 ? `\n\n${v2}` : ''}${screeningBlock ? `\n\n${screeningBlock}` : ''}`
   return { system, user, rule, directAsks: dq.asks }
 }

@@ -16,6 +16,7 @@ import { geoVerdict, geoPromptValue } from './geoEvidence.js'
 import { scrubStaleFacts } from './caseLedger.js'
 import { SONNET_MODEL } from './models.js'
 import { paymentFlag, paymentRisk, competitionFlags, applyClientRiskGuards, cleanKeyPoints, highRiskCountriesLabel } from './clientRisk.js'
+import { postingExcludesAgencies } from './letterCleanup.js'   // Task 23.2
 import { applyLiveSessionGuard } from './liveSession.js'
 import { mustHaveMisses, MUST_HAVE_SCORE_CAP } from './fitWarnings.js'
 import { postingAsksChatbot, CHATBOT_ANALYSER_FLAG, postingLane, PPC_RATE_FLOOR, SEO_RATE_FLOOR, WEB_DEV_RATE_FLOOR } from './lettersV2.js'
@@ -339,7 +340,7 @@ ARTEM'S UPWORK PROFILE (real, verified data — use this to assess fit):
 
 CORE EXPERTISE (strong fit — score these 7-10 if scope matches):
 - Google Ads (PPC): Search, PMax, Shopping, Remarketing, LSA. Aggressive negative keyword hygiene, RSA A/B testing, competitor conquesting, closed-loop GA4/GTM tracking. Premier Partner status applies here — cite it on Ads jobs, not SEO jobs.
-- Technical & Local SEO: Log file analysis, indexation fixes, Core Web Vitals, site architecture, Google Business Profile, City-Silo / Map Pack ranking across 70+ cities.
+- Technical & Local SEO: Log file analysis, indexation fixes, Core Web Vitals, site architecture, Google Business Profile, local landing-page architecture (72 state/city pages for Golden State Trailers).
 - Ecommerce SEO: Shopify, OpenCart, WooCommerce. YMYL/EEAT compliance frameworks.
 - Analytics & Tracking: GA4, Google Tag Manager, conversion tracking audits, attribution.
 - Website chatbot setup (owner, 2026-12-14): Artem can set up an AI FAQ chatbot on a client's site (a configured chatbot tool or plugin, trained on the client's own content, with guardrails such as sending visitors to call or book). CAPABLE, NO CASE ON RECORD. A chatbot request is NOT outside Artem's scope and NOT custom software: never flag it as outside scope, and never lower the score for a chatbot item alone. Do not cite a chatbot case (there is none); the proof comes from the posting's other items.
@@ -351,7 +352,7 @@ PROVEN RESULTS (use these to judge vertical fit — if the job is in one of thes
 - Ecommerce: +693% revenue via Technical SEO + PMax.
 - Shopify / ecommerce store builds: no Shopify case with figures on record. SMASH (streetwear / fashion) and GKit (branded store, bilingual SEO, CRM) are OpenCart builds whose skills transfer; Game-X only for a computer / electronics store.
 - REAL ESTATE / property-developer Google Ads (DIRECT proof — do NOT score real-estate PPC jobs as "no vertical experience"): Atlant property developer, +56.5% leads, -31% CPC, budget scaled +68% with cost/conversion up <8%; branded per-complex campaigns + PMax + DSA for new-listing lead gen. This is real, citable proof for any real-estate / realtor / property / new-listing / home-builder Ads job, including ones that explicitly demand "real estate experience".
-- Programmatic local SEO: Top Map Pack in 70+ cities.
+- Local / city-page SEO: Golden State Trailers (US B2B manufacturer), +350% organic traffic, 72 state/city landing pages, 67 keywords in the Top 3. This is organic ranking, NOT Map Pack or Business Profile rankings: never claim those.
 - Google Merchant Center specialist (recent $200 and $1,645 fixed-price jobs, both 5-star).
 
 WEAK FIT / SCORE LOWER for:
@@ -575,6 +576,14 @@ Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
     parsed = _mh.parsed
     if (_mh.events.length) _recordViolations('analyser', job?.id, _mh.events)
   }
+  // Task 23.11, then 23.2 (this order: the cap first, the agency deduction on top of it). Last, so nothing lifts them.
+  {
+    const _nc = applyNewClientCap(parsed, job)
+    const _na = applyNoAgencyGuard(_nc.parsed, [job.title, fullDescription].join('\n'))
+    parsed = _na.parsed
+    const _ev = [..._nc.events, ..._na.events]
+    if (_ev.length) _recordViolations('analyser', job?.id, _ev)
+  }
   return { parsed, isPpcAuditJob: _isPpcAuditJob, durationMs: Date.now() - _t0 }
 }
 
@@ -595,6 +604,39 @@ export function applyMustHaveGuard(parsed, misses) {
   const events = [`mustHaveMissing:${misses.map((m) => m.code).join('+')}`]
   if (capped) events.push('mustHaveScoreCapped')
   return { parsed: { ...parsed, flags: [line, ...flags], score: capped ? MUST_HAVE_SCORE_CAP : parsed.score, verdict }, events }
+}
+
+/** Task 23.11 (owner, 2026-12-21): payment NOT verified AND $0 spent AND 0 reviews. All three must be read from the
+ *  client panel: an unknown value (panel not read) is not a brand-new client. */
+export const NEW_CLIENT_SCORE_CAP = 6
+export function isUnverifiedNewClient(job) {
+  if (!job || job.payment_verified !== false) return false
+  const spent = [job.client_total_spent_detail, job.client_spend].map(v => String(v == null ? '' : v).trim()).find(Boolean)
+  if (!spent || !/^\$?\s*0(?:\.0+)?(?![\d.,]*[1-9kKmM])/.test(spent)) return false
+  return job.client_review_count != null && Number(job.client_review_count) === 0
+}
+export function applyNewClientCap(parsed, job) {
+  if (!parsed || !isUnverifiedNewClient(job)) return { parsed, events: [] }
+  const score = Number(parsed.score)
+  const isApply = String(parsed.verdict || '').toUpperCase() === 'APPLY'
+  if (!(Number.isFinite(score) && score > NEW_CLIENT_SCORE_CAP) && !isApply) return { parsed, events: [] }
+  const flag = `Score capped at ${NEW_CLIENT_SCORE_CAP}/10: payment not verified, $0 spent and no reviews yet.`
+  const flags = Array.isArray(parsed.flags) ? parsed.flags : []
+  return { parsed: { ...parsed, score: score > NEW_CLIENT_SCORE_CAP ? NEW_CLIENT_SCORE_CAP : parsed.score, verdict: isApply ? 'MAYBE' : parsed.verdict,
+    flags: flags.includes(flag) ? flags : [...flags, flag] }, events: ['newClientScoreCapped'] }
+}
+
+/** Task 23.2 (owner, 2026-12-17): the posting excludes agencies: 2 points off, never below 0, never raised; an APPLY that
+ *  lands at 6 or lower becomes MAYBE. */
+export const NO_AGENCY_DEDUCTION = 2
+export const NO_AGENCY_FLAG = 'Posting excludes agencies: your profile shows the ITForce agency badge; clients who filter agencies may skip you.'
+export function applyNoAgencyGuard(parsed, postingText) {
+  if (!parsed || !postingExcludesAgencies(postingText)) return { parsed, events: [] }
+  const score = Number(parsed.score)
+  const next = Number.isFinite(score) ? Math.min(score, Math.max(0, score - NO_AGENCY_DEDUCTION)) : parsed.score
+  const flags = (Array.isArray(parsed.flags) ? parsed.flags : []).filter(f => f !== NO_AGENCY_FLAG)
+  const verdict = String(parsed.verdict || '').toUpperCase() === 'APPLY' && Number(next) <= 6 ? 'MAYBE' : parsed.verdict
+  return { parsed: { ...parsed, score: next, verdict, flags: [NO_AGENCY_FLAG, ...flags] }, events: ['noAgencyDeduction'] }
 }
 
 /** The body POST /jobs/{id}/analysis stores. The manual analyse and the catch-up scan both build it here, so a

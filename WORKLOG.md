@@ -12034,3 +12034,16 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
 - Gotcha: copy a live SQLite file with its -wal and -shm; without them the counts were partial (45 chains instead of 49).
 - Page 14's +1171% belongs to Google Ads alone, not to both services as the task text said.
 - Known failing tests, not from P13: test_metro_p11.py (Bob's due step), test_country_codes.py (live data).
+
+## 2026-12-22 - Task 23: letter clean-ups (branch feature/letters-v2-cleanup, not merged)
+- Everything is in DESIGN.md 28.8. Rules and detectors: `frontend/src/lib/letterCleanup.js`; tests: `tests/letters-v2-cleanup.test.js`,
+  `tests/test_letter_cleanup.py`.
+- Measured: `selfClaimUnasked` fires on 18 of the last 100 sent letters and 14 of the last 30 generations.
+- Finding: "Lifecycle" and "FINANCE" as first lines were requested by the clients ("Please begin your proposal with the word..."). Check the
+  posting before calling a first line a leak.
+- Finding: the case limit broke because the screening block said it overrides the cap, house style d) wanted a named case per answer, and
+  the repair call did not know which cases the letter already had. Admissions came back through the repair call, which ran after the strip.
+- Proof on a DB copy through the CLI bridge found two more misses, both fixed: ChronoCash named again in answer 1 (my own note said "put the
+  case in THAT answer" even with an opener case), and "I don't have a finance account to name".
+- Gotcha: the backend's startup prune deletes a job inserted into a scratch copy beforehand; insert it after the backend has started.
+- Gotcha: in a git worktree, `launcher.test.js` fails without a `.venv`, and suites that read `tests/.letters.json` need that file copied in.

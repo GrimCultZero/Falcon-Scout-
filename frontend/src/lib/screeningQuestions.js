@@ -13,7 +13,7 @@
 //   screeningCoverage(letter, sq)  which numbers the letter actually answers
 //
 // Pure functions, no React. Record-only apart from the prompt: nothing here blocks or rewrites a letter.
-import { casesRequestedByPosting, CASE_BY_ID } from './caseLedger.js'
+import { casesRequestedByPosting, casesMentioned, CASE_BY_ID } from './caseLedger.js'
 import { insertBeforeSignature, splitSignoff } from './letterGuards.js'
 
 // A heading that introduces the questions. Markdown (## ...), bold (**...**) or a plain line, optional colon.
@@ -48,7 +48,10 @@ export function extractInlineScreening(description) {
     if (m) {
       flush()
       const headline = clean(m[2])
-      cur = { n: Number(m[1]), title: headline.endsWith('?') ? '' : headline, body: headline.endsWith('?') ? [headline] : [] }
+      // Task 23.6: a whole instruction ("Describe one or two life sciences ... clients you've worked with, ...") is the
+      // question, not a short title; as a title it was echoed into the letter ("1. Describe one or two ... achieved.:")
+      const asText = headline.endsWith('?') || headline.length > 60
+      cur = { n: Number(m[1]), title: asText ? '' : headline, body: asText ? [headline] : [] }
       continue
     }
     if (!cur) continue
@@ -91,7 +94,7 @@ export function screeningPromptBlock(sq) {
   const list = sq.questions.map(q => `  ${q.n}. ${q.title ? q.title + ': ' : ''}${q.text.slice(0, 600)}`).join('\n')
   const cases = sq.casesAsked ? Math.min(5, sq.casesAsked) : 0
   return `⛔ SCREENING QUESTIONS WRITTEN IN THE POSTING (${n}, from ${sq.source === 'field' ? 'the screening-questions field' : 'the job description'}). The posting says applications that do not answer them are not considered. ANSWER EVERY ONE, IN ORDER.
-FORMAT (this OVERRIDES every other rule that says never label answers, never echo the client's wording, never format as Q&A, and the case-study volume cap): after one short opening line, write one paragraph per question, in the posting's order, each BEGINNING with its number and, where the client gave one, its own short title, exactly like "1. Experience and Portfolio:". The letter must contain every label from 1 to ${n}; never skip, merge or reorder them.
+FORMAT (this OVERRIDES every other rule that says never label answers, never echo the client's wording, never format as Q&A${cases >= 2 ? ', and the case-study volume cap' : '; the CASE LIMIT FOR THIS LETTER still holds across all the answers'}): after one short opening line, write one paragraph per question, in the posting's order, each BEGINNING with its number and, where the client gave one, its own short title, exactly like "1. Experience and Portfolio:". The letter must contain every label from 1 to ${n}; never skip, merge or reorder them.
 THE QUESTIONS:
 ${list}
 FACTS (non-negotiable): use ONLY (a) the approved case ledger (case names, metrics, places and periods exactly as given) and (b) ARTEM'S BUSINESS FACTS. Never invent a number, count, duration, client name, URL, result or timeframe. When a question needs a figure that is NOT on record (a total project count, how many accounts can be taken, wholesale or per-service pricing, a measured AI-search result, case-study links, expected results as numbers), write NOTHING about that figure: answer the rest of the question from what IS on record, and never apologise, say you lack it, promise to send it, or leave a placeholder. The owner is told separately which facts are missing.${cases ? `\nCASE STUDIES: the posting asks for ${cases} case studies. Across the answers cite up to ${cases} DIFFERENT approved cases, best fit first, each at most once, each with its real figures from the ledger; if fewer fit, cite fewer.` : ''}
@@ -165,6 +168,9 @@ export function ensureLocalSeoResultsAnswer(text, sq) {
   const q = sq.questions.find(q => LOCAL_SEO_RESULTS_Q_RE.test(q.text) || LOCAL_SEO_RESULTS_Q_RE.test(q.title || ''))
   if (!q) return { text: src, inserted: false }
   if (!screeningCoverage(src, sq).missing.includes(q.n)) return { text: src, inserted: false }
+  // Task 23.5: never a repeat of the case, never past the limit (the repair call writes the answer then)
+  const named = casesMentioned(src)
+  if (named.includes('golden-state-trailers') || named.length >= Math.max(2, sq.casesAsked || 0)) return { text: src, inserted: false }
   const c = CASE_BY_ID['golden-state-trailers']
   if (!c) return { text: src, inserted: false }
   const attachment = c.attachment === 'pdf' ? 'attached as PDF' : 'attached in profile highlights'

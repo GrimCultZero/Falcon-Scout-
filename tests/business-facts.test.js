@@ -48,7 +48,7 @@ for (const re of [/since\s+2015/i, /\b11[-\s]years?\b/i, /\b11[-\s]year\b/i]) {
 // ── delivery model ──────────────────────────────────────────────────────
 assert(/ARTEM_DELIVERY_MODEL = 'On WHITE-LABEL postings: Artem leads every engagement personally, his team at IT Force executes the work — no subcontractors, ever\./.test(src),
   'delivery model: white-label -> Artem leads personally, IT Force executes, no subcontractors');
-assert(/On a NORMAL \(non-white-label\) posting: Artem answers as an individual freelancer; do not mention IT Force, an agency, team size, or white-label framing/.test(src),
+assert(/On a NORMAL \(non-white-label\) posting: write as Artem, one specialist; do not mention IT Force, an agency, team size, or white-label framing/.test(src),
   'delivery model: normal postings -> no agency/IT Force framing unless white-label');
 
 // ── projects ────────────────────────────────────────────────────────────

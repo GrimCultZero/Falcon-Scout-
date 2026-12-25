@@ -89,7 +89,8 @@ const lib = (f) => import(pathToFileURL(path.join(__dirname, '..', 'frontend', '
   assert(!/name the\s+window and the first three things you will look at/.test(SRC), '16.3 HOUSE STYLE (f) no longer asks for "the first three things"')
   assert(!/describe the week-by-week build approach/.test(SRC), '16.3 the launch offer no longer asks for a week-by-week walkthrough')
   // kept: the control's opening shape, the 180-260 target and cap 280, one offer, one receive line
-  assert(/OPEN WITH THE OFFER, THEN A DIFFERENTIAL DIAGNOSIS/.test(SRC), '16.3 the Standard opening shape (the control) is unchanged')
+  // Task 23.10 (owner, 2026-12-21): the first sentence is the first check, never the brief restated
+  assert(/OPEN WITH THE FIRST CHECK OR ACTION ON THIS CLIENT'S SITE, ACCOUNT OR\s+BUSINESS, THEN A DIFFERENTIAL DIAGNOSIS/.test(SRC), '16.3 / 23.10 the Standard opening shape: the first check, then the diagnosis')
   assert(/150-220 words is an AIM, not a cutter/.test(SRC) && V.STANDARD_MAX_WORDS === 220, '16.3 length rule kept (Task 21.1: 150-220 is an aim; the record-only check fires over 220)')
   assert(/ONE OFFER, STATED ONCE/.test(V.LETTERS_V2_RULES) && /ONE receive line in the whole letter/.test(V.LETTERS_V2_RULES), '16.3 one offer, one receive line kept')
 

@@ -70,7 +70,7 @@ const DATA = path.join(__dirname, '.letters.json');
 
   // ── wiring ────────────────────────────────────────────────────────────────
   assert(/const _requiredOpenerPhrase = requiredStartPhrase\(_postingInstr, postingRequiredOpener\(fullDescription\) \|\|/.test(src), 'generator: the required phrase comes from the Task 14 classifier; postingRequiredOpener (then the old regex) is a filtered fallback');
-  assert(/stripUnrequestedOpenerWord\(text, _requiredOpenerPhrase\)[\s\S]{0,400}?'unrequestedOpenerWord'/.test(src), 'generator: an unrequested word is removed and recorded (unrequestedOpenerWord)');
+  assert(/stripUnrequestedOpenerWord\(text, _requiredOpenerPhrase, _strayLabelCtx\(job, _postingInstr\)\)[\s\S]{0,400}?'unrequestedOpenerWord'/.test(src), 'generator: an unrequested word is removed and recorded (unrequestedOpenerWord)');
   assert(/const text = dropPastLetterCodeWord\(match \? match\[1\] : raw, _entryPosting\)/.test(src), 'past-letter examples go through dropPastLetterCodeWord with their own posting');
   assert(/Math\.min\(mk\.length, k\.length\) >= 30 && \(k\.includes\(mk\) \|\| mk\.includes\(k\)\)/.test(src), 'a loose title match needs two specific (30+ character) titles — a bare "Google Ads Specialist" no longer lends its reply');
   assert(/VERIFICATION PHRASE \(KB #427\): this posting asks for NONE/.test(src) && /stripUnrequestedOpenerWord\([\s\S]{0,700}?_chatRequiredOpener\)\.text/.test(src),

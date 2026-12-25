@@ -40,14 +40,14 @@ export function __runGenerator(text, ctx) {
   text = _cleanPasteText(text)
   text = _stripLeadingSignoff(text)
   text = _stripAttachmentsSummaryLine(text)
-  text = stripUnrequestedOpenerWord(text, _requiredOpenerPhrase).text
+  text = stripUnrequestedOpenerWord(text, _requiredOpenerPhrase, _strayLabelCtx(job, _postingInstr)).text
   text = _stripSeoAuditTurnaround(text)
   text = _stripBareSeoAuditTurnaround(text, false)
   text = _stripLoomReference(text)
   text = _fixUnnamedAttachment(text)
   text = _normalizeHighlightsPhrase(text)
 ${chain}
-  for (const f of [stripAdmissions, stripOffStandardYearsClaim, stripVapeNearLocalSeo, stripUnledgeredCaseQualifiers, stripRecordLeakSentences, stripResultsComingSentences, repairDoubleParenOrphan]) text = f(text).text
+  for (const f of [stripAdmissions, stripNotAgencyClaims, stripOffStandardYearsClaim, stripVapeNearLocalSeo, stripUnledgeredCaseQualifiers, stripRecordLeakSentences, stripResultsComingSentences, repairDoubleParenOrphan]) text = f(text).text
   text = ensureRunningAccountAuditCta(text, { postingText: _postingTitleDesc, asksRate: _postingAsksRate }).text
   text = ensureAuditOfferLeads(text, { postingText: _postingTitleDesc }).text
   text = ensureExperienceYearsStated(text).text
@@ -64,6 +64,7 @@ export function __runShortReply(text, ctx) {
   const { job, instr = null, postingText = '' } = ctx
   text = _stripLeadingSignoff(_cleanPasteText(text)).trim()
   text = stripAdmissions(text).text
+  text = repairDoubleParenOrphan(stripNotAgencyClaims(text).text).text
   if (instr) text = applyPostingInstructions(text, instr, { postingText }).text
   return _gcShadow(text, job)
 }

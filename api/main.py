@@ -3514,6 +3514,14 @@ def _audit300_to_150(t):
     return _re_mod.sub(r"[^.\n]+", fix, t)
 
 
+# Task 23.8 (owner, 2026-12-21): "Top Map Pack in 70+ cities" is not on the case record. Mirrors caseLedger.js.
+GST_LOCAL_FACT = "SEO geo-expansion with 72 state/city landing pages, +350% organic traffic and 67 keywords in the Top 3 (Golden State Trailers)"
+_MAP_PACK_CLAIM_RES = [
+    _re_mod.compile(r"\ba\s+programmatic\s+local\s+SEO\s+rollout\s+that\s+pushed\s+a\s+multi[\s-]location\s+brand\s+into\s+the\s+top\s+of\s+the\s+map\s+pack\s+across\s+7\d\s?\+?\s+(?:US\s+)?cities\b", _re_mod.I),
+    _re_mod.compile(r"\b(?:(?:city[\s-]silo\s*/\s*)?(?:top|#1|ranked|ranking|rankings)\s+(?:of\s+|in\s+|at\s+)?(?:the\s+)?(?:google\s+)?map[\s-]?pack|(?:city[\s-]silo\s*/\s*)?map[\s-]?pack(?:\s+(?:rankings?|positions?|presence))?)\s+(?:in|across|for|over)\s+(?:over\s+|more\s+than\s+)?7\d\s?\+?\s+(?:(?:US|U\.S\.|different)\s+)?cities\b", _re_mod.I),
+]
+
+
 def _scrub_stale_facts(text):
     t = _scrub_retired_cases(text)
     if not t:
@@ -3522,6 +3530,8 @@ def _scrub_stale_facts(text):
     for rx in _CHRONO_STALE_RES:
         t = rx.sub("", t)
     t = _audit300_to_150(t)
+    for rx in _MAP_PACK_CLAIM_RES:   # Task 23.8
+        t = rx.sub(GST_LOCAL_FACT, t)
 
     def ff(m):
         s2 = m.group(0)

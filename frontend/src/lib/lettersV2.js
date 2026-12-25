@@ -10,6 +10,7 @@
 //   F  the preview (first 200 characters): previewBoxText + previewWarnings (record-only)
 // Design and decisions: DESIGN.md §27. Tests: tests/letters-v2.test.js.
 import { CASE_LEDGER, casesMentioned, retiredCasesMentioned, dermaMisquote, fridgefixWording, chronocashStaleFigure } from './caseLedger.js'
+import { SELF_CLAIM_RULE, OPENER_RULE, PROOF_SERVICE_FIRST_RULE, selfClaimUnasked, notAgencyClaims, proofLaneMismatch, openerRestatesBrief, planOfferUnasked } from './letterCleanup.js'   // Task 23
 
 const _esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -561,15 +562,19 @@ export const NO_LECTURE_RULE = `TONE (mandatory, every letter): write to the cli
 export const ONE_CONDITIONAL_OFFER_RULE = `ONE OFFER PARAGRAPH FOR BOTH CASES: when the posting does not say whether an account exists, the offer for an existing account ("If an account exists, I'll audit it...") and the offer for a new setup ("If you're starting from zero, I'll set up...") go in ONE paragraph, never two separate "If ..." paragraphs one after the other.`
 export const LETTERS_V2_RULES = `${CORRECT_WRITING_RULE}
 ${NO_LECTURE_RULE}
+${OPENER_RULE}
 ${ONE_CONDITIONAL_OFFER_RULE}
+${SELF_CLAIM_RULE}
 WHAT THE CLIENT RECEIVES (every letter, one concrete line):
 - Say what the client gets (the deliverable), and what they can check afterwards. Use ONLY deliverables on record: the Google Ads audit (prioritized fixes, a PMax relaunch action plan, a wasted-spend breakdown; done by hand within 1 working day), the technical SEO audit (issues numbered and prioritized High / Medium, each with its business impact, the exact URLs affected and an implementation-ready fix), the 3-month SEO promotion plan (deliverables, costs, link-building budget, a basic site check and a competitor overview), ongoing Google Ads management (full setup within 5 working days). For ONGOING MANAGEMENT only (Google Ads or SEO), the evidence afterwards is on record: a weekly report and a detailed monthly report in Looker Studio. Never offer those reports with a one-off audit, and never promise any other format or frequency (no daily report, no change log, no separate dashboard access) or a call.
 - ONE receive line in the whole letter: it REPLACES any other "you get" / "you'll receive" / "I'll send you" sentence, never adds to one.
 ONE OFFER, STATED ONCE: the audit / SEO plan / management offer appears in ONE place (offer first, then what it covers, then proof), with its turnaround and its price (only when pricing is asked) in that same place. Never a separate labelled "Audit price and turnaround:" line next to an offer paragraph, and never the same price or turnaround twice (the sentence saying the audit fee is credited back may name the fee again).
-- When the work involves implementation, say in the same line what Artem does himself and what the client's developer / team does (e.g. "I make the account changes myself; the site fixes come to your developer as tickets with the URLs").
+- When the posting involves the client's own developer or team, say in the same line what gets done and what goes to them (e.g. "the account changes are made in the account; the site fixes go to your developer as tickets with the URLs"), never with "myself". Otherwise describe only what gets done.
+- ONE product per letter: never an audit AND an SEO plan. The 3-month SEO promotion plan is offered only when the posting asks for a plan or strategy proposal, and then without an audit.
 ONE PROOF LINE THE CLIENT CAN CHECK:
 - When you cite a case, point to the ONE metric in it that matches this brief, and say where to see it (e.g. "The attached Skin Reboot case shows PMax ROAS (17.51) separately from overall ROAS (15.04)."). Only figures from the case facts block.
-- CASES PER LETTER (owner, 2026-12-16): the default is ONE case with figures. TWO cases only when BOTH are direct matches to this posting (the same industry, or the same platform and the same type of work). NEVER three (unless the posting itself asks for that many case studies). A plain live site or live store link is not a case and does not count. Every letter keeps at least one proof: when the letter is long, cut the audit sample line, the method walkthrough and the background lines BEFORE you cut the case. A letter may mention up to 2 attached cases.
+- CASES PER LETTER (owner, 2026-12-16): the default is ONE case with figures. TWO cases only when BOTH are direct matches to this posting (the same industry, or the same platform and the same type of work). A case named in the opener counts, and so does every case in a numbered answer. A question asking for "examples" or "projects" does not raise the limit. NEVER three (unless the posting itself asks for that many case studies). A plain live site or live store link is not a case and does not count. Every letter keeps at least one proof: when the letter is long, cut the audit sample line, the method walkthrough and the background lines BEFORE you cut the case. A letter may mention up to 2 attached cases.
+- ${PROOF_SERVICE_FIRST_RULE}
 - EACH CASE AT MOST ONCE in the whole letter, numbered answers included: if a second answer needs a case already cited, refer back to it ("the same store") without repeating its name, label or figures. At most ONE lead-in sentence before the case(s) ("These are my two closest ecommerce examples." OR "A couple of relevant wins:", never both), and none when the case sentence can stand on its own. The intro matches the count: with ONE case never "A few results" / "A couple of wins" / "some examples" (write "Closest example:" or no intro).
 ${SUB_FLOOR_RATE_RULE}
 RATES (owner, 2026-12-16): ${ARTEM_HOURLY_RATES_FACT}
@@ -1500,14 +1505,14 @@ export function scopeItemsNote(postingText, { title = '' } = {}) {
   lines.push(`SCOPE RULES (mandatory, all ${n} items):`)
   lines.push(`- Every item above appears in the letter at least once, in the client's words or an obvious equivalent. NOTHING SKIPPED SILENTLY: an item you are unsure about is still named, never left out.`)
   if (n >= MULTI_PART_MIN_ITEMS) {
-    lines.push(`- With ${n} items, one compact line that names them is fine (shape only, never text to copy: ${_SCOPE_SHAPE_EXAMPLE}). Then one or two sentences on how Artem would sequence or run them. The receive line says what the client gets for THEIR list, not a generic deliverable.`)
+    lines.push(`- With ${n} items, one compact line that names them is fine (shape only, never text to copy: ${_SCOPE_SHAPE_EXAMPLE}). Then one or two sentences on how Artem would sequence or run them. The receive line says what the client gets for THEIR list, not a generic deliverable. That line is never the letter's first sentence.`)
     lines.push(`- NEVER state how many items there are ("all six pieces", "five pieces", "these four things"): just name them.`)
     lines.push(`- The observation that opens the letter may be about sequencing the client's own items (e.g. "tracking first, so every change shows up in tour requests"). One receive line, one checkable proof line, no lecture opener: those rules still hold.`)
   }
   const head = postingScopeItems(title)
   if (head.length) {
     const names = head.map(h => h.key === 'wordpress' ? 'the WordPress work' : h.key === 'seo' ? 'the SEO' : h.key === 'store' ? `the ${h.label}` : h.label)
-    lines.push(`- THE TITLE is "${String(title).trim().slice(0, 120)}": name ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} in plain words and say Artem does ${names.length > 1 ? 'them' : 'it'} himself.`)
+    lines.push(`- THE TITLE is "${String(title).trim().slice(0, 120)}": name ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} in plain words and say what gets done for ${names.length > 1 ? 'them' : 'it'} (no "myself", no "I do this work").`)
   }
   const off = items.filter(it => !it.offered)
   if (off.length) lines.push(`- Not in ARTEM'S BUSINESS FACTS or the proven lanes: ${off.map(o => `"${o.posting_words}"`).join(', ')}. Address each one honestly in one short clause (e.g. "I'd scope the ${off[0].label} with you before quoting it"): never leave it out, never claim past work in it, never say what Artem lacks.`)
@@ -1626,7 +1631,7 @@ export function classifyAdsIntent(postingText, { fallback = null } = {}) {
 }
 const _INTENT_NOTES = {
   review: `THE CLIENT IS BUYING A REVIEW (22.4, owner, mandatory): they want an audit / second opinion / review and may make the changes themselves. Offer the Google Ads audit: $${PPC_AUDIT_PRICE} USD (when pricing is asked), done by hand, what they receive (a prioritized list of fixes they can act on) and the turnaround (1 working day). NO management upsell: no monthly fee, no "if we continue", no "I'd then manage it", unless the posting itself asks about ongoing work.`,
-  fix: `THE CLIENT IS BUYING FIXES (22.4, owner, mandatory): they want an existing account cleaned up / errors fixed / changes implemented. Offer to do the fixes directly: Artem does the work himself at $${PPC_RATE_FLOOR}/hr or for a fixed scope (state a price only when pricing is asked). NO audit pitch: no audit offer, no audit sample, no "audit first"; say which fixes come first, tied to what they wrote.`,
+  fix: `THE CLIENT IS BUYING FIXES (22.4, owner, mandatory): they want an existing account cleaned up / errors fixed / changes implemented. Offer to do the fixes directly: the work is done at $${PPC_RATE_FLOOR}/hr or for a fixed scope (state a price only when pricing is asked). NO audit pitch: no audit offer, no audit sample, no "audit first"; say which fixes come first, tied to what they wrote.`,
   manage: `THE CLIENT IS BUYING ONGOING MANAGEMENT (22.4): the audit-first path. The $${PPC_AUDIT_PRICE} audit first (1 working day, credited in full), then management: when pricing is asked, "${AUDIT_CREDIT_SENTENCE}"`,
   launch: `THE CLIENT IS BUYING A LAUNCH (22.4): setup only, as the launch rules say. No audit offer, no audit sample.`,
   quote: `THE CLIENT ASKED FOR A QUOTE (22.4, owner, mandatory): answer the quote they asked for, item by item, with prices from the facts block. NO audit paragraph and no audit sample unless the posting itself asks for an audit or review.`,
@@ -1812,6 +1817,7 @@ export function webDevRetainerQuoted(letter, postingText) {
 
 // The checks for Part 1 (and Tasks 15-16), in one place, for the generator, the chat path and Short reply
 // (record-only codes). `standard` adds the standard-letter length and header checks (the generator path only).
+const _requestedPhrases = (postingText) => classifyPostingInstructions(postingText).readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase)
 export function lettersV2Checks(letter, { postingText = '', standard = false, screeningAnswers = false, intentFallback = null } = {}) {
   const codes = []
   if (missingDeliverableLine(letter)) codes.push('missingDeliverableLine')
@@ -1845,6 +1851,14 @@ export function lettersV2Checks(letter, { postingText = '', standard = false, sc
   if (dermaMisquote(letter)) codes.push('dermaMisquote')
   if (fridgefixWording(letter)) codes.push('fridgefixWording')
   if (chronocashStaleFigure(letter)) codes.push('chronocashStaleFigure')
+  // Task 23 (record-only)
+  if (postingText && selfClaimUnasked(letter, postingText).length) codes.push('selfClaimUnasked')
+  if (notAgencyClaims(letter).length) codes.push('notAgencyClaim')
+  const _lane = postingText ? proofLaneMismatch(letter, postingText) : []
+  if (_lane.length) codes.push(`proofLaneMismatch: ${_lane.join(', ')}`)
+  if (postingText && openerRestatesBrief(leadSentence(letter, _requestedPhrases(postingText)), postingText)) codes.push('openerRestatesBrief')
+  const _plan = postingText ? planOfferUnasked(letter, postingText) : ''
+  if (_plan) codes.push(`planOfferUnasked: ${_plan}`)
   if (standard && standardLetterTooLong(letter, { screeningAnswers, postingText })) codes.push('standardLetterTooLong')
   if (standard && standardLetterHeaders(letter, postingText).length) codes.push('standardLetterHasHeader')
   return codes
