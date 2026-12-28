@@ -339,7 +339,10 @@ if sys.platform == "win32":
             return str(pid) in r.stdout
         check(alive(grandchild), "setup: the grandchild is running")
         fw.stop_tree(top)
-        time.sleep(1)
+        for _ in range(100):   # Windows takes a moment to drop a killed process, longer under load
+            if top.poll() is not None and not alive(grandchild):
+                break
+            time.sleep(0.1)
         check(not alive(grandchild) and top.poll() is not None, "stop_tree stops the grandchild as well as the top process")
     finally:
         shutil.rmtree(work, ignore_errors=True)

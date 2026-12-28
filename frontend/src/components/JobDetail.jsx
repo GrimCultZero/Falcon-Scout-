@@ -918,6 +918,8 @@ function JobDetail({
   const [bridgeReady, setBridgeReady] = useState(false)
   const [updatingBids, setUpdatingBids] = useState(false)
   const [bidsMsg, setBidsMsg] = useState('')
+  // Task 24.2: the analysis on screen, so the fit panel beside it sees the analyser's must_have_misses at once
+  const [shownAnalysis, setShownAnalysis] = useState(null)   // { jobId, analysis }
   // Snapshot of job.boost_bids_captured_at taken when "Update bids" is clicked.
   // Lets us confirm success by observing the timestamp advance (via the App-level
   // rapid-poll re-fetch) even if the extension's BIDS_UPDATED notification never
@@ -1546,13 +1548,14 @@ function JobDetail({
         <Divider />
 
         {/* ══ AI ANALYSIS ══════════════════════════════════════════════════ */}
-        <AIAnalysisColumn job={job} hasEnrichment={hasEnrichment} bridgeReady={bridgeReady} onEnrich={handleEnrich} />
+        <AIAnalysisColumn job={job} hasEnrichment={hasEnrichment} bridgeReady={bridgeReady} onEnrich={handleEnrich} onAnalysis={setShownAnalysis} />
 
         {/* ── DIVIDER 2 ── */}
         <Divider />
 
         {/* ══ PROPOSAL ═════════════════════════════════════════════════════ */}
         <ProposalColumn job={job} bridgeReady={bridgeReady} droppedFiles={droppedFiles}
+          analysis={shownAnalysis && shownAnalysis.jobId === job?.id ? shownAnalysis.analysis : null}
           ahrefsResult={ahrefsResult} websiteText={websiteText}
           digitBombArmed={digitBombArmed} digitBombCaseId={digitBombCaseId} setDigitBombArmed={setDigitBombArmed} />
       </div>
@@ -4987,8 +4990,9 @@ function Divider() {
 }
 
 // ── AI Analysis column ─────────────────────────────────────────────────────
-function AIAnalysisColumn({ job, hasEnrichment, bridgeReady, onEnrich }) {
+function AIAnalysisColumn({ job, hasEnrichment, bridgeReady, onEnrich, onAnalysis }) {
   const [analysis, setAnalysis] = useState(null)
+  useEffect(() => { onAnalysis?.({ jobId: job?.id, analysis }) }, [analysis, job?.id])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [similar, setSimilar] = useState(null)      // { positive_count, cold_count, results, total_matched }
@@ -6124,7 +6128,7 @@ function FitPanel({ job, warnings, overridden, onOverride, todaySpent, plannedBi
 
 function ProposalColumn({
   job, bridgeReady = false, droppedFiles = [], ahrefsResult = null, websiteText = null,
-  digitBombArmed = false, digitBombCaseId = '', setDigitBombArmed,
+  digitBombArmed = false, digitBombCaseId = '', setDigitBombArmed, analysis = null,
 }) {
   // Same enrichment check the JobDetail/AnalysisColumn use — gate cached
   // cover-letter output behind this so a stale proposal from a previous

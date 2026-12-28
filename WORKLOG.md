@@ -12061,3 +12061,7 @@ Branch `feature/audit-rule-must-have` (not merged; owner's OK needed). Decisions
 - Gotcha: the changes-ask pattern must be anchored right before the verb. A loose "what ... make the changes" exclusion
   silenced job 30290 itself.
 - Intent on 258 proposals since 1 October: review 38 -> 34, fix 9 -> 14, silent 130 -> 129; five postings changed.
+- The browser proof caught a crash no test saw: the fit panel in `ProposalColumn` used `analysis`, which that component never
+  had. It now receives the analysis shown next to it (`onAnalysis`). Any JobDetail change needs one look at the job page.
+- Proof on a DB copy, 8 AI calls: 30226 SKIP 3; 24553 APPLY 8; 28502 (50+) APPLY 7; 29996 ("a plus") APPLY 7; 30290 MAYBE 6,
+  and both letters pitch no audit.

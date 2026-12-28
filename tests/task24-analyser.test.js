@@ -106,6 +106,11 @@ const assert = (ok, msg) => { if (!ok) bad++; log(`${ok ? 'PASS' : 'FAIL'}  ${ms
   const shows = [...userText().matchAll(/SHOW: ([^\n]+)/g)].map((m) => m[1])
   assert(shows.length >= 5 && shows.every((s) => s.length <= 140 && !/verdict|deduct|cap\b|points?\b|do not|must include|NOT a/i.test(s)), `every SHOW line is short and carries no order: ${JSON.stringify(shows)}`)
 
+  // the fit panel lives in ProposalColumn, which must be GIVEN the analysis (a bare `analysis` there crashed the job page)
+  const jsx = require('fs').readFileSync(path.join(__dirname, '../frontend/src/components/JobDetail.jsx'), 'utf8')
+  const sig = jsx.slice(jsx.indexOf('function ProposalColumn('), jsx.indexOf('function ProposalColumn(') + 400)
+  assert(/analysis = null/.test(sig) && /<ProposalColumn[\s\S]{0,300}analysis=\{/.test(jsx), 'ProposalColumn receives the analysis')
+
   log(bad ? `\n${bad} FAILED` : '\nall passed')
   process.exit(bad ? 1 : 0)
 })()
