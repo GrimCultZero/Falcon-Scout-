@@ -141,7 +141,7 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   const g = AJ.applyMustHaveGuard({ verdict: 'APPLY', score: 8, flags: ['Rate fine', 'MUST-HAVE MISSING: old'] }, misses)
   assert(g.parsed.flags[0] === 'MUST-HAVE MISSING: proof of scaling YouTube ads' && g.parsed.score === 4 && g.parsed.verdict === 'MAYBE' && g.parsed.flags.filter(f => /MUST-HAVE MISSING/.test(f)).length === 1, '22.2 analyser: MUST-HAVE MISSING leads the flags, score capped at 4, APPLY becomes MAYBE')
   assert(AJ.applyMustHaveGuard({ verdict: 'SKIP', score: 2, flags: [] }, misses).parsed.score === 2, '22.2 analyser: never raises a lower score')
-  assert(/applyMustHaveGuard\(parsed, _mustHave\)/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8')), '22.2 analyser: the guard runs after the other guards')
+  assert(/applyMustHaveGuard\(parsed, _misses\)/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'analyseJob.js'), 'utf8')), '22.2 analyser: the guard runs after the other guards')
 
   // ── 22.2 / 22.3 the panel and the chip are wired, record-only ─────────────
   assert(/data-testid="fit-write-anyway"/.test(SRC) && /fit_override: codes\.length \? !!fitOverridden : null/.test(SRC) && /fit_warnings: codes\.length \? codes : null/.test(SRC), '22.2: "Write anyway" is recorded as fit_override with the warning codes')

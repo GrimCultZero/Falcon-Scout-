@@ -21,6 +21,7 @@
 // The letter generator is NOT touched and does not read this (it never sees the analysis:
 // GET /jobs/{id}/analysis has no route, see WORKLOG). Pure functions, no React.
 
+import { PAYMENT_UNVERIFIED_SHOW } from './clientRisk.js'
 export const PLACEHOLDER_FIXED_MAX = 10      // a fixed budget of $1..$10 is Upwork's minimum, not an offer
 export const STRONG_HISTORY_SPENT = 5000     // dollars spent before a client's average rate is evidence
 export const CHEAP_PAYER_AVG = 15            // $/hr: below this, with strong history, is the dramatic case
@@ -114,16 +115,20 @@ export function testWeekRateLine(ev) {
 export function testWeekFlags(ev) {
   const out = []
   if (!ev) return out
+  const add = (show, note) => out.push({ show, note })   // Task 24.3: `show` for the owner, `note` for the model only
   if (ev.cheapPayer) {
-    out.push(`CHEAP PAYER, DRAMATIC DOWNGRADE (test-week rule): this client has paid an average of $${ev.avg}/hr across ${money(ev.spent)} spent, with payment verified. That is established evidence they pay far below Artem's $${ev.floor}/hr floor, and ${ev.state === 'unstated' ? 'the posting states no rate that could outweigh it' : `the posting offers only $${ev.ceiling}/hr`}. Verified payment does NOT rescue this. Verdict SKIP, score 2-3 (a fit-band SKIP, NOT 0-1). Quote both numbers in one flag: "Client avg $${ev.avg}/hr over ${money(ev.spent)} spent".`)
+    add(`Client avg $${ev.avg}/hr over ${money(ev.spent)} spent: far below your $${ev.floor}/hr floor.`,
+      `CHEAP PAYER, DRAMATIC DOWNGRADE (test-week rule): this client has paid an average of $${ev.avg}/hr across ${money(ev.spent)} spent, with payment verified. That is established evidence they pay far below Artem's $${ev.floor}/hr floor, and ${ev.state === 'unstated' ? 'the posting states no rate that could outweigh it' : `the posting offers only $${ev.ceiling}/hr`}. Verified payment does NOT rescue this. Verdict SKIP, score 2-3 (a fit-band SKIP, NOT 0-1).`)
   } else if (ev.weakAvg) {
-    out.push(`Client avg $${ev.avg}/hr rests on only ${ev.spent == null ? 'an unknown amount' : money(ev.spent)} spent: too little history to count as evidence. Informational only: NO deduction and NO verdict cap on this account.`)
+    add(`Client average ($${ev.avg}/hr) rests on little spend: not evidence.`,
+      `Client avg $${ev.avg}/hr rests on only ${ev.spent == null ? 'an unknown amount' : money(ev.spent)} spent: too little history to count as evidence. Informational only: NO deduction and NO verdict cap on this account.`)
   }
   if (ev.state === 'unstated' && !ev.cheapPayer) {
-    out.push(`Rate NOT STATED (${ev.why}): neutral, may match Artem's price. One informational flag at most; no deduction, no "rate-floor risk", no "cannot assess" as a negative.`)
+    add('Rate not stated: it may match your price.',
+      `Rate NOT STATED (${ev.why}): neutral. One informational flag at most; no deduction, no "rate-floor risk", no "cannot assess" as a negative.`)
   }
   if (ev.paymentUnverified) {
-    out.push('Payment NOT verified (test-week rule): NOT a disqualifier. Score the job on fit and client quality; the verdict is capped at MAYBE (score at most 6). One flag.')
+    add(PAYMENT_UNVERIFIED_SHOW, 'Payment NOT verified (test-week rule): NOT a disqualifier. Score the job on fit and client quality; the verdict is capped at MAYBE (score at most 6). One flag.')
   }
   return out
 }
@@ -142,7 +147,7 @@ Artem sends proposals to low-rate, no-rate and unverified-payment postings anywa
 - The client's average hourly rate is evidence only when the MANDATORY FLAGS say real history stands behind it. A low average on a few hundred dollars of spend is noise.
 - An established, verified client with a very low average (the MANDATORY FLAGS will say so) is a DRAMATIC downgrade: SKIP, score 2-3.
 - Unverified payment is not a disqualifier: score on fit, verdict at most MAYBE.
-- Follow the MANDATORY FLAGS above verbatim; they were computed from the data.`
+- Follow the NOTE of every MANDATORY FLAG above; they were computed from the data.`
 }
 
 /**

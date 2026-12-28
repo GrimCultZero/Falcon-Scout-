@@ -9,7 +9,7 @@
 //   exec_below_floor  pure task execution AND a posted hourly maximum under the lane floor ($30 Ads / $35 SEO /
 //                     $40 web). A low budget alone is NOT a warning.
 // and 22.3's connects_over: this job's Connects would take today's total past 200 (the warning only, no block).
-import { rateFloorFor } from './lettersV2.js'
+import { rateFloorFor, coreLaneNotOffered } from './lettersV2.js'
 import { geoVerdict } from './geoEvidence.js'
 
 export const CROWDED_BAND = '50+'
@@ -175,19 +175,157 @@ function _negated(sentence, hit) {
     || /\b(?:in[-\s]house|already\s+(?:have|run|handled|covered))\b/i.test(sentence.slice(i, i + String(hit).length + 40))
 }
 
-/** The sentences of a posting, each with its context: required (a requirement word or a "Requirements:" header), soft. */
+// Task 24.2: words that make something MANDATORY (a plain "Requirements:" header or "required" alone is not enough
+// for an experience miss).
+const _STRONG_RE = /\bnon[-\s]?negotiables?\b|\bmust[-\s]haves?\b|\b(?:is|are)\s+(?:a\s+)?must\b|\b(?:experience|background|track\s+record)\b[^.!?]{0,80}\b(?:is\s+|are\s+)?(?:required|mandatory|essential|a\s+requirement|a\s+must)\b|\b(?:required|mandatory|essential)\s*(?:experience|background)?\s*:|\b(?:required|mandatory|essential)\s+(?:(?:proven|prior|previous|direct|demonstrable)\s+)?(?:experience|background)\b|\byou\s+(?:must|need\s+to)\s+(?:already\s+)?(?:have|be\s+experienced|know)\b|\b(?:applicants?|candidates?|freelancers?|you)\s+must\s+(?:\w+\s+){0,2}(?:have|had|managed|worked|run|scaled|built|ranked|shown?)\b|\bmust\s+(?:already\s+)?have\s+(?:\w+[\s-]+){0,4}(?:experience|managed|worked|run|scaled|built|ranked)|\b(?:only\s+apply|apply\s+only|please\s+only\s+apply)\s+if\b|\b(?:do\s+not|don['’]t)\s+(?:bother\s+)?apply(?:ing)?\s+(?:unless|if\s+you\s+(?:have\s+not|haven['’]?t|don['’]?t|do\s+not|lack|have\s+never|are\s+not))\b|\bwe\s+require\b[^.!?]{0,60}\b(?:experience|background|track\s+record)\b|\b(?:major|key|hard|strict|core)\s+requirement\b|\bonly\s+experienced\b/i
+// inside a 'Requirements:' list, an item that opens with proof of past work is a demand too (24.2)
+const _PROVEN_RE = /\b(?:proven|demonstrated|demonstrable|verifiable|minimum|at\s+least|hands[-\s]on|direct|\d+\+?\s*(?:(?:-|–|to)\s*\d+\+?\s*)?years?)\b/i
+const _STRONG_HEADER_RE = /^\s*(?:non[-\s]?negotiables?(?:\s+requirements?)?|must[-\s]haves?(?:\s+requirements?)?|you\s+must(?:\s+have)?|mandatory(?:\s+requirements?|\s+experience)?|strict\s+requirements?|required\s+experience)\b[^:.\n]{0,30}:?\s*$/i
+// a wish, not a demand (24.2), on top of the older soft words
+const _SOFT_EXTRA_RE = /\b(?:advantag\w*|desirabl\w*|highly\s+valued|not\s+(?:essential|mandatory|necessary|needed)|particularly\s+valuable|is\s?n['’]?t\s+(?:required|essential|a\s+must)|welcome[d]?|helpful|great\s+if|beneficial|extra\s+points|preferred|preference|(?:big|strong|huge|definite|real|major|added)\s+plus|or\s+(?:be\s+)?(?:very\s+)?(?:quick|willing|able|eager)\s+to\s+learn)\b/i
+
+/** The sentences of a posting, each with its context: required (a requirement word or a "Requirements:" header),
+ *  strong (24.2: the posting makes it mandatory), soft. */
 export function postingSentences(text) {
   const out = []
-  let section = null                                              // 'req' | 'soft' | null
+  let section = null                                              // 'req' | 'strong' | 'soft' | null
+  let sectionUsed = false
   for (const rawLine of String(text || '').split(/\n/)) {
     const line = rawLine.trim()
-    if (!line) { section = null; continue }
-    if (_REQ_HEADER_RE.test(line)) { section = 'req'; continue }
-    if (_SOFT_HEADER_RE.test(line)) { section = 'soft'; continue }
+    if (!line) { if (sectionUsed) section = null; continue }      // a blank line right after a header keeps it open
+    const bare = line.replace(/[*#_`]+/g, '').trim()
+    if (_STRONG_HEADER_RE.test(bare)) { section = 'strong'; sectionUsed = false; continue }
+    if (_REQ_HEADER_RE.test(bare)) { section = 'req'; sectionUsed = false; continue }
+    if (_SOFT_HEADER_RE.test(bare)) { section = 'soft'; sectionUsed = false; continue }
+    sectionUsed = true
     for (const s of line.split(/(?<=[.!?;])\s+/)) {
       if (!s.trim()) continue
-      out.push({ text: s, required: section === 'req' || _REQ_RE.test(s), soft: section === 'soft' || _SOFT_RE.test(s) })
+      out.push({ text: s, required: section === 'req' || section === 'strong' || _REQ_RE.test(s),
+        strong: section === 'strong' || _STRONG_RE.test(s.replace(/[*_`]+/g, '')) || (section === 'req' && _PROVEN_RE.test(s)),
+        soft: section === 'soft' || _SOFT_RE.test(s) || _SOFT_EXTRA_RE.test(s) })
     }
+  }
+  return out
+}
+
+// ── 24.2: mandatory experience with a client type, niche or platform that no case on record covers ────────────
+// The case ledger covers ecommerce (health / beauty, florist, luxury, fashion, PC hardware, vape), medical-aesthetic
+// SEO, local services, construction, B2B manufacturing and equipment, real estate. These are the niches it does not.
+export const UNCOVERED_NICHES = [
+  ['therapy', /\b(?:therapists?|therapy\s+(?:practices?|clinics?|cent(?:er|re)s?)|psychotherap\w+|psychologists?|psychiatr\w+|mental[-\s]health|behaviou?ral[-\s]health|counsel(?:l?ors?|l?ing))\b/i],
+  ['addiction treatment', /\b(?:addiction|rehab(?:ilitation)?\s+(?:cent(?:er|re)s?|facilit\w+|clinics?)|treatment\s+cent(?:er|re)s?)\b/i],
+  ['dental', /\b(?:dental|dentists?|dentistry|orthodont\w+)\b/i],
+  ['medical practices', /\b(?:chiropract\w+|physiotherap\w+|plastic\s+surg\w+|fertility|ivf|veterinar\w+|optometr\w+|(?:medical|healthcare)\s+practices?)\b/i],
+  ['home / senior care', /\b(?:home[-\s]care|senior\s+(?:care|living)|assisted\s+living|hospice)\b/i],
+  ['legal', /\b(?:law\s*firms?|legal\s+(?:industry|niche|services?|sector|marketing|leads?|clients?)|attorneys?|lawyers?|personal\s+injury|immigration)\b/i],
+  ['SaaS / software', /\b(?:saas(?!\s+mode)|software\s+(?:compan\w+|products?|platforms?))\b/i],
+  ['finance', /\b(?:fintech|financial\s+(?:services|industry|sector|brands?)|finance\s+(?:industry|sector|niche|brands?)|crypto\w*|forex|trading\s+(?:platforms?|apps?)|lending|mortgages?|wealth\s+management|insurance)\b/i],
+  ['education', /\b(?:edtech|higher\s+ed(?:ucation)?|universit\w+|education\s+(?:sector|industry|niche|brands?)|student\s+(?:recruitment|enrol\w+))\b/i],
+  ['nonprofit', /\b(?:non[-\s]?profits?|charit(?:y|ies|able)|ngos?|ad\s+grants?)\b/i],
+  ['hospitality / travel', /\b(?:hospitality|hotels?|resorts?|travel\s+(?:industry|agenc\w+|brands?)|tourism|restaurants?|retreats?)\b/i],
+  ['fitness', /\b(?:gyms?|fitness\s+(?:studios?|industry|brands?|businesses?))\b/i],
+  ['supplements / peptides / CBD', /\b(?:supplements?|nutraceutical\w*|peptides?|cbd|cannabis)\b/i],
+  ['gambling', /\b(?:casinos?|igaming|i-gaming|gambling|sportsbooks?|betting)\b/i],
+  ['dating', /\bdating\s+(?:apps?|sites?|industry|niche)\b/i],
+  ['cybersecurity / IT services', /\b(?:cyber\s?security|managed\s+(?:it|service)\s+providers?|msps?)\b/i],
+  ['staffing / recruiting', /\b(?:staffing|recruit(?:ment|ing)\s+(?:industry|agenc\w+|firms?))\b/i],
+  ['solar', /\bsolar\s+(?:industry|installers?|compan\w+|leads?)\b/i],
+  ['car dealerships', /\b(?:car|auto(?:motive)?)\s+dealer\w*\b|\bautomotive\b/i],
+  ['pharma', /\bpharma(?:ceutical)?s?\b/i],
+  ['logistics', /\b(?:logistics|trucking|freight)\b/i],
+  ['mobile apps', /\b(?:mobile\s+apps?|app\s+(?:install|marketing)\s+campaigns?|app\s+installs|admob)\b/i],
+  ['Amazon / marketplaces', /\b(?:amazon\s+(?:ads?|ppc|fba|sellers?|stores?|marketing|brands?)|walmart|ebay|etsy|tiktok\s+shop|coupang)\b/i],
+  ['dropshipping', /\bdrop[-\s]?shipping\b/i],
+  ['CRM / marketing platforms', /\b(?:go[-\s]?high[-\s]?level|highlevel|ghl|hubspot|salesforce|marketo|pardot|klaviyo)\b/i],
+  ['site platforms', /\b(?:squarespace|wix|webflow|showit|ghost\s+cms|adobe\s+experience\s+manager|aem|magento|adobe\s+commerce|bigcommerce|framer)\b/i],
+]
+const _COVERED_RE = /\b(?:e-?commerce|dtc|d2c|shopify|woocommerce|opencart|wordpress|local\s+(?:services?|business\w*)|home\s+services?|appliance|paint(?:ing|ers?)|construction|manufactur\w+|industrial|b2b(?!\s+(?:saas|software))|real[-\s]estate|property|propert(?:y|ies)|florists?|flowers?|luxury|fashion|apparel|clothing|footwear|beauty|skin[-\s]?care|cosmetic\w*|aesthetic\w*|med[-\s]?spas?|hardware|electronics|computers?|vap(?:e|ing)|lead[-\s]gen\w*|restricted|health\s?care|medical|ymyl|similar\s+(?:industr\w+|niche|field|business\w*)|related\s+(?:industr\w+|niche|field))\b/i
+const _EXPERIENCE_RE = /\b(?:experienced?|worked\s+(?:with|in|on|for)|work(?:ing)?\s+with|managed|managing|running|run|ran|track\s+record|results?|previous(?:ly)?|prior|proven|background|familiar\w*|knowledge\s+of|expertise|expert|case\s+stud\w*|guided|scaled|clients?\s+in|portfolio|examples?|specialis\w+|specializ\w+)\b/i
+const _GENERAL_WORDS = new Set(('a an and or the of in on for with to at is are be have has had must should you your we our need required requirement mandatory essential non negotiable only apply if unless do not experience experienced years year least minimum proven strong prior previous direct demonstrable hands expert expertise knowledge working work worked managing managed manage running run campaign campaigns account accounts google ads adwords ppc paid search media advertising marketing digital seo sem ga4 gtm analytics tracking conversion conversions tag manager shopify wordpress woocommerce opencart merchant center performance max pmax shopping youtube display remarketing retargeting budget budgets results data strategy strategies optimization optimisation optimize lead leads generation gen business businesses client clients company companies brand brands industry industries niche niches multiple several similar related have') .split(' '))
+
+/** The client's own words as a short item: "managed Google Ads for multiple therapists ... within the last two years". */
+export function mustHaveItem(sentence) {
+  let t = String(sentence || '').replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim()
+  t = t.replace(/^[-–—•·>\d.)\s]+/, '')
+  t = t.replace(/^(?:non[-\s]?negotiables?|must[-\s]haves?|mandatory|required(?:\s+experience)?|requirements?|important|note)\s*[:\-–—]\s*/i, '')
+  t = t.replace(/^(?:please\s+)?(?:only\s+apply|apply\s+only|do\s+not\s+apply|don['’]t\s+apply)\s+(?:if|unless)\s+you\s+(?:have\s+)?/i, '')
+  t = t.replace(/^(?:you|applicants?|candidates?|freelancers?)\s+(?:must|need\s+to|should)\s+(?:already\s+)?(?:have\s+)?(?:had\s+)?(?:successfully\s+)?/i, '')
+  t = t.replace(/^(?:must\s+(?:already\s+)?(?:have\s+)?|we\s+require\s+)(?:successfully\s+)?/i, '')
+  t = t.replace(/[.;:!]+$/, '')
+  if (t.length > 120) t = t.slice(0, 120).replace(/\s+\S*$/, '') + '…'
+  return t
+}
+
+function _nicheHit(sentence) {
+  for (const [niche, re] of UNCOVERED_NICHES) {
+    const m = sentence.match(re)
+    if (!m) continue
+    const before = sentence.slice(Math.max(0, m.index - 40), m.index)
+    if (/\b(?:our|my|we\s+are|we['’]re)\s+(?:[\w&-]+\s+){0,3}$/i.test(before)) continue   // their own business, not a demand
+    if (/\b(?:not|no|non|without|except|excluding)\b[^.;]{0,30}$/i.test(before)) continue
+    return { niche, hit: m[0] }
+  }
+  return null
+}
+
+// "(Jobber, HubSpot, GoHighLevel or similar)": any comparable tool will do, unless the named one was marked essential
+function _orSimilar(sentence, hit) {
+  const rest = sentence.slice(sentence.indexOf(hit))
+  const i = rest.search(/\bor\s+similar\b/i)
+  return i >= 0 && !/\b(?:essential|required|mandatory|must)\b/i.test(rest.slice(0, i))
+}
+
+// "ecommerce or SaaS", "service businesses such as dental": a niche the cases cover is one of the allowed choices
+function _coveredAlternative(sentence) {
+  return /\b(?:or|and\/or|e\.g\.?|such\s+as|including|like)\b/i.test(sentence) && _COVERED_RE.test(sentence)
+}
+
+/** 24.2: the niche experience the posting makes mandatory and no case covers: [{ code, niche, item, evidence, experience }]. */
+export function experienceMisses(postingText) {
+  const out = []
+  const seen = new Set()
+  for (const sen of postingSentences(postingText)) {
+    if (!sen.strong || sen.soft) continue
+    const s = sen.text.replace(/[*_`]+/g, '')
+    if (!_EXPERIENCE_RE.test(s)) continue
+    const n = _nicheHit(s)
+    if (!n || seen.has(n.niche) || _coveredAlternative(s) || _orSimilar(s, n.hit)) continue
+    seen.add(n.niche)
+    out.push({ code: 'client_niche', niche: n.niche, item: mustHaveItem(s), evidence: sen.text.trim().slice(0, 240), experience: true })
+  }
+  // one sentence often names the niche twice ("therapists or private therapy practices"): one line per sentence
+  return out.filter((m, i) => out.findIndex((x) => x.evidence === m.evidence) === i)
+}
+
+const _norm = (t) => String(t || '').toLowerCase().replace(/[*_`#"“”]+/g, '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
+
+/** 24.2: the analyser's own {quote, why} items, kept only when the quoted words are really in the posting, the sentence
+ *  makes them mandatory (not a wish), and something beyond general skills and covered niches is asked for. */
+export function verifiedMustHaveUnmet(items, postingText) {
+  if (!Array.isArray(items)) return []
+  const sentences = postingSentences(postingText)
+  const whole = _norm(postingText)
+  const out = []
+  for (const it of items) {
+    const quote = _norm(it && it.quote).replace(/^[.\s…]+|[.\s…]+$/g, '')
+    if (quote.length < 8 || !whole.includes(quote)) continue
+    const sen = sentences.find((x) => { const n = _norm(x.text); return n.includes(quote) || (quote.includes(n.replace(/[.\s]+$/, '')) && n.length > 20) })
+    if (!sen || !sen.strong || sen.soft) continue
+    const rest = quote.replace(new RegExp(_COVERED_RE.source, 'gi'), ' ').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^\d+$/.test(w) && !_GENERAL_WORDS.has(w))
+    if (!rest.length) continue
+    out.push({ code: 'client_niche', niche: String((it && it.why) || '').slice(0, 80), item: mustHaveItem(it.quote), evidence: sen.text.trim().slice(0, 240), experience: true })
+  }
+  return out
+}
+
+/** Deterministic misses first; an analyser item is added only for a sentence they do not already cover. */
+export function mergeMustHaveMisses(a, b) {
+  const out = [...(a || [])]
+  for (const m of b || []) {
+    if (!m || !m.item) continue
+    const ev = _norm(m.evidence)
+    if (out.some((x) => _norm(x.evidence) === ev || _norm(x.evidence).includes(ev) || ev.includes(_norm(x.evidence)))) continue
+    out.push(m)
   }
   return out
 }
@@ -214,11 +352,13 @@ export function mustHaveMisses(postingText, job = null) {
     if (v.usOnly) hits.push({ code: 'us_only', item: 'a US-only location requirement (the profile is in Ukraine)',
       evidence: `Freelancer location: ${job.geo_restriction}${v.unverified ? ' (reading unverified: check the job page)' : ''}` })
   }
+  for (const m of experienceMisses(postingText)) hits.push(m)   // 24.2
   return hits
 }
 
-export function mustHaveWarning(postingText, job = null) {
-  const misses = mustHaveMisses(postingText, job)
+export function mustHaveWarning(postingText, job = null, analysis = null) {
+  // 24.2: the analyser's verified items (stored on the analysis) join the deterministic ones in the panel
+  const misses = mergeMustHaveMisses(mustHaveMisses(postingText, job), analysis && analysis.must_have_misses)
   if (!misses.length) return null
   return { code: 'must_have', title: "Must-have you don't offer", items: misses,
     text: misses.map((m) => `${m.item}: "${m.evidence}"`).join(' · ') }
@@ -259,15 +399,25 @@ export function connectsOverWarning(todaySpent, jobConnects) {
     text: `Today: ${t} Connects. This send (${j}) would make ${t + j}, past your ${CONNECTS_DAILY_LIMIT} a day.` }
 }
 
-/** All the warnings for a job. opts: { stats: /fit/stats.crowded, todaySpent, plannedBid } */
+/** 24.7: a main part of the job is a lane with no case (softer than a must-have: no score cap, nothing is blocked). */
+export function coreLaneWarning(postingText) {
+  const lane = coreLaneNotOffered(postingText)
+  return lane ? { code: 'core_lane', soft: true, title: `Half of this job is ${lane.label}: no case on record`, text: 'The letter says one true thing about their problem there and claims no result.' } : null
+}
+
+/** All the warnings for a job. opts: { stats: /fit/stats.crowded, todaySpent, plannedBid, analysis } */
 export function fitWarnings(job, opts = {}) {
   if (!job) return []
   const text = [job.title, job.description_full || job.description_snippet || job.description].filter(Boolean).join('\n')
   const out = []
   const c = crowdedWarning(job, opts.stats)
   if (c) out.push(c)
-  const m = mustHaveWarning(text, job)
+  const m = mustHaveWarning(text, job, opts.analysis || job.last_analysis)
   if (m) out.push(m)
+  if (!(m && m.items.some((x) => x.code === 'paid_social'))) {   // the must-have line already says it, louder
+    const lane = coreLaneWarning(text)
+    if (lane) out.push(lane)
+  }
   const e = execBelowFloorWarning(text, job.hourly_rate_max)
   if (e) out.push(e)
   const cost = opts.plannedBid ?? job.connects_required

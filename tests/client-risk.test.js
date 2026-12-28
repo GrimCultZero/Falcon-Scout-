@@ -33,8 +33,8 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   }
   assert(paymentFlag({ payment_verified: true, client_country: 'Pakistan' }) === null, 'no payment flag when verified')
   assert(paymentFlag({ payment_verified: null }) === null, 'no payment flag when unknown')
-  assert(/NOT a disqualifier and NO point deduction/.test(paymentFlag({ payment_verified: false, client_country: 'Germany' })), 'unverified Germany: neutral flag, no deduction')
-  assert(/HARD DISQUALIFIER 3, score 0, verdict SKIP/.test(paymentFlag({ payment_verified: false, client_country: 'Pakistan' })), 'unverified Pakistan: hard disqualifier flag')
+  assert(/NOT a disqualifier and NO point deduction/.test(paymentFlag({ payment_verified: false, client_country: 'Germany' }).note), 'unverified Germany: neutral flag, no deduction')
+  assert(/HARD DISQUALIFIER 3, score 0, verdict SKIP/.test(paymentFlag({ payment_verified: false, client_country: 'Pakistan' }).note), 'unverified Pakistan: hard disqualifier flag')
 
   // ── applicants band parsing (the real values Upwork stores) ────────────────
   assert(applicantsLowerBound('Less than 5') === 0, '"Less than 5" -> 0')
@@ -57,8 +57,8 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   assert(sig({ interviewing: 0, proposals: '50+' }) === 7, '50+ applicants: at most 7')
   assert(sig({ interviewing: 3, proposals: '50+' }) === 6, '50+ applicants AND 3 interviewing: at most 6')
   assert(sig({ interviewing: 10, proposals: '50+' }) === 5, 'the lowest ceiling wins')
-  assert(competitionFlags({ interviewing: 3 }).some(f => /-2 points, score at most 7/.test(f)), '3 interviewing: flag states -2 and the ceiling')
-  assert(competitionFlags({ interviewing: 1 }).length === 1 && /-1 point, score at most 8/.test(competitionFlags({ interviewing: 1 })[0]), '1 interviewing: a flag that states -1 and the ceiling')
+  assert(competitionFlags({ interviewing: 3 }).some(f => /-2 points, score at most 7/.test(f.note) && !/points|score/.test(f.show)), '3 interviewing: the note states -2 and the ceiling, the shown line does not')
+  assert(competitionFlags({ interviewing: 1 }).length === 1 && /-1 point, score at most 8/.test(competitionFlags({ interviewing: 1 })[0].note), '1 interviewing: a flag that states -1 and the ceiling')
   assert(competitionFlags({ interviewing: 0, proposals: '5 to 10' }).length === 0, 'no signal, no flags')
 
   // ── the guard: enforce in code ─────────────────────────────────────────────
@@ -106,7 +106,7 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   has(/from '\.\.\/lib\/clientRisk'/, 'JobDetail imports the client-risk library')
   has(/mandatoryFlags\.push\(\.\.\.competitionFlags\(job\)\)/, 'competition flags feed the analyser pre-check')
   has(/paymentFlag\(job\)/, 'the payment flag feeds the analyser pre-check')
-  has(/applyClientRiskGuards\(parsed, job, \{ skipCeiling: _isPpcAuditJob \}\)/, 'the guard runs on the parsed answer')
+  has(/applyClientRiskGuards\(parsed, job\)/, 'the guard runs on the parsed answer, audit jobs included (Task 24.1: no skipCeiling)')
   has(/paymentRisk\(job\)\.highRisk/, 'the audit-job override only yields to a HIGH-RISK unverified client')
   assert(!/payment_verified === false && \(Number\(job\.client_review_count\) \|\| 0\) < 5/.test(src), 'the old "unverified + under 5 reviews" disqualifier is gone from code')
   assert(!/Payment NOT verified AND client has under 5 reviews/.test(src), 'the old hard-disqualifier wording is gone from the prompt')

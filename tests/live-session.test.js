@@ -59,7 +59,7 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   // the prompt tells the model the same thing the code enforces: yellow, not hard SKIP, and no APPLY 7-9 for audit jobs
   assert(/LIVE WALKTHROUGH[^\n]*= YELLOW ZONE, NEVER GREEN/.test(jd) && !/LIVE WALKTHROUGH[^\n]*= HARD SKIP/.test(jd),
     'prompt: a live session is "yellow zone, never green", no longer "hard skip"')
-  assert(/ONE exception: if the posting REQUIRES a live session/.test(jd), 'prompt: the audit-job "APPLY 7-9" line carves out live sessions')
+  assert(/These exemptions cover the rate, the budget and the size of the job ONLY\. Everything else counts as on any job:[^\n]*live sessions/.test(jd), 'prompt: the audit section leaves live sessions (and everything but money and size) in force (Task 24.1)')
 
   console.log(bad ? `\n${bad} FAILURES` : '\nall pass')
   process.exit(bad ? 1 : 0)

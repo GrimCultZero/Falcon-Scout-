@@ -132,10 +132,10 @@ export const CASE_LEDGER = [
     id: 'fridgefix', name: 'FridgeFix', vertical: 'local-service', service: 'ppc',
     attachment: 'profile-highlights', is_real: true,
     metrics: ['-92% cost per conversion', '+1,405% conversions', '$1.71 CPC'],
-    // 22.5: "conversions" = recorded calls / forms. Never "booked jobs" or "qualified leads" (`fridgefixWording`, record-only).
+    // 22.5 / 24.8: "conversions" = calls and form enquiries (in letters never "recorded call or form"). Never "booked jobs" or "qualified leads" (`fridgefixWording`, record-only).
     metric_meta: {
-      '-92% cost per conversion': { scope: 'cost per conversion (recorded calls / forms), Local PMax + Search', period: '' },
-      '+1,405% conversions': { scope: 'conversions (recorded calls / forms), Local PMax + Search', period: '' },
+      '-92% cost per conversion': { scope: 'cost per conversion (a call or a form enquiry), Local PMax + Search', period: '' },
+      '+1,405% conversions': { scope: 'conversions (calls and form enquiries), Local PMax + Search', period: '' },
     },
     one_liner: 'Local lead-gen for a California refrigerator-repair business — full GA4/GTM conversion tracking, Local PMax + Search, and ongoing negative-keyword / geo pruning',
     geo: ['us', 'north-america', 'california', 'orange-county'],
@@ -348,7 +348,7 @@ export function dermaMisquote(letter) {
 }
 /** 22.5 (record-only): FridgeFix's conversions called "booked jobs" or "qualified leads". */
 export function fridgefixWording(letter) {
-  return String(letter || '').split(/(?<=[.!?])\s+|\n+/).some(s => /\bfridge\s*fix\b/i.test(s) && /\bbooked\s+jobs?\b|\bqualified\s+leads?\b/i.test(s))
+  return String(letter || '').split(/(?<=[.!?])\s+|\n+/).some(s => /\brecorded\s+calls?\s+(?:or|and|\/)\s*forms?\b/i.test(s) || (/\bfridge\s*fix\b/i.test(s) && /\bbooked\s+jobs?\b|\bqualified\s+leads?\b/i.test(s)))   // 24.8
 }
 /** 22.5 (record-only): ChronoCash figures that are no longer citable (4,690 / 9,210 / €4.83K). */
 export function chronocashStaleFigure(letter) {

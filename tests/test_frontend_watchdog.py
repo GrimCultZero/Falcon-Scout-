@@ -239,5 +239,110 @@ check("except Exception:" in main_src and "traceback.format_exc()" in main_src a
 check("raise" in main_src.split("except Exception:")[1],
       "...and re-raises after logging, so the process still exits non-zero for the outer restart loop to notice")
 
+# ── Task 24.4: the page server is stopped with its whole tree, and a taken port ends the watchdog ─────────
+calls = []
+p = FakeProc()
+fw.stop_tree(p, run=lambda cmd, **kw: calls.append(cmd), platform="win32")
+check(calls == [["taskkill", "/T", "/F", "/PID", str(p.pid)]], "stopping the preview kills its process TREE (/T), not only npm.cmd")
+check(p.terminated, "…and the top process is still stopped/waited for")
+calls.clear()
+gone = FakeProc(); gone.returncode = 1
+fw.stop_tree(gone, run=lambda cmd, **kw: calls.append(cmd), platform="win32")
+check(calls == [], "a process that already exited is not task-killed (its pid may belong to someone else by now)")
+
+# a rebuild uses the watchdog's own stop, so the frontend one kills the tree
+stopped = []
+class _Rec(fw.FrontendWatchdog):
+    _stop = staticmethod(lambda proc: (stopped.append(proc.pid), proc.terminate()))
+def make_front(started, is_falcon, lines):
+    def fake_start(port, reload):
+        p = FakeProc()
+        started.append(p)
+        return p
+    return _Rec(port=5180, reload=False, check_interval=0, fail_threshold=3, start=fake_start,
+                is_port_listening=lambda p: True, is_health_ok=lambda p: True, sleep=lambda s: None,
+                logger=lines.append, is_falcon=is_falcon)
+
+started, lines = [], []
+wd = make_front(started, lambda port: False, lines)
+first = wd.start()
+fw.build_is_stale = lambda: True
+fw.build = lambda: True
+fw._last_failed_mtime = None
+fw.rebuild_if_stale(wd)
+check(stopped == [first.pid] and len(started) == 2, "a rebuild stops the old preview through the frontend watchdog's tree stop, then starts a new one")
+fw.build_is_stale = REAL_BUILD_IS_STALE
+
+started, lines = [], []
+wd = make_front(started, lambda port: True, lines)
+wd.start()
+started[0].returncode = 1
+before = len(lines)
+wd.tick()
+check(wd.done is True and len(started) == 1, "preview exited while :5180 already answers as Falcon Scout -> no restart, the watchdog is done")
+check(len(lines) == before + 1 and "already answers as Falcon Scout" in lines[-1], "…with exactly one log line")
+
+started, lines = [], []
+wd = make_front(started, lambda port: False, lines)
+wd.start()
+started[0].returncode = 1
+wd.tick()
+check(wd.done is False and len(started) == 2, "preview exited and nothing serves the page -> restarted as before")
+
+answers = iter([True, False])
+started, lines = [], []
+wd = make_front(started, lambda port: next(answers), lines)
+wd.start()
+started[0].returncode = 1
+wd.tick()
+check(wd.done is False and len(started) == 2, "a server that was only shutting down (answers once, not twice) -> restarted")
+
+check(fw.ALREADY_SERVED_EXIT == 3 and 'if "%WD_EXIT%"=="3" goto already_served' in
+      (ROOT / "tools" / "launcher" / "run_frontend_watchdog_forever.bat").read_text(encoding="utf-8"),
+      "the forever wrapper does not loop on the 'already served' exit code")
+check("return ALREADY_SERVED_EXIT" in inspect.getsource(fw.main) and "FrontendWatchdog(" in inspect.getsource(fw.main),
+      "main() uses the frontend watchdog and exits with that code instead of looping")
+
+import http.server, threading  # noqa: E402
+class _Page(http.server.BaseHTTPRequestHandler):
+    body = b""
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(type(self).body)
+    def log_message(self, *a):
+        pass
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Page)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+try:
+    _Page.body = b"<html><head><title>Falcon Scout</title></head></html>"
+    check(fw.page_is_falcon(srv.server_address[1]) is True, "the page is recognised by its title")
+    _Page.body = b"<html><head><title>Something else</title></head></html>"
+    check(fw.page_is_falcon(srv.server_address[1]) is False, "another page on the port is not Falcon Scout")
+finally:
+    srv.shutdown()
+
+# the real thing, on processes this test starts itself: a grandchild (like vite under npm.cmd) must die too
+if sys.platform == "win32":
+    import subprocess  # noqa: E402
+    work = Path(tempfile.mkdtemp(prefix="fs_tree_"))
+    try:
+        child = work / "child.py"
+        child.write_text("import os, sys, time\nopen(sys.argv[1], 'w').write(str(os.getpid()))\ntime.sleep(60)\n", encoding="utf-8")
+        pidfile = work / "pid.txt"
+        top = subprocess.Popen(["cmd", "/c", sys.executable, str(child), str(pidfile)])
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text():
+                break
+            time.sleep(0.1)
+        grandchild = int(pidfile.read_text())
+        def alive(pid):
+            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, errors="replace")
+            return str(pid) in r.stdout
+        check(alive(grandchild), "setup: the grandchild is running")
+        fw.stop_tree(top)
+        time.sleep(1)
+        check(not alive(grandchild) and top.poll() is not None, "stop_tree stops the grandchild as well as the top process")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
 print(f"\n{bad} FAILURES" if bad else "\nall pass")
 sys.exit(1 if bad else 0)

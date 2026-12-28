@@ -69,28 +69,35 @@ export function competitionSignal(job) {
   return { interviewing, applicants, crowded, ceiling, reasons }
 }
 
-/** The deductions the prompt asks the model to make, as mandatory-flag strings. Deterministic, from the data. */
+/** The deductions the prompt asks the model to make. Deterministic, from the data. Task 24.3: each item is
+ *  { show, note } -- `show` is the one plain line the owner reads, `note` is the instruction for the model only. */
 export function competitionFlags(job) {
   const sig = competitionSignal(job)
   const out = []
   const n = sig.interviewing
-  if (n >= 10) out.push(`Client already interviewing ${n} candidates — shortlist is closing, cap verdict at MAYBE, -4 points, score at most 5`)
-  else if (n >= 5) out.push(`Client already interviewing ${n} candidates — funnel heavily shortlisted, cap verdict at MAYBE, -3 points, score at most 6`)
-  else if (n >= 3) out.push(`Client already interviewing ${n} candidates — funnel is filling, -2 points, score at most 7`)
-  else if (n >= 1) out.push(`Client already interviewing ${n} candidate${n === 1 ? '' : 's'} — someone is already ahead of you, -1 point, score at most 8`)
-  if (sig.crowded) out.push(`Crowded pool: 50+ applicants — -1 point, score at most 7 (our own reply rate at 50+ is about 2%, against about 20% at 20-49)`)
-  if (sig.crowded && n >= 3) out.push('50+ applicants AND an interview shortlist already forming — cap verdict at MAYBE, score at most 6')
+  const add = (show, note) => out.push({ show, note })
+  const interviewing = `Client is already interviewing ${n} candidate${n === 1 ? '' : 's'}.`
+  if (n >= 10) add(interviewing, 'The shortlist is closing: cap verdict at MAYBE, -4 points, score at most 5')
+  else if (n >= 5) add(interviewing, 'The funnel is heavily shortlisted: cap verdict at MAYBE, -3 points, score at most 6')
+  else if (n >= 3) add(interviewing, 'The funnel is filling: -2 points, score at most 7')
+  else if (n >= 1) add(interviewing, 'Someone is already ahead: -1 point, score at most 8')
+  if (sig.crowded) add('Crowded: 50+ applicants (your reply rate there is about 2%).', '-1 point, score at most 7 (our own reply rate at 50+ is about 2%, against about 20% at 20-49)')
+  if (sig.crowded && n >= 3) add('50+ applicants and a shortlist already forming.', 'Cap verdict at MAYBE, score at most 6')
   return out
 }
 
-/** The payment mandatory flag, or null when payment is verified or unknown. */
+export const PAYMENT_UNVERIFIED_SHOW = 'Payment not verified: ask the client to verify before accepting a contract.'
+
+/** The payment mandatory flag ({ show, note }), or null when payment is verified or unknown. */
 export function paymentFlag(job) {
   const r = paymentRisk(job)
   if (!r.unverified) return null
   if (r.highRisk) {
-    return `PAYMENT NOT VERIFIED + CLIENT IN A HIGH-RISK COUNTRY (${job.client_country}) — treat as junk / likely fraud: this is HARD DISQUALIFIER 3, score 0, verdict SKIP`
+    return { show: `Payment not verified and the client is in ${job.client_country}: treated as junk / likely fraud (hard disqualifier).`,
+      note: 'PAYMENT NOT VERIFIED + CLIENT IN A HIGH-RISK COUNTRY: treat as junk / likely fraud. This is HARD DISQUALIFIER 3, score 0, verdict SKIP' }
   }
-  return 'Payment not verified — most likely a new client who has not added a card yet. NOT a disqualifier and NO point deduction (Artem never accepts a contract before the client verifies; Upwork gives no payment protection until then). Include exactly one flag: "Payment not verified: ask the client to verify before accepting a contract."'
+  return { show: PAYMENT_UNVERIFIED_SHOW,
+    note: 'Most likely a new client who has not added a card yet. NOT a disqualifier and NO point deduction (Artem never accepts a contract before the client verifies; Upwork gives no payment protection until then). Include exactly one flag about payment: the SHOW line.' }
 }
 
 /** Enforce the rules above on the model's parsed answer. Returns { parsed, events } where events name each

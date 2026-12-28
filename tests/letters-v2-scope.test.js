@@ -95,7 +95,10 @@ const P28627 = 'Google Ads specialist for electrician in USA\nHey,\n\nI need som
   assert(!/on a call/.test(note), 'the not-offered clause never offers a call (Rule 2: no live calls)')
   assert(V.scopeItemsNote(P28627, { title: 'Google Ads specialist for electrician in USA' }) === '', 'a one-item posting gets no scope block (its letter keeps the Task 18 shape)')
   const meta = V.scopeItemsNote('Google Ads and Meta ads manager\nRun our Google Ads and Facebook ads, set up GA4 tracking.', { title: 'Google Ads and Meta ads manager' })
-  assert(/Not in ARTEM'S BUSINESS FACTS or the proven lanes: "[^"]*Facebook ads[^"]*"/.test(meta) && /I'd scope the Meta \/ social with you before quoting it/.test(meta), 'an item not on record is addressed in one clause, never skipped')
+  // Task 24.7: Meta in the title is a main part of the job (one true thing about it); a small side item keeps the clause
+  assert(/META ADS IS A MAIN PART OF THIS JOB and no case is on record/.test(meta) && !/scope the Meta/.test(meta), 'a not-offered lane that is half the job gets one true thing about it, not a brush-off')
+  const mail = V.scopeItemsNote('Google Ads and email flows\nRun our Google Ads, set up GA4 tracking and a small Klaviyo email flow.', { title: 'Google Ads and email flows' })
+  assert(/Not in ARTEM'S BUSINESS FACTS or the proven lanes: "[^"]*Klaviyo[^"]*"/.test(mail) && /I'd scope the [^"]+ with you before quoting it/.test(mail), 'an item not on record is addressed in one clause, never skipped')
   assert(/scopeItemsNote\(`\$\{job\.title \|\| ''\}\\n\$\{fullDescription\}`, \{ title: job\.title \|\| '' \}\)/.test(SRC.slice(SRC.indexOf('const _lettersV2Block = ['), SRC.indexOf('const _lettersV2Block = [') + 1200)), 'the standard letter gets the block (next to the Letters v2 rules)')
   assert(/const _scope = scopeItemsNote\(/.test(SRC) && /if \(_scope\) effectiveSuffix \+= /.test(SRC), 'the chat edit gets the block')
   const sr = S.buildShortReplyPrompt({ title: T28883, postingText: P28883.split('\n').slice(1).join('\n'), rule: 3 })
@@ -123,11 +126,12 @@ const P28627 = 'Google Ads specialist for electrician in USA\nHey,\n\nI need som
   assert(!/Never write anything about AI, bots or being human\./.test(SRC), 'the screening-repair call no longer bans the word AI outright')
   const A = read('frontend', 'src', 'lib', 'analyseJob.js')
   assert(V.postingAsksChatbot(P28883) && !V.postingAsksChatbot(P28627), 'postingAsksChatbot: 28883 yes, 28627 no')
-  assert(/if \(postingAsksChatbot\(`\$\{job\.title \|\| ''\}\\n\$\{fullDescription\}`\)\) mandatoryFlags\.push\(CHATBOT_ANALYSER_FLAG\)/.test(A), 'the analyser gets the chatbot flag as a mandatory flag')
+  assert(/if \(postingAsksChatbot\(`\$\{job\.title \|\| ''\}\\n\$\{fullDescription\}`\)\) mandatoryFlags\.push\(\{ show: CHATBOT_SHOW_LINE, note: CHATBOT_ANALYSER_FLAG \}\)/.test(A), 'the analyser gets the chatbot flag as a mandatory flag')
   assert(V.CHATBOT_ANALYSER_FLAG === 'Chatbot: Artem can set it up; no case on record, so offer it without claiming past work.', 'the flag text is the one the task gives')
   assert(/CAPABLE, NO CASE ON RECORD\. A chatbot request is NOT outside Artem's scope/.test(A) && /never lower the score for a chatbot item alone/.test(A), 'the analyser prompt: capable, no case on record, no score cut for a chatbot alone')
   const H = await lib('analyserHints.js')
   assert(H.isLetterHint(V.CHATBOT_ANALYSER_FLAG), 'the chatbot flag reaches the letter as an analyser hint')
+  assert(H.isLetterHint(V.CHATBOT_SHOW_LINE) && !/offer it without claiming/.test(V.CHATBOT_SHOW_LINE), 'Task 24.3: the shown chatbot line is plain and still reaches the letter as a hint')
 
   // ── 19.2: the frontend side ──
   assert(/fetch\(`\/letters\/variant-suggestion\?job_id=\$\{encodeURIComponent\(job\.id\)\}&scope_items=\$\{_scopeCount\}`\)/.test(SRC), 'the suggestion request carries the scope count')

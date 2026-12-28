@@ -18,8 +18,8 @@ import { SONNET_MODEL } from './models.js'
 import { paymentFlag, paymentRisk, competitionFlags, applyClientRiskGuards, cleanKeyPoints, highRiskCountriesLabel } from './clientRisk.js'
 import { postingExcludesAgencies } from './letterCleanup.js'   // Task 23.2
 import { applyLiveSessionGuard } from './liveSession.js'
-import { mustHaveMisses, MUST_HAVE_SCORE_CAP } from './fitWarnings.js'
-import { postingAsksChatbot, CHATBOT_ANALYSER_FLAG, postingLane, PPC_RATE_FLOOR, SEO_RATE_FLOOR, WEB_DEV_RATE_FLOOR } from './lettersV2.js'
+import { mustHaveMisses, verifiedMustHaveUnmet, mergeMustHaveMisses, MUST_HAVE_SCORE_CAP } from './fitWarnings.js'
+import { postingAsksChatbot, CHATBOT_ANALYSER_FLAG, CHATBOT_SHOW_LINE, postingLane, PPC_RATE_FLOOR, SEO_RATE_FLOOR, WEB_DEV_RATE_FLOOR } from './lettersV2.js'
 
 export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, deps = {} } = {}) {
   const fetch = deps.fetch || globalThis.fetch
@@ -170,13 +170,18 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   // Ongoing Management" — Artem's flagship product, misread as management.
   const _isPpcAuditJob = _PPC_AUDIT_JOB_RE.test([job.title || '', job.category || '', job.keywords || '', fullDescription].join('\n'))
     && !(_ONGOING_MGMT_NOT_AUDIT_RE.test(fullDescription) && !/\baudit\b/i.test(job.title || ''))
+  // Task 24.3: each item is { show, note }. `show` is the one plain line the owner reads in the red flags; `note` is
+  // the order to the model and never reaches the screen (stripInternalNotes() removes a copy the model makes anyway).
   const mandatoryFlags = []
   // Task 22.2: a must-have the posting REQUIRES that Artem does not offer (the fit panel's phrase table).
   // The flag leads; the score is capped at 4 in code after the model answers (applyMustHaveGuard).
   const _mustHave = mustHaveMisses([job.title, job.description_full || job.description_snippet || job.raw_message || ''].join('\n'), job)
-  if (_mustHave.length) mandatoryFlags.push(`${mustHaveFlag(_mustHave)} — the posting requires it and Artem does not offer it. Put this flag FIRST in "flags", and the score is AT MOST ${MUST_HAVE_SCORE_CAP} (verdict SKIP or MAYBE, never APPLY).`)
+  if (_mustHave.length) mandatoryFlags.push({ show: mustHaveFlag(_mustHave),
+    note: `The posting requires this and Artem cannot show it. Put this flag FIRST in "flags"; the score is AT MOST ${MUST_HAVE_SCORE_CAP} (${_mustHave.some(m => m.experience) ? 'verdict SKIP' : 'verdict SKIP or MAYBE'}, never APPLY).` })
   if (_isPpcAuditJob) {
-    mandatoryFlags.push(`PPC / GOOGLE ADS ACCOUNT AUDIT — this is Artem's STANDARD productised deliverable: FIXED $150 (owner price test since 2026-12-16, credited in full if management follows), delivered in 1 working day, with his Google Ads audit samples attached. Because it is a FIXED-FEE deliverable and NOT an hourly engagement, the hourly rate floor DOES NOT APPLY: do NOT deduct points for a low posted hourly ceiling or a low client historical avg rate, and do NOT raise any rate-floor-risk flag. "Short-term", "part-time", "small project" and "one-off" describe the NATURE of an audit — treat them as EXPECTED and NEUTRAL, never as negatives or scope-creep risk. This job type is always worth applying to: verdict APPLY and score 7-9 unless one of the four HARD disqualifiers genuinely applies.`)
+    // Task 24.1: the audit product changes the MONEY rules only (rate floor, budget, small scope).
+    mandatoryFlags.push({ show: _mustHave.length ? 'Audit job: the hourly rate does not matter here (your audit is a $150 fixed price).' : 'Audit job: your $150 fixed-price audit fits; the hourly rate does not matter here.',
+      note: `This is a Google Ads / PPC account audit, sold as a FIXED $150 delivered in 1 working day. The hourly rate floor does not apply: no deduction and no flag for a low posted rate or a low client average. "Short-term", "part-time", "small project" and "one-off" are neutral. This changes money and size only: fit, required proof and experience, competition, client risk and live sessions count as on any job. A clean audit job normally scores 7-9 on its merits. If your score is below 7, list in "lowered_by" everything that lowered it.` })
   } else if (_avgRate > 0 && _avgRate < _rateFloor && (Number(job.hourly_rate_max) || 0) >= _rateFloor) {
     // POSTED RATE CLEARS THE FLOOR (owner correction, 2026-08-28, job 13621):
     // the avg-rate rule below treats client payment history as a stronger
@@ -192,22 +197,28 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
     // worth noting, not a reason to bury the job. Deduction capped at -1 and
     // the verdict cap removed for this case only — when the posted ceiling
     // does NOT clear the floor, the harsher branches below still apply in full.
-    mandatoryFlags.push(`RATE — POSTED RATE CLEARS THE FLOOR, DO NOT TREAT AS A SKIP DRIVER: this posting states its own rate (ceiling $${Number(job.hourly_rate_max)}/hr), which MEETS OR EXCEEDS Artem's ${_floorLabel} floor. The client's historical average ($${_avgRate}/hr) is lower, which is worth ONE flag as a negotiation/rate-pressure risk — their past hires may have been cheaper role types. It is NOT evidence the posted rate is fake. Apply AT MOST -1 point for this. Do NOT cap the verdict, do NOT say "rate-floor risk dominates", do NOT call the posted range unrealistic, and do NOT let this outweigh scope fit or a low-competition applicant pool.`)
+    mandatoryFlags.push({ show: `Client usually pays $${_avgRate}/hr, under the posted $${Number(job.hourly_rate_max)}/hr (which clears your floor): expect some haggling.`,
+      note: `POSTED RATE CLEARS THE FLOOR, DO NOT TREAT AS A SKIP DRIVER: this posting states its own rate (ceiling $${Number(job.hourly_rate_max)}/hr), which MEETS OR EXCEEDS Artem's ${_floorLabel} floor. The client's historical average ($${_avgRate}/hr) is lower, which is worth ONE flag as a negotiation/rate-pressure risk — their past hires may have been cheaper role types. It is NOT evidence the posted rate is fake. Apply AT MOST -1 point for this. Do NOT cap the verdict, do NOT say "rate-floor risk dominates", do NOT call the posted range unrealistic, and do NOT let this outweigh scope fit or a low-competition applicant pool.` })
   } else if (_twEv && (_twEv.cheapPayer || _twEv.weakAvg)) {
     // Test week: a low average counts only with real history behind it; both cases are
     // worded by testWeekFlags() below instead of the generic deductions.
   } else if (_avgRate > 0 && _avgRate < _rateFloor - 10) {
-    mandatoryFlags.push(`Client historical avg rate $${_avgRate}/hr is FAR below Artem's ${_floorLabel} floor — strong rate-floor risk, cap verdict at MAYBE, -3 points`)
+    mandatoryFlags.push({ show: `Client usually pays $${_avgRate}/hr, far below your ${_floorLabel} floor.`,
+      note: `Client historical avg rate is FAR below Artem's floor: strong rate-floor risk, cap verdict at MAYBE, -3 points` })
   } else if (_avgRate > 0 && _avgRate < _rateFloor - 5) {
-    mandatoryFlags.push(`Client avg rate $${_avgRate}/hr is materially below Artem's ${_floorLabel} floor — posted ceiling unlikely to be realised, -2 points`)
+    mandatoryFlags.push({ show: `Client usually pays $${_avgRate}/hr, well below your ${_floorLabel} floor.`,
+      note: `Client avg rate is materially below Artem's floor: the posted ceiling is unlikely to be realised, -2 points` })
   } else if (_avgRate > 0 && _avgRate < _rateFloor) {
-    mandatoryFlags.push(`Client avg rate $${_avgRate}/hr is below Artem's ${_floorLabel} floor — expect rate pressure, -1 point`)
+    mandatoryFlags.push({ show: `Client usually pays $${_avgRate}/hr, a little below your ${_floorLabel} floor.`,
+      note: `Client avg rate is below Artem's floor: expect rate pressure, -1 point` })
   } else if (_avgRate > 0 && _avgRate >= _rateFloor) {
     const _ceil = Number(job.hourly_rate_max) || 0
     mandatoryFlags.push(
       _ceil > 0 && _avgRate > _ceil
-        ? `POSITIVE rate signal (NOT a risk — do not invert this): client historical avg $${_avgRate}/hr is ABOVE the posted $${_ceil}/hr ceiling AND above Artem's ${_floorLabel} floor. The posted range is conservative/placeholder; this client actually pays premium, so there is clear room to negotiate UP toward their norm. Do NOT deduct points, do NOT cap the verdict, and NEVER call this client "rate-floor risk", "budget-tier", or a "rate rejection risk". A client bidding a $${_ceil} ceiling is well within what they pay.`
-        : `Client historical avg $${_avgRate}/hr meets or exceeds Artem's ${_floorLabel} floor — rate is a NON-issue (mild positive). No rate-floor deduction; do NOT flag any rate-floor risk.`
+        ? { show: `Client usually pays $${_avgRate}/hr, more than the posted $${_ceil}/hr: room to ask for more.`,
+          note: `POSITIVE rate signal (NOT a risk — do not invert this): the client's historical average is ABOVE the posted ceiling AND above Artem's floor. The posted range is conservative/placeholder; this client actually pays premium, so there is clear room to negotiate UP. Do NOT deduct points, do NOT cap the verdict, and NEVER call this client "rate-floor risk", "budget-tier", or a "rate rejection risk".` }
+        : { show: `Client usually pays $${_avgRate}/hr, at or above your floor.`,
+          note: `The rate is a NON-issue (mild positive). No rate-floor deduction; do NOT flag any rate-floor risk.` }
     )
   }
   // A PPC audit is a fixed-fee product: the rate-floor rules never apply to it, so the
@@ -222,7 +233,7 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   const _payFlag = paymentFlag(job)
   if (_payFlag) mandatoryFlags.push(_payFlag)
   // Task 19.4 (owner, 2026-12-14): a chatbot request is "capable, no case on record", never "outside Artem's scope"
-  if (postingAsksChatbot(`${job.title || ''}\n${fullDescription}`)) mandatoryFlags.push(CHATBOT_ANALYSER_FLAG)
+  if (postingAsksChatbot(`${job.title || ''}\n${fullDescription}`)) mandatoryFlags.push({ show: CHATBOT_SHOW_LINE, note: CHATBOT_ANALYSER_FLAG })
   // Connect COST is intentionally NOT a scoring factor: Artem boosts every
   // proposal, so the flat connects-required number doesn't change his calculus.
   // BOOST COMPETITION, however, IS meaningful — it shows how aggressively
@@ -235,13 +246,16 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
   if (_topBoost > 0) {
     if (_topBoost >= 100) {
       _boostBucket = 'heavy'
-      mandatoryFlags.push(`Heavy boost competition (${_boostBids.length} boosters, top bid ${_topBoost} connects) — rivals are boosting hard for the top slot, so winning visibility costs a large boost. Real competition signal (Artem boosts everything, but leading THIS field is expensive). -1 point.`)
+      mandatoryFlags.push({ show: `Heavy boost competition: top bid ${_topBoost} Connects (${_boostBids.length} booster${_boostBids.length === 1 ? '' : 's'}).`,
+        note: `Rivals are boosting hard for the top slot, so winning visibility costs a large boost. Real competition signal (Artem boosts everything, but leading THIS field is expensive). -1 point.` })
     } else if (_topBoost >= 50) {
       _boostBucket = 'moderate'
-      mandatoryFlags.push(`Moderate boost competition (${_boostBids.length} boosters, top bid ${_topBoost} connects) — a meaningful boost is needed to lead the field. Informational, no point change.`)
+      mandatoryFlags.push({ show: `Moderate boost competition: top bid ${_topBoost} Connects (${_boostBids.length} booster${_boostBids.length === 1 ? '' : 's'}).`,
+        note: `A meaningful boost is needed to lead the field. Informational, no point change.` })
     } else {
       _boostBucket = 'light'
-      mandatoryFlags.push(`Light boost competition (${_boostBids.length} boosters, top bid ${_topBoost} connects) — the field isn't boosting hard; a modest boost wins a top slot. Mild positive on win-odds.`)
+      mandatoryFlags.push({ show: `Light boost competition: top bid ${_topBoost} Connects (${_boostBids.length} booster${_boostBids.length === 1 ? '' : 's'}).`,
+        note: `The field isn't boosting hard; a modest boost wins a top slot. Mild positive on win-odds.` })
     }
   }
 
@@ -308,7 +322,7 @@ export async function runJobAnalysis(job, { adjustments = '', coreOnly = false, 
       : `Boost competition: not captured for this job (apply page not yet scraped) — judge competition from applicant count instead.`,
     job.avg_rate ? `Client avg hourly rate paid to freelancers: $${job.avg_rate}/hr` : '',
     job.preferred_qualifications ? `Preferred qualifications (Upwork's soft filter — for each criterion Artem doesn't meet, apply the SOFT NEGATIVE SIGNAL scoring rule from your system prompt: -1 point + a "Doesn't meet preferred: <criterion>" flag. ALSO apply the MALFORMED PREFERRED-QUALIFICATIONS GUARD — if a line looks nonsensical for the job context (sign-language requirement on a PPC job, two languages smushed without separators, etc.), treat it as scraping corruption and DO NOT penalise):\n${job.preferred_qualifications}` : '',
-    mandatoryFlags.length ? `\nMANDATORY FLAGS — the analyser pre-check computed these from the data above; you MUST include each one verbatim in your "flags" array and apply the corresponding point deductions and verdict caps as stated in the system prompt:\n${mandatoryFlags.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : '',
+    mandatoryFlags.length ? `\nMANDATORY FLAGS — the analyser pre-check computed these from the data above. Put each SHOW line in your "flags" array word for word, and write no second flag on the same point. Each NOTE tells YOU how to score (deductions, caps, order): follow it, and never copy a NOTE, or any part of it, into "summary", "key_points", "reasons" or "flags".\n${mandatoryFlags.map((f, i) => `${i + 1}. SHOW: ${f.show}\n   NOTE: ${f.note}`).join('\n')}` : '',
   ].filter(Boolean).join('\n')
 
   const response = await fetch('/claude', {
@@ -365,12 +379,11 @@ COMPETITIVE POSITIONING:
 - In pools of 20-50 applicants for generic SEO/PPC work, Artem's Top Rated Plus + 100% JSS + Premier Partner + $100K+ profile stands out — don't over-penalise for applicant count unless the scope is clearly misaligned.
 - For audit-first or one-off deliverable jobs, his $700 fixed SEO audit and $150 fixed Google Ads / PPC account audit (1 working day, credited in full if management follows) price points are competitive and proven.
 
-PPC / GOOGLE ADS ACCOUNT AUDIT JOBS — ALWAYS APPLICABLE (mandatory; overrides the rate rules):
-When the core ask is a Google Ads / PPC account AUDIT, REVIEW, assessment, health check or "analyse our campaigns", this is Artem's productised flagship deliverable: a FIXED $150 audit delivered in 1 working day, with real Google Ads audit samples attached. Treat it as follows:
-- THE HOURLY RATE FLOOR DOES NOT APPLY. It is a fixed-fee deliverable, not an hourly engagement. A low posted hourly range (even $10-25/hr) and a low client historical avg rate are NOT reasons to deduct points, cap the verdict, or raise rate-floor risk. Do not compute an effective hourly against the posted range — the price is $150 flat regardless of what the posting advertises hourly.
-- "SHORT-TERM" / "PART-TIME" / "ONE-OFF" / "SMALL PROJECT" IS THE NATURE OF AN AUDIT — it is exactly what Artem wants here. Never treat those words as a negative, as "scope-creep risk", or as evidence the client wants cheap ongoing hourly support. An audit IS a short, bounded, one-off deliverable.
-- These jobs are cheap to win, fast to deliver, and frequently convert into ongoing management afterwards — the audit is the door-opener. Applying is nearly always correct.
-- VERDICT: APPLY, score 7-9. Only a genuine HARD disqualifier (US-only geo lock, already-hired, unverified payment from a high-risk country) may pull it below that. ONE exception: if the posting REQUIRES a live session (call, screen-share, training session, "present in a call"), the verdict is MAYBE, score at most 6 — never APPLY (owner policy 2026-11-25). Client quality concerns (few reviews, modest spend) are a flag at most, never a SKIP on their own — the downside is capped at one small fixed fee.
+PPC / GOOGLE ADS ACCOUNT AUDIT JOBS (mandatory; changes the MONEY rules only):
+When the core ask is a Google Ads / PPC account AUDIT, REVIEW, assessment, health check or "analyse our campaigns", this is Artem's productised deliverable: a FIXED $150 audit delivered in 1 working day, with real Google Ads audit samples attached. Treat money and size as follows:
+- THE HOURLY RATE FLOOR DOES NOT APPLY. It is a fixed-fee deliverable, not an hourly engagement. A low posted hourly range (even $10-25/hr) and a low client historical avg rate are NOT reasons to deduct points, cap the verdict, or raise rate-floor risk. Do not compute an effective hourly against the posted range: the price is $150 flat.
+- "SHORT-TERM" / "PART-TIME" / "ONE-OFF" / "SMALL PROJECT" is the nature of an audit: neutral, never "scope-creep risk" and never a reason to lower the score.
+- These exemptions cover the rate, the budget and the size of the job ONLY. Everything else counts as on any job: fit, the proof and experience the posting requires, competition (interviewing, applicant count), client risk, live sessions, location. A clean audit job normally scores 7-9 on its merits; an audit job with a required proof Artem cannot give, a crowded pool or a real client risk scores what that deserves.
 - For web development BUILD jobs (Shopify/WordPress/OpenCart, from-scratch/new site), the differentiator is full-scope delivery: most web devs hand off to a separate SEO person; IT Force delivers build + SEO architecture + analytics in one engagement — cite this as the edge. BUT for MAINTENANCE / CHANGES / FIX jobs on an EXISTING store (theme tweaks, adjustments, fixing issues), the client hired a developer, not an SEO — the edge is dev RELIABILITY (careful theme work, test-before-deploy, doesn't break existing functionality/tracking), NOT an SEO/ranking pitch. Don't force the SEO angle where it wasn't asked for.
 
 AGENCY / WHITE-LABEL REQUIREMENT (mandatory — an explicit "agency" ask is NOT a disqualifier):
@@ -457,7 +470,7 @@ BOOST COMPETITION SIGNAL (mandatory when captured — this REPLACES connect cost
 - Top boost bid >= 100 connects: heavy competition — rivals want this badly and leading the field is expensive. -1 point and a flag. Does NOT cap the verdict (Artem can still boost in), but temper optimism on win-odds.
 - Top boost bid 50-99: moderate — note it, no point change.
 - Top boost bid < 50: light — the field isn't boosting hard, a modest boost wins a top slot. Treat as a mild POSITIVE on win-odds (this is a winnable, under-contested job).
-- When boost competition IS captured, prefer it over raw applicant count as your competition read — it's the concrete signal. When it is NOT captured, fall back to applicant count. The MANDATORY FLAGS already encode the right bucket — include the boost flag verbatim and apply its point change.
+- When boost competition IS captured, prefer it over raw applicant count as your competition read — it's the concrete signal. When it is NOT captured, fall back to applicant count. The MANDATORY FLAGS already encode the right bucket — include the boost SHOW line and apply its NOTE.
 
 MALFORMED PREFERRED-QUALIFICATIONS GUARD (mandatory — scraping artifacts are not real client requirements):
 The "preferred_qualifications" field is scraped from Upwork's UI and can suffer concatenation bugs. If a line is obviously nonsensical for the job context — e.g. "Sign Language" listed for a routine Google Ads/PPC posting, two language requirements smushed without separators ("German Sign Language" when "German" and "Italian Sign Language" were probably separate entries), or an industry requirement that has zero relevance to the job category — treat that line as a likely scraping artifact and DO NOT penalise or flag it as a mismatch. You may note in the analysis "(preferred-qual data quality issue, skipped)" but do not deduct points. Apply common sense: a real client preferring sign-language fluency in a PPC manager is essentially never genuine; assume corruption.
@@ -492,8 +505,11 @@ SCORING RULE (mandatory):
 - For every missed criterion, the "flags" array MUST include a flag in the exact format: "Doesn't meet preferred: <criterion as written>" (one flag per criterion).
 - The cover letter should pre-empt the concern (timezone overlap, async cadence, etc.) — but that's the generator's job; here, your job is to score honestly and flag visibly.${rulesText}${coreContextText}${examplesText}${adjustments}${_testWeek ? testWeekPromptBlock(_twUntil) : ''}
 Respond ONLY with a JSON object. No markdown, no explanation, just the JSON:
-{"verdict":"APPLY","score":8,"summary":"brief fit summary","key_points":[{"text":"most important thing, 12 words or fewer","tone":"good"}],"reasons":["reason 1","reason 2","reason 3"],"flags":["flag 1"]}
+{"verdict":"APPLY","score":8,"summary":"brief fit summary","key_points":[{"text":"most important thing, 12 words or fewer","tone":"good"}],"reasons":["reason 1","reason 2","reason 3"],"flags":["flag 1"],"lowered_by":[],"must_have_unmet":[]}
 Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
+"lowered_by": when the score is below 7, every reason that lowered it, from "rate", "budget", "small_scope", "fit", "proof", "experience", "competition", "client_risk", "live_session", "geo", "other"; [] when the score is 7 or higher.
+"must_have_unmet": only experience the posting makes MANDATORY ("non-negotiable", "must have", "only apply if") with a client type, industry, niche or platform that no case on record covers. Each item is {"quote":"the client's exact words, copied from the description","why":"the niche with no case"}. [] when there is none. A preference ("a plus", "ideally", "preferred"), a general skill (Google Ads, SEO, GA4, GTM, Shopify, WordPress) and a niche the cases cover are not items. When an item applies: score at most ${MUST_HAVE_SCORE_CAP}, verdict SKIP.
+NEVER advise that the proposal mention, admit or explain a missing case, niche or experience (no "say plainly there is no ... case"): the letter never states what Artem lacks.
 "key_points" is 2 to 4 items: the things that MOST decide this verdict, most important first, each one short and concrete with the real number or fact in it (for example "Interviewing 3 already, funnel filling", "$150 audit, his flagship deliverable", "Client spent $45K, 5.0 rating", "Pool of 50+ applicants"). tone is "good" for something that helps, "bad" for something that hurts or blocks, "warn" for a risk or a thing to verify. Do not repeat the summary; do not include minor details.`,
       messages: [{ role: 'user', content: `Analyze this job:\n\n${jobSummary}` }],
     }),
@@ -517,40 +533,41 @@ Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
   } else {
     throw new Error('No JSON found in: ' + clean.slice(0, 100))
   }
-  // Client-risk guards (owner, 2026-11-24, lib/clientRisk.js): unverified payment from a high-risk
-  // country is a hard SKIP; an interview shortlist or a 50+ applicant pool puts a ceiling on the
-  // score. Prompt rules alone get ignored, so this is enforced here. A PPC audit job keeps the
-  // "always worth applying" policy below, so it skips the competition ceiling (not the junk SKIP).
-  {
-    const _crg = applyClientRiskGuards(parsed, job, { skipCeiling: _isPpcAuditJob })
-    parsed = _crg.parsed
-    if (_crg.events.length) _recordViolations('analyser', job?.id, _crg.events)
-    parsed.key_points = cleanKeyPoints(parsed.key_points)
-  }
-  // Deterministic verdict override for PPC/Google Ads audit jobs (§ MANDATORY
-  // FLAGS above already tells the model "rate-floor DOES NOT APPLY, verdict
-  // APPLY 7-9" — but that's a prompt instruction, and prompt instructions get
-  // ignored (confirmed: model built a full rate-floor-risk SKIP on job 9522
-  // despite the injected override). Owner policy (2026-07-22): these are
-  // Artem's flagship fixed-fee product and are always worth applying to.
-  // Enforce it in code, not prose — only a REAL hard disqualifier (checked
-  // independently from the raw job data, not from the model's own claims)
-  // is allowed to block the override.
-  if (_isPpcAuditJob) {
+  // Task 24.3: an instruction the model copied into its answer never reaches the screen; nor does advice to admit a gap.
+  parsed = stripInternalNotes(parsed, mandatoryFlags)
+  // Task 24.2: the analyser's own must-have items count only when the quoted words really stand in the posting, in a
+  // mandatory sentence, and are about a client type / niche / platform. Added to the deterministic misses.
+  const _misses = mergeMustHaveMisses(_mustHave, verifiedMustHaveUnmet(parsed.must_have_unmet, [job.title || '', fullDescription].join('\n')))
+  delete parsed.must_have_unmet
+  if (_misses.length) parsed.must_have_misses = _misses
+  // PPC / Google Ads audit jobs (Task 24.1). The audit is a $150 fixed price, so the hourly floor, the budget and a
+  // small scope never pull the score down. The model has ignored that in prose before (job 9522), so code restores
+  // APPLY 7 -- but ONLY when the model says the low score came from money or size alone. Fit, proof, experience,
+  // competition, client risk and live sessions stay, and the ceilings below run on top of this.
+  if (_isPpcAuditJob && !_misses.length) {
     const _hasRealDisqualifier =
       geoVerdict(job).verified ||
       paymentRisk(job).highRisk ||   // unverified payment from a high-risk country only (owner, 2026-11-24); unknown (panel not read) is not a disqualifier
       (Number(job.client_already_hired) || 0) >= 1
-    if (!_hasRealDisqualifier && (parsed.verdict !== 'APPLY' || (Number(parsed.score) || 0) < 7)) {
+    if (!_hasRealDisqualifier && (parsed.verdict !== 'APPLY' || (Number(parsed.score) || 0) < 7) && loweredOnlyByMoneyOrSize(parsed)) {
       const _rateNoiseRe = /rate.?floor|budget.?tier|rate.?reject|rate.?pressure|historical avg rate|client'?s? avg(?:erage)? (?:hourly )?rate|avg rate \$?\d/i
       parsed.reasons = (Array.isArray(parsed.reasons) ? parsed.reasons : []).filter(r => !_rateNoiseRe.test(String(r)))
       parsed.flags = (Array.isArray(parsed.flags) ? parsed.flags : []).filter(f => !_rateNoiseRe.test(String(f)))
-      parsed.reasons.unshift("PPC/Google Ads account audit — Artem's fixed $150/1-working-day flagship deliverable; the hourly rate floor does not apply, and this job type is always worth applying to per standing policy.")
-      parsed.flags.push('Verdict auto-corrected: analyser produced a rate-floor-based SKIP on a PPC/Google Ads audit job, which policy exempts from the rate floor entirely — overridden to APPLY.')
+      parsed.reasons.unshift("PPC / Google Ads account audit: your $150 fixed price, so the hourly rate and the small size do not count against it.")
+      parsed.flags.push('Score raised to 7/10: it was marked down only for the rate, budget or small size, which do not count on a $150 audit.')
       parsed.verdict = 'APPLY'
       parsed.score = Math.max(Number(parsed.score) || 0, 7)
       _recordViolations('analyser', job?.id, ['auditJobVerdictOverridden'])
     }
+  }
+  // Client-risk guards (owner, 2026-11-24, lib/clientRisk.js): unverified payment from a high-risk
+  // country is a hard SKIP; an interview shortlist or a 50+ applicant pool puts a ceiling on the
+  // score. Prompt rules alone get ignored, so this is enforced here, on audit jobs too (Task 24.1).
+  {
+    const _crg = applyClientRiskGuards(parsed, job)
+    parsed = _crg.parsed
+    if (_crg.events.length) _recordViolations('analyser', job?.id, _crg.events)
+    parsed.key_points = cleanKeyPoints(parsed.key_points)
   }
   // TEST WEEK backstop (lib/priceEvidence.js): the prompt block above asks the model to
   // judge the job, not the money; this enforces it in code, because prompt rules get
@@ -569,10 +586,10 @@ Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
     parsed = _lsg.parsed
     if (_lsg.events.length) _recordViolations('analyser', job?.id, _lsg.events)
   }
-  // Task 22.2: MUST-HAVE MISSING leads the flags and caps the score at 4. Runs after every other guard, so the
-  // PPC-audit override cannot lift it back.
-  if (_mustHave.length) {
-    const _mh = applyMustHaveGuard(parsed, _mustHave)
+  // Task 22.2 / 24.2: MUST-HAVE MISSING leads the flags and caps the score at 4 (an experience miss is a SKIP). Runs
+  // after every other guard, so nothing lifts it back.
+  if (_misses.length) {
+    const _mh = applyMustHaveGuard(parsed, _misses)
     parsed = _mh.parsed
     if (_mh.events.length) _recordViolations('analyser', job?.id, _mh.events)
   }
@@ -585,6 +602,51 @@ Use APPLY, MAYBE, or SKIP for verdict. Score is 0-10.
     if (_ev.length) _recordViolations('analyser', job?.id, _ev)
   }
   return { parsed, isPpcAuditJob: _isPpcAuditJob, durationMs: Date.now() - _t0 }
+}
+
+const _wordsOf = (s) => String(s == null ? '' : s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9$]+/g, ' ').trim().split(' ').filter(Boolean)
+const NOTE_RUN_WORDS = 8
+
+/** True when `text` repeats NOTE_RUN_WORDS or more words in a row from an internal note (and they are not the SHOW line). */
+function _copiesNote(text, item) {
+  const t = ` ${_wordsOf(text).join(' ')} `
+  const show = ` ${_wordsOf(item.show).join(' ')} `
+  const note = _wordsOf(item.note)
+  for (let i = 0; i + NOTE_RUN_WORDS <= note.length; i++) {
+    const run = ` ${note.slice(i, i + NOTE_RUN_WORDS).join(' ')} `
+    if (t.includes(run) && !show.includes(run)) return true
+  }
+  return false
+}
+
+// "state plainly that there is no therapist case": the letter never says what Artem lacks (Task 23.6 / 24.2)
+const _ADMIT_ADVICE_RE = /\b(?:state|say|admit|mention|acknowledge|disclose|tell\s+(?:them|the\s+client)|be\s+(?:honest|upfront|transparent|open|clear)\s+(?:about|that))\b[^.!?]{0,80}\b(?:there\s+is\s+no\b|no\s+(?:[\w-]+\s+){0,3}(?:case|experience|background|proof|example)|(?:he|artem|you)\s+(?:has|have)\s+(?:no|not)\b|(?:does\s+not|doesn['’]t|do\s+not|don['’]t)\s+have\b|the\s+(?:gap|lack)\b)/i
+
+/** Task 24.3 / 24.2: removes a copied internal NOTE (a flag becomes its SHOW line) and any sentence advising to admit a gap. */
+export function stripInternalNotes(parsed, items = []) {
+  if (!parsed || typeof parsed !== 'object') return parsed
+  const clean = (text) => String(text).split(/(?<=[.!?])\s+/).filter((s) => !_ADMIT_ADVICE_RE.test(s)).join(' ').trim()
+  const list = (arr) => (Array.isArray(arr) ? arr : [])
+  const flags = []
+  for (const f of list(parsed.flags)) {
+    const item = items.find((i) => _copiesNote(f, i))
+    const next = item ? item.show : clean(f)
+    if (next && !flags.includes(next)) flags.push(next)
+  }
+  const reasons = list(parsed.reasons).filter((r) => !items.some((i) => _copiesNote(r, i))).map(clean).filter(Boolean)
+  const key_points = list(parsed.key_points).filter((k) => {
+    const t = k && typeof k === 'object' ? k.text : k
+    return !items.some((i) => _copiesNote(t, i)) && !_ADMIT_ADVICE_RE.test(String(t))
+  })
+  const summary = String(parsed.summary || '').split(/(?<=[.!?])\s+/).filter((s) => !items.some((i) => _copiesNote(s, i)) && !_ADMIT_ADVICE_RE.test(s)).join(' ')
+  return { ...parsed, flags, reasons, key_points, summary }
+}
+
+const _MONEY_OR_SIZE = new Set(['rate', 'budget', 'small_scope'])
+/** Task 24.1: the model's own "lowered_by" names money or size only. Missing or empty = unknown = no override. */
+export function loweredOnlyByMoneyOrSize(parsed) {
+  const why = Array.isArray(parsed && parsed.lowered_by) ? parsed.lowered_by.map((w) => String(w).trim().toLowerCase()).filter(Boolean) : []
+  return why.length > 0 && why.every((w) => _MONEY_OR_SIZE.has(w))
 }
 
 /** Task 22.2: "MUST-HAVE MISSING: <item>; <item>" */
@@ -600,7 +662,8 @@ export function applyMustHaveGuard(parsed, misses) {
   const flags = (Array.isArray(parsed.flags) ? parsed.flags : []).filter((f) => !/^\s*MUST-HAVE MISSING\b/i.test(String(f)))
   const score = Number(parsed.score)
   const capped = Number.isFinite(score) && score > MUST_HAVE_SCORE_CAP
-  const verdict = String(parsed.verdict || '').toUpperCase() === 'APPLY' ? 'MAYBE' : parsed.verdict
+  // 24.2: a required experience with a client type / niche / platform that no case covers is a SKIP, not a MAYBE
+  const verdict = misses.some((m) => m.experience) ? 'SKIP' : String(parsed.verdict || '').toUpperCase() === 'APPLY' ? 'MAYBE' : parsed.verdict
   const events = [`mustHaveMissing:${misses.map((m) => m.code).join('+')}`]
   if (capped) events.push('mustHaveScoreCapped')
   return { parsed: { ...parsed, flags: [line, ...flags], score: capped ? MUST_HAVE_SCORE_CAP : parsed.score, verdict }, events }
