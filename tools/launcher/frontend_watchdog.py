@@ -169,10 +169,62 @@ def rebuild_if_stale(wd: Watchdog) -> None:
     if build():
         _last_failed_mtime = None
         log("frontend watchdog: rebuild succeeded -- restarting the preview server to serve it")
-        Watchdog._stop(wd.proc)
+        wd._stop(wd.proc)
         wd.start()
     else:
         _last_failed_mtime = current_mtime
+
+
+FALCON_MARK = "<title>Falcon Scout</title>"
+# Exit code for "the page is already served, do not start me again": run_frontend_watchdog_forever.bat stops its loop on it.
+ALREADY_SERVED_EXIT = 3
+
+
+def page_is_falcon(port: int, timeout: float = 5.0) -> bool:
+    """True when :port answers with Falcon Scout's own page (not just any HTTP 200)."""
+    for h in _LOOPBACK_HOSTS:
+        url = f"http://[{h}]:{port}/" if ":" in h else f"http://{h}:{port}/"
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as r:
+                if r.status == 200 and FALCON_MARK in r.read(20000).decode("utf-8", "replace"):
+                    return True
+        except Exception:
+            continue
+    return False
+
+
+def stop_tree(proc, run=subprocess.run, platform: str = sys.platform) -> None:
+    """Stop the preview server AND everything it started. `npm run preview` is npm.cmd -> node -> cmd -> node (vite):
+    terminating only the top process left vite alive and holding :5180, so every later start failed (strictPort) and the
+    watchdog retried every 10 s for days (Task 24.4: 143 of 145 such loops began right after a rebuild)."""
+    if platform == "win32" and proc.poll() is None:
+        try:
+            run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=30)
+        except Exception as e:  # noqa: BLE001  terminate() below still stops the top process
+            log(f"frontend watchdog: taskkill of pid {proc.pid} failed ({e!r})")
+    Watchdog._stop(proc)
+
+
+class FrontendWatchdog(Watchdog):
+    """backend_watchdog.Watchdog for the page server: stops the whole process tree, and gives up (self.done) instead of
+    looping when its own preview exited while :port still answers as Falcon Scout -- a new one could never bind."""
+
+    _stop = staticmethod(stop_tree)
+
+    def __init__(self, *args, is_falcon=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._is_falcon = is_falcon or page_is_falcon
+        self.done = False
+
+    def tick(self):
+        if self.proc.poll() is not None and self._is_falcon(self.port):
+            self._sleep(self.check_interval)          # a server still shutting down stops answering; ask twice
+            if self._is_falcon(self.port):
+                self._log(f"frontend watchdog: preview pid={self.proc.pid} exited and port {self.port} already answers "
+                          f"as Falcon Scout — not starting a second one. Exiting.")
+                self.done = True
+                return False
+        return super().tick()
 
 
 def another_instance_is_serving(port: int) -> bool:
@@ -208,14 +260,14 @@ def main():
     # page, assume it's a healthy instance (ours or another one) and exit
     # cleanly rather than starting a competing preview process.
     if another_instance_is_serving(args.port):
-        log(f"frontend watchdog: port {args.port} is already listening and serving — "
-            f"another instance is alive. Exiting without starting a second one.")
-        return
+        who = "as Falcon Scout" if page_is_falcon(args.port) else "with another page"
+        log(f"frontend watchdog: port {args.port} already answers {who} — not starting a second one. Exiting.")
+        return ALREADY_SERVED_EXIT
 
     if not args.skip_build and build_is_stale():
         build()
 
-    wd = Watchdog(
+    wd = FrontendWatchdog(
         port=args.port,
         reload=False,
         check_interval=args.check_interval,
@@ -232,6 +284,8 @@ def main():
         while True:
             time.sleep(wd.check_interval)
             wd.tick()
+            if wd.done:
+                return ALREADY_SERVED_EXIT
             if time.monotonic() >= next_rebuild_check:
                 next_rebuild_check = time.monotonic() + args.rebuild_check_interval
                 rebuild_if_stale(wd)
@@ -244,7 +298,7 @@ def main():
                 log(f"frontend watchdog: alive, vite pid {wd.proc.pid}, :{args.port} listening {'yes' if listening else 'no'}")
     except KeyboardInterrupt:
         log("frontend watchdog: KeyboardInterrupt, stopping the preview server")
-        Watchdog._stop(wd.proc)
+        wd._stop(wd.proc)
     except Exception:
         # Task 5.3: the main loop had NO handler for anything but
         # KeyboardInterrupt before this -- any other exception (a bug in
@@ -257,11 +311,11 @@ def main():
         # fresh instance a few seconds later.
         log(f"frontend watchdog: FATAL — unhandled exception in the main loop, exiting:\n{traceback.format_exc()}")
         try:
-            Watchdog._stop(wd.proc)
+            wd._stop(wd.proc)
         except Exception:
             pass
         raise
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -12047,3 +12047,21 @@ from the agency's OTHER niche, a CASE line forbidding what Email 3 must say). Te
   case in THAT answer" even with an opener case), and "I don't have a finance account to name".
 - Gotcha: the backend's startup prune deletes a job inserted into a scratch copy beforehand; insert it after the backend has started.
 - Gotcha: in a git worktree, `launcher.test.js` fails without a `.venv`, and suites that read `tests/.letters.json` need that file copied in.
+
+## 2026-12-28 — Task 24: audit rule, must-have cap, plain red flags, one page server, letter voice
+
+Branch `feature/audit-rule-must-have` (not merged; owner's OK needed). Decisions in DESIGN.md §29.
+
+- Cause of the 29,000-line watchdog loop: 143 of 145 crash episodes start right after "rebuild succeeded -- restarting the
+  preview server". `Watchdog._stop` killed `npm.cmd` only; the vite child kept the port. The running watchdog keeps the old
+  code until it is restarted.
+- Gotcha: `vite preview` of the root copy rebuilds from the root `frontend/src`, so edit in a git worktree.
+- Gotcha: tests run in a worktree create an empty `upwork_jobs.db` there, which makes `test_room_evidence.py` fail. Delete
+  it or copy a real one in.
+- Gotcha: the changes-ask pattern must be anchored right before the verb. A loose "what ... make the changes" exclusion
+  silenced job 30290 itself.
+- Intent on 258 proposals since 1 October: review 38 -> 34, fix 9 -> 14, silent 130 -> 129; five postings changed.
+- The browser proof caught a crash no test saw: the fit panel in `ProposalColumn` used `analysis`, which that component never
+  had. It now receives the analysis shown next to it (`onAnalysis`). Any JobDetail change needs one look at the job page.
+- Proof on a DB copy, 8 AI calls: 30226 SKIP 3; 24553 APPLY 8; 28502 (50+) APPLY 7; 29996 ("a plus") APPLY 7; 30290 MAYBE 6,
+  and both letters pitch no audit.

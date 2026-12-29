@@ -14,6 +14,11 @@ cd /d "%~dp0..\.."
 :loop
 echo [%date% %time%] starting frontend_watchdog.py
 .\.venv\Scripts\python.exe tools\launcher\frontend_watchdog.py --port 5180
-echo [%date% %time%] frontend_watchdog.py exited with code %errorlevel% -- restarting in 3s
+set "WD_EXIT=%errorlevel%"
+rem Task 24.4: 3 = :5180 is already served. Starting again would only repeat that, so the loop ends here.
+if "%WD_EXIT%"=="3" goto already_served
+echo [%date% %time%] frontend_watchdog.py exited with code %WD_EXIT% -- restarting in 3s
 timeout /t 3 /nobreak >nul
 goto loop
+:already_served
+echo [%date% %time%] port 5180 is already served -- not starting a second copy. This window can be closed.

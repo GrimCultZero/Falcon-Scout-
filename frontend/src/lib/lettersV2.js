@@ -10,7 +10,7 @@
 //   F  the preview (first 200 characters): previewBoxText + previewWarnings (record-only)
 // Design and decisions: DESIGN.md §27. Tests: tests/letters-v2.test.js.
 import { CASE_LEDGER, casesMentioned, retiredCasesMentioned, dermaMisquote, fridgefixWording, chronocashStaleFigure } from './caseLedger.js'
-import { SELF_CLAIM_RULE, OPENER_RULE, PROOF_SERVICE_FIRST_RULE, selfClaimUnasked, notAgencyClaims, proofLaneMismatch, openerRestatesBrief, planOfferUnasked } from './letterCleanup.js'   // Task 23
+import { SELF_CLAIM_RULE, OPENER_RULE, PROOF_SERVICE_FIRST_RULE, selfClaimUnasked, agentlessWork, notAgencyClaims, proofLaneMismatch, openerRestatesBrief, planOfferUnasked } from './letterCleanup.js'   // Task 23
 
 const _esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -569,7 +569,7 @@ WHAT THE CLIENT RECEIVES (every letter, one concrete line):
 - Say what the client gets (the deliverable), and what they can check afterwards. Use ONLY deliverables on record: the Google Ads audit (prioritized fixes, a PMax relaunch action plan, a wasted-spend breakdown; done by hand within 1 working day), the technical SEO audit (issues numbered and prioritized High / Medium, each with its business impact, the exact URLs affected and an implementation-ready fix), the 3-month SEO promotion plan (deliverables, costs, link-building budget, a basic site check and a competitor overview), ongoing Google Ads management (full setup within 5 working days). For ONGOING MANAGEMENT only (Google Ads or SEO), the evidence afterwards is on record: a weekly report and a detailed monthly report in Looker Studio. Never offer those reports with a one-off audit, and never promise any other format or frequency (no daily report, no change log, no separate dashboard access) or a call.
 - ONE receive line in the whole letter: it REPLACES any other "you get" / "you'll receive" / "I'll send you" sentence, never adds to one.
 ONE OFFER, STATED ONCE: the audit / SEO plan / management offer appears in ONE place (offer first, then what it covers, then proof), with its turnaround and its price (only when pricing is asked) in that same place. Never a separate labelled "Audit price and turnaround:" line next to an offer paragraph, and never the same price or turnaround twice (the sentence saying the audit fee is credited back may name the fee again).
-- When the posting involves the client's own developer or team, say in the same line what gets done and what goes to them (e.g. "the account changes are made in the account; the site fixes go to your developer as tickets with the URLs"), never with "myself". Otherwise describe only what gets done.
+- When the posting involves the client's own developer or team, say in the same line what gets done and what goes to them (e.g. "I make the changes in the account; site fixes go to your developer as tickets with the URLs"), never with "myself". Otherwise say only what gets done.
 - ONE product per letter: never an audit AND an SEO plan. The 3-month SEO promotion plan is offered only when the posting asks for a plan or strategy proposal, and then without an audit.
 ONE PROOF LINE THE CLIENT CAN CHECK:
 - When you cite a case, point to the ONE metric in it that matches this brief, and say where to see it (e.g. "The attached Skin Reboot case shows PMax ROAS (17.51) separately from overall ROAS (15.04)."). Only figures from the case facts block.
@@ -579,6 +579,8 @@ ONE PROOF LINE THE CLIENT CAN CHECK:
 ${SUB_FLOOR_RATE_RULE}
 RATES (owner, 2026-12-16): ${ARTEM_HOURLY_RATES_FACT}
 WEB DEVELOPMENT PRICING (owner, 2026-12-16): ${WEB_DEV_PRICING_FACT}
+PLAIN WORDS (24.8): when the client describes the problem in everyday words, the first two sentences use their words, with no platform jargon they did not write ("keyword statuses for low search volume", "a tight target", "search impression share"): say what it means for them ("whether Google is showing your ads at all, and why not"). FridgeFix figures are "cost per call or form enquiry" or "cost per conversion": never "recorded call or form", "booked jobs" or "qualified leads".
+ONE DETAIL ONLY TRUE OF THIS CLIENT (24.8): at least one sentence about the work carries something from the posting that is only true of this client's business (what they sell, who buys it, what a good enquiry looks like for them).
 NEVER write anything about Artem being human or AI, or about how this letter was written: no "a real person", "not ChatGPT", "not a bot", "written by me". This ban does NOT cover the client's own requested work: an AI FAQ chatbot, AI search tools, visibility in ChatGPT are deliverables, and you name them plainly when the posting asks for them.`
 
 const RECEIVE_RE = /\byou(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:also\s+)?(?:get|receive|have|see|end\s+up\s+with)\b|\byou\s+(?:also\s+)?(?:get|receive)\b|\band\s+(?:also\s+)?(?:get|receive)\b|\bplus\b|\bwhat\s+you(?:['’]d|\s+would)?\s+(?:get|receive)\b|\bi(?:['’]ll|\s+will|['’]d|\s+would)\s+(?:send|deliver|hand\s+(?:you\s+)?(?:over|back)|share|give\s+you|prepare|write\s+up|document)\b|\b(?:delivered|comes?|arrives?)\s+(?:to\s+you\s+)?as\b|\bdeliverables?\b|\bends?\s+(?:in|with)\s+(?:a|an)\b|\bgo(?:es)?\s+to\s+your\s+(?:developer|team|dev)\b|\byour\s+(?:developer|dev\s+team|team)\s+(?:gets?|receives?|can\s+implement)\b|\bso\s+you\s+can\s+see\s+(?:exactly\s+)?what\b/i
@@ -1479,12 +1481,27 @@ export function postingIsMultiPart(text) {
   return postingScopeItems(text).length >= MULTI_PART_MIN_ITEMS
 }
 
+// 24.7 (job 30290): a lane Artem does not offer that is a MAIN part of the posting (the title names it, or two
+// sentences are about it). Never when the client says it is already handled.
+const _LANE_LABELS = { social: 'Meta Ads' }
+const _SOCIAL_ADS_RE = /\b(?:meta|facebook|fb|instagram|tiktok)\s+(?:ads?|advertising|campaigns?)\b|\bpaid\s+social\b|\bsocial\s+(?:media\s+)?ads?\b/i
+/** 24.7: { key, label } for a core not-offered lane, or null. */
+export function coreLaneNotOffered(postingText) {
+  const t = String(postingText || '').replace(/\r\n?/g, '\n')
+  const [title, ...rest] = t.split('\n')
+  const inTitle = /\b(?:meta|facebook|tiktok|paid\s+social)\b/i.test(title)
+  const about = _sentences(rest.join('\n')).filter(s => _SOCIAL_ADS_RE.test(s) && !/\b(?:in[-\s]house|already\s+(?:handled|covered)|not\s+(?:part|needed|required|looking)|no\s+need|handled\s+by)\b/i.test(s))
+  if (!(inTitle && (about.length || _SOCIAL_ADS_RE.test(title))) && about.length < 2) return null
+  return { key: 'social', label: _LANE_LABELS.social }
+}
+
 // 19.4 (owner, 2026-12-14): the chatbot fact, word for word as the owner gave it. In ARTEM'S BUSINESS FACTS (every
 // place it is built) and in the scope note of a posting that asks for a chatbot.
 export const CHATBOT_SETUP_FACT = "Website chatbot setup: Artem can set up an AI FAQ chatbot on a client's site (a configured chatbot tool or plugin, trained on the client's own content, with guardrails such as sending visitors to call or book). NO case on record: never claim a past chatbot project, never write 'I've built/set up chatbots before', never cite a case, client or number for it. Offer it plainly as part of the scope."
 
 // 19.4: the analyser's flag for a posting that asks for a chatbot (verbatim, mandatory flag)
 export const CHATBOT_ANALYSER_FLAG = 'Chatbot: Artem can set it up; no case on record, so offer it without claiming past work.'
+export const CHATBOT_SHOW_LINE = 'Chatbot asked: you can set it up; no past case to cite.'   // Task 24.3: what the owner reads
 /** 19.4: the posting asks for a chatbot / AI assistant on the site. */
 export function postingAsksChatbot(text) {
   return postingScopeItems(text).some(it => it.key === 'chatbot')
@@ -1514,7 +1531,9 @@ export function scopeItemsNote(postingText, { title = '' } = {}) {
     const names = head.map(h => h.key === 'wordpress' ? 'the WordPress work' : h.key === 'seo' ? 'the SEO' : h.key === 'store' ? `the ${h.label}` : h.label)
     lines.push(`- THE TITLE is "${String(title).trim().slice(0, 120)}": name ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} in plain words and say what gets done for ${names.length > 1 ? 'them' : 'it'} (no "myself", no "I do this work").`)
   }
-  const off = items.filter(it => !it.offered)
+  const core = coreLaneNotOffered(postingText)
+  if (core) lines.push(`- ${core.label.toUpperCase()} IS A MAIN PART OF THIS JOB and no case is on record. Say ONE specific, true thing about the client's own problem there (what you would compare or ask first: e.g. which leads turned into serious enquiries), with no ${core.label} result and no claim of past work there, no "I'd scope that before quoting it" brush-off, and never say what Artem lacks.`)
+  const off = items.filter(it => !it.offered && !(core && it.key === core.key))
   if (off.length) lines.push(`- Not in ARTEM'S BUSINESS FACTS or the proven lanes: ${off.map(o => `"${o.posting_words}"`).join(', ')}. Address each one honestly in one short clause (e.g. "I'd scope the ${off[0].label} with you before quoting it"): never leave it out, never claim past work in it, never say what Artem lacks.`)
   if (items.some(it => it.key === 'chatbot')) {
     lines.push(`- CHATBOT: ${CHATBOT_SETUP_FACT} The proof line comes from the client's other items (e.g. a WordPress case), never from a chatbot claim.`)
@@ -1607,19 +1626,34 @@ const _REVIEW_ASK_RE = /\b(?:review|audit|second\s+opinion|look\s+over|health[\s
 const _FIX_ASK_RE = /\bclean(?:[\s-]?up|ing\s+up)\b|\bfix(?:es|ing)?\s+(?:the\s+|our\s+|my\s+|some\s+|all\s+)?(?:errors?|issues?|problems?|settings|tracking|disapprov\w+|campaigns?|account|conversion)\b|\bcorrect(?:ing)?\s+(?:the\s+)?(?:errors?|settings|issues?)\b|\brestructur\w*\b|\bimplement(?:ing)?\s+(?:the\s+)?(?:changes|fixes|recommendations|improvements)\b|\btroubleshoot\w*\b|\bresolve\s+(?:the\s+)?(?:issues?|errors?|problems?)\b|\b(?:disapproved|suspended|limited)\s+(?:ads?|campaigns?|account)\b/i
 const _MANAGE_ASK_RE = /\bongoing\s+(?:management|optimi[sz]ation|support|work|basis)\b|\bmanag(?:e|ing)\s+(?:our|my|the)\s+(?:google\s+ads|ppc|ads?|campaigns?|account)\b|\b(?:google\s+ads|ppc|campaign|account)\s+manager\b|\btake\s+over\b|\bmonthly\s+(?:management|retainer|fee|basis)\b|\bretainer\b|\blong[\s-]term\b|\bday[\s-]to[\s-]day\b|\bcontinu(?:e|ous)\s+(?:to\s+)?optimi[sz]\w*\b/i
 const _SHORT_TERM_RE = /\bshort[\s-]term\b|\bone[\s-]?(?:time|off)\b|\bquick\s+(?:fix|turnaround|project)\b|\burgent\b/i
+// 24.6 (job 30290): the client wants the changes MADE, not only listed. Never when it is the client (or their developer)
+// who makes them.
+const _CHANGES_ASK_RE = /\b(?:make|making|implement(?:ing)?|apply(?:ing)?|carry(?:ing)?\s+out)\s+(?:all\s+(?:of\s+)?)?(?:the\s+|those\s+|these\s+|any\s+)?(?:(?:necessary|required|needed|recommended|agreed)\s+)?(?:changes|fixes|improvements|corrections|updates|adjustments)\b|\bwork(?:ing)?\s+out\s+what(?:['’]s|\s+is)?\s+(?:getting\s+in\s+the\s+way|wrong|going\s+wrong|not\s+working|broken|holding\s+\w+\s+back)\b[^.!?\n]{0,40}\b(?:and|then)\b|\bfix\s+what(?:['’]s|\s+is)?\s+(?:wrong|broken|not\s+working)\b|\bget(?:ting)?\s+(?:it|them|the\s+(?:campaigns?|ads|account))\s+(?:working|delivering|converting)\b|\b(?:audit|review|diagnose|identify|find|troubleshoot|check|investigate)\s*(?:,\s*)?(?:and|&)\s+(?:then\s+)?(?:fix|repair|resolve)\b|\bimplementation\s+of\s+(?:the\s+)?(?:(?:recommended|agreed|necessary|required)\s+)?(?:changes|fixes|improvements|recommendations)\b/gi
+// anchored right before the verb: "you can make the changes", "we will implement the fixes", "not making any changes"
+const _CHANGES_NOT_MINE_RE = /(?:\b(?:you\s+(?:can|may|could|might)|(?:i|we|our\s+(?:[\w-]+\s+){0,2}[\w-]+)(?:\s+(?:can|could|will|would|shall)|\s+(?:want|plan|prefer|intend)\s+to|\s+would\s+like\s+to|['’](?:ll|d))|so\s+(?:that\s+)?(?:i|we|they)(?:\s+can)?|how\s+to|before\s+(?:we|i|you|anyone)|without|not|never|don['’]?t|do\s+not|no\s+need\s+to)(?:\s+(?:then|also|be|to|start|just))?|\b(?:i|we)(?:\s+(?:then|also))?)\s+$/i
+export function postingAsksChanges(postingText) {
+  const t = String(postingText || '')
+  for (const m of t.matchAll(_CHANGES_ASK_RE)) {
+    const before = t.slice(Math.max(0, m.index - 50), m.index).split(/[.!?\n]/).pop()
+    if (!_CHANGES_NOT_MINE_RE.test(before)) return true
+  }
+  return false
+}
 export function classifyAdsIntent(postingText, { fallback = null } = {}) {
   const t = String(postingText || '')
   if (!_ADS_LANE_RE.test(t)) return null
   if (_QUOTE_ASK_RE.test(t)) return 'quote'
   const noManage = _NO_MANAGE_RE.test(t)
   const review = _REVIEW_ASK_RE.test(t) || postingAsksAudit(t)
-  const fix = _FIX_ASK_RE.test(t)
+  const changes = !noManage && postingAsksChanges(t)
+  const fix = _FIX_ASK_RE.test(t) || changes
   const manage = !noManage && _MANAGE_ASK_RE.test(t)
   if (noManage && review) return 'review'
   // the title (first line) names a setup / launch and no review: a launch, whatever the body adds ("then manage it")
   const title = t.split('\n')[0]
   if ((postingSaysLaunch(title) || /\bset[\s-]?up\b/i.test(title)) && !_REVIEW_ASK_RE.test(title) && !/\baudit|\breview/i.test(title)) return 'launch'
   if (manage && !(_SHORT_TERM_RE.test(t) && fix)) return 'manage'
+  if (changes) return 'fix'   // 24.6: a review AND the changes made is one fix job
   if (fix && !(/\b(?:review|audit)\b/i.test(t.slice(0, 160)) && !_FIX_ASK_RE.test(t.slice(0, 160)))) return 'fix'
   if (review) return 'review'
   if (postingSaysLaunch(t)) return 'launch'
@@ -1631,7 +1665,7 @@ export function classifyAdsIntent(postingText, { fallback = null } = {}) {
 }
 const _INTENT_NOTES = {
   review: `THE CLIENT IS BUYING A REVIEW (22.4, owner, mandatory): they want an audit / second opinion / review and may make the changes themselves. Offer the Google Ads audit: $${PPC_AUDIT_PRICE} USD (when pricing is asked), done by hand, what they receive (a prioritized list of fixes they can act on) and the turnaround (1 working day). NO management upsell: no monthly fee, no "if we continue", no "I'd then manage it", unless the posting itself asks about ongoing work.`,
-  fix: `THE CLIENT IS BUYING FIXES (22.4, owner, mandatory): they want an existing account cleaned up / errors fixed / changes implemented. Offer to do the fixes directly: the work is done at $${PPC_RATE_FLOOR}/hr or for a fixed scope (state a price only when pricing is asked). NO audit pitch: no audit offer, no audit sample, no "audit first"; say which fixes come first, tied to what they wrote.`,
+  fix: `THE CLIENT IS BUYING FIXES (22.4 / 24.6, owner, mandatory): they want the cause found and fixed in their existing account. Offer that as ONE job in plain first person ("I find why ... and fix it"), at $${PPC_RATE_FLOOR}/hr or for a fixed scope (state a price only when pricing is asked). NO audit product: no audit offer, no audit sample, no "audit first". What they receive is the fixes made and what they can check afterwards. Say which fix or check comes first, tied to what they wrote.`,
   manage: `THE CLIENT IS BUYING ONGOING MANAGEMENT (22.4): the audit-first path. The $${PPC_AUDIT_PRICE} audit first (1 working day, credited in full), then management: when pricing is asked, "${AUDIT_CREDIT_SENTENCE}"`,
   launch: `THE CLIENT IS BUYING A LAUNCH (22.4): setup only, as the launch rules say. No audit offer, no audit sample.`,
   quote: `THE CLIENT ASKED FOR A QUOTE (22.4, owner, mandatory): answer the quote they asked for, item by item, with prices from the facts block. NO audit paragraph and no audit sample unless the posting itself asks for an audit or review.`,
@@ -1818,6 +1852,17 @@ export function webDevRetainerQuoted(letter, postingText) {
 // The checks for Part 1 (and Tasks 15-16), in one place, for the generator, the chat path and Short reply
 // (record-only codes). `standard` adds the standard-letter length and header checks (the generator path only).
 const _requestedPhrases = (postingText) => classifyPostingInstructions(postingText).readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase)
+// 24.8 (record-only): no word in the letter is particular to this client's business. The words below are what any
+// marketing posting says; a posting with nothing else has no detail to ask for.
+const _GENERIC_POSTING_WORDS = new Set(('about account accounts across adjust after agency all also analysis and any apply are attract audit based been before being best better budget business businesses but campaign campaigns can change changes clear client clients company confirm content conversion conversions cost could current currently data deliver description digital does done during each enquiries enquiry experience experienced expert explain find first fix fixed freelancer from full get goal goals good google growth has have help hire hiring how ideally improve improvement include including increase into issue issues its job just keep keyword keywords know lead leads like looking make manage management manager marketer marketing may meta month monthly more most must need needed needs new not now off one only online ongoing optimise optimize optimisation optimization other our out over page pages paid part performance person please ppc price project proposal quality rate recommend recommendations report reporting results review right role run running sales search see seo service services set setup share should site small some someone specialist start strategy such summary support take team than that the their them then there these they this those through time tracking traffic understand use using very want was way website well what when where which while who why will with work working would you your yourself facebook instagram tiktok shopify wordpress analytics manager tag landing creative creatives copy ad ads advertising media social spend roi roas cpc cpa ctr skills apply title posting looking seeking offer provide ensure able across already however still mixed little delivery delivered eligible shows had has been yet also') .split(/\s+/))
+export function noClientDetail(letter, postingText) {
+  const words = (t) => (String(t || '').toLowerCase().match(/[a-z][a-z-]{3,}/g) || []).map((w) => w.replace(/(?:ies)$/, 'y').replace(/s$/, ''))
+  const generic = new Set([..._GENERIC_POSTING_WORDS].flatMap(words))
+  const own = new Set(words(postingText).filter((w) => !generic.has(w)))
+  if (own.size < 3) return false
+  return !words(_letterForScope(letter)).some((w) => own.has(w))
+}
+
 export function lettersV2Checks(letter, { postingText = '', standard = false, screeningAnswers = false, intentFallback = null } = {}) {
   const codes = []
   if (missingDeliverableLine(letter)) codes.push('missingDeliverableLine')
@@ -1853,6 +1898,8 @@ export function lettersV2Checks(letter, { postingText = '', standard = false, sc
   if (chronocashStaleFigure(letter)) codes.push('chronocashStaleFigure')
   // Task 23 (record-only)
   if (postingText && selfClaimUnasked(letter, postingText).length) codes.push('selfClaimUnasked')
+  if (agentlessWork(letter).length) codes.push('agentlessWork')                        // 24.5
+  if (postingText && noClientDetail(letter, postingText)) codes.push('noClientDetail')   // 24.8
   if (notAgencyClaims(letter).length) codes.push('notAgencyClaim')
   const _lane = postingText ? proofLaneMismatch(letter, postingText) : []
   if (_lane.length) codes.push(`proofLaneMismatch: ${_lane.join(', ')}`)

@@ -53,12 +53,23 @@ const _SOLO_RES = [
   /\bsolo\s+(?:freelancer|specialist|expert|consultant|contractor|professional|operator|developer)s?\b(?!\s*(?:or|and|\/|,)\s+(?:an?\s+)?(?:small\s+|tiny\s+|boutique\s+)?(?:team|agenc|compan|studio))|\b(?:work(?:s|ing)?|someone|person)\s+solo\b/i,
   /\b(?:individual|one\s+person|person|freelancer|specialist|expert|someone|contractor|consultant|you)\b[^.!?\n]{0,30}?[\s,(]+(?:not|rather\s+than|instead\s+of)\s+a\s+team\b/i,
 ]
+// 24.5: "work out what's in the way and make the changes yourself". Not when the CLIENT is the one who will ("you can make
+// the changes yourself after the audit", "so we can implement it ourselves").
+const _DO_IT_YOURSELF_RE = /\b(?:make|do|implement|carry\s+out|apply|perform|execute|handle)\b(?:\s+[\w'’-]+){0,5}?\s+(?:yourself|yourselves|personally)\b/gi
+const _CLIENT_DOES_IT_RE = /\b(?:you\s+(?:can|may|could|might)|(?:i|we)\s+(?:can|will|could|may|want\s+to|would\s+like\s+to)|how\s+to|so\s+(?:that\s+)?(?:i|we)|teach\w*|show\s+(?:me|us))\b[^.!?\n]*$/i
+function _asksToDoItYourself(t) {
+  for (const m of t.matchAll(_DO_IT_YOURSELF_RE)) {
+    const before = t.slice(Math.max(0, m.index - 80), m.index).split(/[.!?\n]/).pop()
+    if (!_CLIENT_DOES_IT_RE.test(before)) return true
+  }
+  return false
+}
 /** 23.1: true when the posting says the work must be done by the applicant personally (an agency exclusion counts). */
 export function postingWantsSoloWorker(text) {
   const t = String(text || '').replace(/\*\*/g, '')
   // "an agency or team (not a solo freelancer)" asks for the opposite
   const own = t.replace(/\b(?:I\s+am|I['’]m|we\s+are|we['’]re)\s+an?\s+solo\b/gi, ' ').replace(/\b(?:do\s+not|don['’]?t)\s+(?:need|have)\s+to\s+do\b[^.!?\n]*/gi, ' ').replace(/\b(?:not|no|rather\s+than|instead\s+of)\s+(?:an?\s+)?solo\s+\w+/gi, ' ')
-  return !!postingExcludesAgencies(t) || _SOLO_RES.some(re => re.test(own))
+  return !!postingExcludesAgencies(t) || _SOLO_RES.some(re => re.test(own)) || _asksToDoItYourself(own)
 }
 // "involves the client's developer or team": the only posting where who does what is worth a clause
 const _CLIENT_TEAM_RE = /\b(?:our|my|your|the|an?|in[\s-]?house|existing|current)\s+(?:[\w-]+\s+){0,2}(?:developers?|devs?|dev\s+team|development\s+team|web\s+team|marketing\s+team|team|webmaster|designers?|content\s+writers?)\b/i
@@ -83,15 +94,22 @@ export function selfClaimUnasked(letter, postingText) {
   return postingWantsSoloWorker(postingText) ? [] : selfClaims(letter)
 }
 
+// 24.5 (record-only): "the changes are then made there" -- the work with nobody doing it
+const _AGENTLESS_RE = /\b(?:changes?|fix(?:es)?|corrections?|updates?|edits?|adjustments?|optimi[sz]ations?|improvements?|recommendations?|restructur\w+|implementation|the\s+work)\b[^.!?\n]{0,30}?\b(?:is|are|gets?|will\s+be|would\s+be|can\s+be)\s+(?:then\s+|also\s+|all\s+)?(?:made|implemented|applied|carried\s+out|done|handled|executed|performed|completed|fixed)\b(?!\s+by\b)/i
+/** 24.5 (record-only): the sentences that say work "is made / done" without saying who does it. */
+export function agentlessWork(letter) {
+  return _sents(letter).filter(s => _AGENTLESS_RE.test(s))
+}
+
 export const NEVER_NOT_AGENCY_RULE = `NEVER WRITE "not an agency", "I'm not an agency", "no agency" or "individual freelancer, not an agency" (owner, 2026-12-21): the profile shows an agency badge, so the client disproves it in one click. This holds even when the posting asks for a freelancer or says "no agencies".`
-export const SELF_CLAIM_RULE = `WHO DOES THE WORK (owner, 2026-12-17): never write that Artem does the work himself ("myself", "I do this work", "hands-on", "personally", "nothing is passed to a team") unless the per-posting note WHO DOES THE WORK ON THIS POSTING allows it. Say what gets done instead: "the account changes and fixes are made in the account; site fixes go to your developer as tickets". Past letters shown as examples may contain such lines: do not copy them.
+export const SELF_CLAIM_RULE = `WHO DOES THE WORK (owner, 2026-12-17): never write that Artem does the work himself ("myself", "I do this work", "hands-on", "personally", "nothing is passed to a team") unless the per-posting note WHO DOES THE WORK ON THIS POSTING allows it. Say what gets done in plain first person: "I make the changes in the account", "I fix the tags", "site fixes go to your developer as tickets". An ordinary "I" sentence about the work is always fine. Never a passive with nobody doing it ("the changes are made", "fixes are implemented"). Past letters shown as examples may contain such lines: do not copy them.
 ${NEVER_NOT_AGENCY_RULE}`
 /** 23.1 / 23.7: the per-posting note, sent with every letter prompt. */
 export function soloWorkerNote(postingText) {
   if (postingWantsSoloWorker(postingText)) {
-    return `WHO DOES THE WORK ON THIS POSTING: the client wants the work done by the person they hire. ONE short line in the whole letter may say how they work with Artem, never in the first two sentences, and true to this posting: "You'd work with me directly, and I make the changes in WordPress." or "I do the work myself; nothing is passed to a team." One of them, once. ${NEVER_NOT_AGENCY_RULE}`
+    return `WHO DOES THE WORK ON THIS POSTING: the client wants the work done by the person they hire. ONE short line in the whole letter may say how they work with Artem, never in the first two sentences, and true to this posting: "You'd work with me directly, and I make the changes in your account." or "I do the work myself; nothing is passed to a team." One of them, once. ${NEVER_NOT_AGENCY_RULE}`
   }
-  return `WHO DOES THE WORK ON THIS POSTING: the posting does not ask, so the letter says nothing about it: no "myself", "I do this work", "hands-on", "personally". Describe what gets done.${postingInvolvesClientTeam(postingText)
+  return `WHO DOES THE WORK ON THIS POSTING: the posting does not ask, so the letter says nothing about it: no "myself", "I do this work", "hands-on", "personally". Say what gets done in plain first person ("I make the changes in the account").${postingInvolvesClientTeam(postingText)
     ? ' The posting mentions the client\'s own developer or team, so one clause may say what goes to them ("site fixes go to your developer as tickets with the URLs"), without "myself".'
     : ' Do not split the work between Artem and a developer: the posting mentions no developer or team.'}`
 }

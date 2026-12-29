@@ -918,6 +918,8 @@ function JobDetail({
   const [bridgeReady, setBridgeReady] = useState(false)
   const [updatingBids, setUpdatingBids] = useState(false)
   const [bidsMsg, setBidsMsg] = useState('')
+  // Task 24.2: the analysis on screen, so the fit panel beside it sees the analyser's must_have_misses at once
+  const [shownAnalysis, setShownAnalysis] = useState(null)   // { jobId, analysis }
   // Snapshot of job.boost_bids_captured_at taken when "Update bids" is clicked.
   // Lets us confirm success by observing the timestamp advance (via the App-level
   // rapid-poll re-fetch) even if the extension's BIDS_UPDATED notification never
@@ -1546,13 +1548,14 @@ function JobDetail({
         <Divider />
 
         {/* ══ AI ANALYSIS ══════════════════════════════════════════════════ */}
-        <AIAnalysisColumn job={job} hasEnrichment={hasEnrichment} bridgeReady={bridgeReady} onEnrich={handleEnrich} />
+        <AIAnalysisColumn job={job} hasEnrichment={hasEnrichment} bridgeReady={bridgeReady} onEnrich={handleEnrich} onAnalysis={setShownAnalysis} />
 
         {/* ── DIVIDER 2 ── */}
         <Divider />
 
         {/* ══ PROPOSAL ═════════════════════════════════════════════════════ */}
         <ProposalColumn job={job} bridgeReady={bridgeReady} droppedFiles={droppedFiles}
+          analysis={shownAnalysis && shownAnalysis.jobId === job?.id ? shownAnalysis.analysis : null}
           ahrefsResult={ahrefsResult} websiteText={websiteText}
           digitBombArmed={digitBombArmed} digitBombCaseId={digitBombCaseId} setDigitBombArmed={setDigitBombArmed} />
       </div>
@@ -4987,8 +4990,9 @@ function Divider() {
 }
 
 // ── AI Analysis column ─────────────────────────────────────────────────────
-function AIAnalysisColumn({ job, hasEnrichment, bridgeReady, onEnrich }) {
+function AIAnalysisColumn({ job, hasEnrichment, bridgeReady, onEnrich, onAnalysis }) {
   const [analysis, setAnalysis] = useState(null)
+  useEffect(() => { onAnalysis?.({ jobId: job?.id, analysis }) }, [analysis, job?.id])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [similar, setSimilar] = useState(null)      // { positive_count, cold_count, results, total_matched }
@@ -6108,11 +6112,11 @@ function FitPanel({ job, warnings, overridden, onOverride, todaySpent, plannedBi
             <div key={w.code} data-testid={`fit-warning-${w.code}`}>
               <b style={{ color: '#f59e0b' }}>{w.title}</b>
               {w.items
-                ? <ul style={{ margin: '2px 0 0 16px', padding: 0 }}>{w.items.map((m) => <li key={m.code}>{m.item}: <i>"{m.evidence}"</i></li>)}</ul>
+                ? <ul style={{ margin: '2px 0 0 16px', padding: 0 }}>{w.items.map((m, i) => <li key={`${m.code}-${i}`}>{m.item}: <i>"{m.evidence}"</i></li>)}</ul>
                 : <span> {w.text}</span>}
             </div>
           ))}
-          {overridden
+          {warnings.every((w) => w.soft) ? null : overridden
             ? <span data-testid="fit-overridden" style={{ fontSize: 10.5, color: 'var(--text3)' }}>Writing anyway: recorded on the letter.</span>
             : <button data-testid="fit-write-anyway" onClick={onOverride} className="btn-secondary"
                 style={{ alignSelf: 'flex-start', paddingTop: 3, paddingBottom: 3, fontSize: 11 }}>Write anyway</button>}
@@ -6124,7 +6128,7 @@ function FitPanel({ job, warnings, overridden, onOverride, todaySpent, plannedBi
 
 function ProposalColumn({
   job, bridgeReady = false, droppedFiles = [], ahrefsResult = null, websiteText = null,
-  digitBombArmed = false, digitBombCaseId = '', setDigitBombArmed,
+  digitBombArmed = false, digitBombCaseId = '', setDigitBombArmed, analysis = null,
 }) {
   // Same enrichment check the JobDetail/AnalysisColumn use — gate cached
   // cover-letter output behind this so a stale proposal from a previous
@@ -6220,9 +6224,9 @@ function ProposalColumn({
     fetch('/connects/today').then(r => (r.ok ? r.json() : null)).then(d => { if (live && d) setConnectsToday(d) }).catch(() => {})
     return () => { live = false }
   }, [job?.id])
-  const _fitWarnings = useMemo(() => fitWarnings(job, { stats: fitStats, todaySpent: connectsToday?.spent, plannedBid }),
-    [job?.id, job?.proposals, job?.enriched_at, job?.description_full, job?.description_snippet, job?.hourly_rate_max, job?.geo_restriction, job?.connects_required, fitStats, connectsToday?.spent, plannedBid])
-  const _fitBlocked = _fitWarnings.length > 0 && !fitOverridden
+  const _fitWarnings = useMemo(() => fitWarnings(job, { stats: fitStats, todaySpent: connectsToday?.spent, plannedBid, analysis }),
+    [job?.id, job?.proposals, job?.enriched_at, job?.description_full, job?.description_snippet, job?.hourly_rate_max, job?.geo_restriction, job?.connects_required, fitStats, connectsToday?.spent, plannedBid, analysis])
+  const _fitBlocked = _fitWarnings.some((w) => !w.soft) && !fitOverridden   // 24.7: a soft warning blocks nothing
   const _fitMeta = () => {
     const codes = fitWarningCodes(_fitWarnings)
     return { fit_warnings: codes.length ? codes : null, fit_override: codes.length ? !!fitOverridden : null }

@@ -3317,3 +3317,29 @@ All detectors are **record-only**; only the deterministic strips named below cha
   sentence is the first check, never the brief restated (`openerRestatesBrief`).
 - **"Top Map Pack in 70+ cities" is retired**: replaced by the Golden State Trailers fact in the analyser and both KB scrubs. The live KB row
   (#467) is not edited.
+
+## 29. Audit rule, must-have experience, letter voice (Task 24, 2026-12-28)
+
+Branch `feature/audit-rule-must-have`. Owner's case: job 30226 ("you must have managed Google Ads for MULTIPLE therapists")
+came out APPLY 7/10 because the audit rule said an audit job is "always worth applying to".
+
+- **The audit rule changes the MONEY rules only.** On a $150 audit job the hourly floor does not apply and "short-term",
+  "part-time", "one-off" are neutral. Fit, proof, experience, competition and client risk count as on any job. The code
+  override lifts a low score only when the analyser's `lowered_by` says rate, budget or small scope and nothing else.
+  Audit jobs get the same competition ceiling as any job (`skipCeiling` is no longer passed).
+- **A mandatory past experience Artem cannot show caps the score at 4 and the verdict is SKIP** (`experienceMisses` in
+  `fitWarnings.js`, deterministic first; the analyser's `must_have_unmet` quote is used only when the quoted words occur in
+  the posting). Soft wording, general Google Ads / GA4 skills and niches the ledger covers never count. The letter is never
+  told to admit a missing case. Measured 2026-12-28: 103 of 3,178 jobs since 1 November (3%); 30 sampled, all right.
+- **Internal instructions never reach the red flags.** A mandatory flag is `{show, note}`: `note` goes into the prompt only,
+  `show` is the plain line the owner reads, and `stripInternalNotes` removes copied note text from the answer.
+- **The letter speaks as the person who does the work**: "I make the changes in the account". Passives with nobody doing the
+  work are recorded (`agentlessWork`). Self-claims ("myself", "personally") are still out unless asked; "make the changes
+  yourself" is an ask.
+- **Review AND changes made = FIX** (`postingAsksChanges`): one job, no audit product, no audit sample.
+- **A not-offered lane that is half the job** (`coreLaneNotOffered`, Meta today) gets one true thing about the client's
+  problem there, a soft fit warning that blocks nothing, and no score cap. The "I'd scope that side" clause is for small items.
+- **Plain words**: never "recorded call or form"; one detail only true of the client's business (`noClientDetail`, record-only).
+- **One page server.** The restart loop in `logs/frontend_watchdog.log` was not a second watchdog: stopping the preview
+  killed `npm.cmd` only, and the orphaned vite kept port 5180. The watchdog now stops the whole process tree, and exits
+  (with code 3, so `run_frontend_watchdog_forever.bat` stops too) when the port already answers as Falcon Scout.

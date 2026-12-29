@@ -80,12 +80,14 @@ const ROOT = path.join(__dirname, '..');
   // ── what the model is told ──────────────────────────────────────────────────
   assert(/NOT STATED/.test(testWeekRateLine(priceEvidence(j23642, 30))) && /do NOT deduct/.test(testWeekRateLine(priceEvidence(j23642, 30))), 'an unstated rate is described as unknown and not to be penalised');
   assert(testWeekRateLine(priceEvidence(j23132, 30)) === null, 'a stated rate keeps the existing rate line');
-  let flags = testWeekFlags(priceEvidence(j23642, 30));
+  let flags = testWeekFlags(priceEvidence(j23642, 30)).map((f) => f.note);
+  const shown = testWeekFlags(priceEvidence(j23642, 30)).map((f) => f.show);
+  assert(shown.length === 1 && /\$6\.56\/hr/.test(shown[0]) && !/CHEAP PAYER|SKIP|score/.test(shown[0]), 'Task 24.3: the shown line is plain; the order stays in the note');
   assert(flags.length === 1 && /CHEAP PAYER/.test(flags[0]) && /SKIP, score 2-3/.test(flags[0]) && /\$6\.56\/hr/.test(flags[0]) && /\$231K/.test(flags[0]) && /does NOT rescue/.test(flags[0]),
     'the owner\'s example: one flag, quotes $6.56/hr and $231K, SKIP 2-3, verified payment does not rescue it');
-  flags = testWeekFlags(priceEvidence(j23652, 30));
+  flags = testWeekFlags(priceEvidence(j23652, 30)).map((f) => f.note);
   assert(flags.length === 2 && /only \$315 spent/.test(flags[0]) && /NO deduction/.test(flags[0]) && /NOT STATED/.test(flags[1]), '#23652: noise average and neutral rate, no deduction');
-  flags = testWeekFlags(priceEvidence(j23015, 30));
+  flags = testWeekFlags(priceEvidence(j23015, 30)).map((f) => f.note);
   assert(flags.some((f) => /Payment NOT verified/.test(f) && /capped at MAYBE/.test(f)) && flags.some((f) => /NOT STATED/.test(f)), '#23015: unverified is capped at MAYBE and not a disqualifier');
   assert(testWeekFlags(priceEvidence({ ...base, hourly_rate_max: 60, avg_rate: 70, client_total_spent_detail: '$9K total spent' })).length === 0, 'a normal job gets no test-week flags');
   const block = testWeekPromptBlock('2026-11-17');
