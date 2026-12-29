@@ -12065,3 +12065,70 @@ Branch `feature/audit-rule-must-have` (not merged; owner's OK needed). Decisions
   had. It now receives the analysis shown next to it (`onAnalysis`). Any JobDetail change needs one look at the job page.
 - Proof on a DB copy, 8 AI calls: 30226 SKIP 3; 24553 APPLY 8; 28502 (50+) APPLY 7; 29996 ("a plus") APPLY 7; 30290 MAYBE 6,
   and both letters pitch no audit.
+
+
+## 2026-12-29: Task 25 stopped early (weekly limit), handoff
+
+## Report: Task 25. STOPPED EARLY (weekly limit). Handoff to the next instance.
+
+Written 2026-12-29 21:43 (Kyiv).
+
+### Status
+| Step | Status |
+|---|---|
+| 0: git push origin main | DONE (6996e3f..b6684b3, 0 ahead / 0 behind) |
+| 25.1 to 25.7 | NOT IMPLEMENTED. No source file edited, no test run, no AI call, no live DB write |
+| Proof runs | NOT DONE |
+
+Branch `feature/scan-and-scoring` was created from main (b6684b3). Its only commit is the WORKLOG.md copy of this handoff.
+Root working copy is on main. METRO_TASK.md untouched and unstaged. No decision needed from the owner.
+
+### Start here
+1. Read TASK_FOR_CLAUDE_CODE.md (the full task and its standing rules).
+2. Work in a git worktree, NOT in the root copy: the live page server rebuilds from the root's frontend/src about every 60 s.
+   - Root is on main and wt_main (another session's) also holds main, so switching root back to main may need `git switch --ignore-other-worktrees main`.
+   - `git worktree add <scratch>/wt25 feature/scan-and-scoring` (I removed mine).
+   - For node_modules I used a junction to the root's frontend/node_modules. Remove it with `cmd /c rmdir` BEFORE `git worktree remove`, or the real folder can be deleted.
+   - A worktree has no .env and no upwork_jobs.db. For scratch_check, copy .env in (never commit it) and pass `--db` with a DB copy kept outside the repo.
+3. Tests: `node tests/run_all.mjs` and `.venv\Scripts\python.exe tests/run_all.py` (use the root's .venv). A prior report names possible old Python failures: metro/test_metro_p11.py (dry-run step), test_room_evidence.py (in a worktree when an empty upwork_jobs.db appears), test_country_codes (live data).
+
+### Findings so far (investigation only)
+
+#### 25.1 score ceilings
+- frontend/src/lib/clientRisk.js: competitionSignal (line 53) and competitionFlags (74). Today 8/7/6/5, crowded 7, crowded+3 6. New 8/6/5/4, crowded 6, crowded+3 4.
+- applyClientRiskGuards (line 105) changes anything only when score > ceiling. Apply the verdict rule whenever the ceiling is <=6 (APPLY becomes MAYBE); <=4 becomes SKIP (the SKIP part is new code).
+- Tests to update: tests/client-risk.test.js lines 47-83 and 114; also check tests/task24-analyser.test.js.
+- Prompt text to match: frontend/src/lib/analyseJob.js lines 459-464. testWeekGuard (lib/priceEvidence.js ~155-185) runs after the risk guards: check it cannot lift a score above the ceiling.
+- Bug seen: the `Flag: "..."` lines in that prompt make the model copy note text into flags. Job 30568's stored flag reads "... -2 points, score at most 7". Remove those Flag instructions and strip such fragments.
+- Job 30568: interviewing 4, applicants "15 to 20", stored APPLY 7 (catch-up scan). No competition-ceiling event, so the raw model score was also 7: the model did not apply the -2.
+- Interviewing table (proposals since 2026-06-01, n=501; replied = first_reply_at or status replied/interviewing/hired). Sent/replied/rate:
+  0: 408/31/7.6%; 1-2: 59/6/10.2%; 3-4: 17/3/17.6%; 5-9: 4/1/25%; 10+: 4/2/50%; unknown: 9/9/100%.
+- Can the stored count include the owner? In principle yes (a later Enrich overwrites jobs.interviewing). In the data, 0 rows with a nonzero count were read after a reply, so the table without such rows is identical.
+- Count read before the send only, invites excluded: 0: 401/31/7.7%; 1-2: 58/5/8.6%; 3-4: 16/3/18.8%; 5-9: 3/0; 10+: 2/0; unknown: 8/8.
+- The task quotes 34 of 405 for 0 interviewing; I got 31 of 408 (reply definition may differ).
+
+#### 25.2 data age
+- Age = jobs.enriched_at, set by POST /enrich (api/main.py ~2625-2745), which also updates interviewing and proposals. Scan rows come from scanRow() in frontend/src/lib/catchUpScan.js.
+
+#### 25.3 progress window
+- State lives in createCatchUpStore (lib/catchUpScan.js); UI in components/CatchUpScan.jsx (the ✕ already leaves the scan running). Header chips are in App.jsx ~818-936; the panel is mounted at ~725.
+
+#### 25.4 Derma figure
+- JS: lib/caseLedger.js ~300-355 (_DERMA_MISQUOTE_RE, scrubStaleFacts, dermaMisquote). Python mirror: api/main.py ~3482-3545. Both match only 25,989.
+- Add 26,000 / 26k near Derma or 357; keep "25,989 ... in total" allowed (tests/fit-and-spend.test.js 38-43). New Python helper names must go in the WANT set of tests/test_letter_cleanup.py.
+- KB row #396 has TWO wrong phrases: "350→25,989 monthly users" and "357→26,000 monthly users (+1,861%)". Correct: organic search users 357 → 7,001 (+1,861%), Sep-Oct 2023 vs 2022. Run tools\backup_db.py first. Do not edit sent_proposal rows.
+
+#### 25.6 restart button
+- restart.log shows ONE successful run on each evening (25 Dec 58 s, 29 Dec 25 s). backend.log has one POST /admin/restart per evening. So the first press's POST never reached the backend (no 403/409 either).
+- Before each POST there are several GET /health?t= reads (the dialog's look()). Logs hold no clicks, so the cause at click level is UNPROVEN.
+- In components/RestartButton.jsx + lib/restart.js neither /health nor the POST has a timeout; the only verdict is at 120 s. Proposed: timeouts with a visible reason, try/catch in go(), a 60 s message with the reason while still polling, dialog buttons that do not shift when busy lines arrive, restart steps reported to backend.log. The new scan "leave page?" warning must not block the restart reload.
+
+#### 25.5 and 25.7 (located, not analysed in depth)
+- 25.5: fee text in components/JobDetail.jsx ~7600-7660; lib/lettersV2.js (record checks); lib/fitWarnings.js. Job 30612: budget "$2,500", interviewing 0, enriched 2026-12-29 19:05 UTC.
+- 25.7: JobDetail.jsx fetches /proposals?job_id= at ~6440; ConnectsChip (App.jsx ~1267) polls every 60 s and needs a refresh on send; API routes in main.py: GET/POST /proposals 4152/4386, POST /proposal-submitted 4498, /connects/today 6997. Proposal #542: job 30556, status "sent", submitted_at 2026-12-29 19:14:48 UTC (21:14 Kyiv), connects_bid 16.
+
+### Still owed by the task
+All of 25.1 to 25.7 with tests; DESIGN.md (new section 30) and WORKLOG.md; the proof list in the task; report; push of the branch. No merge without the owner's OK.
+
+### What I did NOT do
+Everything above from 25.1 on. No merge. Ports 27183/27184, the bridge, api/upwork_api.py and Scripts\ were not changed (logs only read).
