@@ -42,6 +42,7 @@ RESTART_LOG = Path(os.environ.get("FALCON_RESTART_LOG") or r"C:\Users\syzov\Scri
 TOKEN = secrets.token_urlsafe(32)
 BOOT_ID = uuid.uuid4().hex[:12]          # the page reloads only once /health reports a DIFFERENT boot id
 STARTED_AT = time.time()
+_restart = {"at": 0.0, "pid": None}      # the last restart this process started (Task 25.6)
 in_flight = {"claude": 0}               # /claude calls running now (letters, analyses, scan steps), for the dialog
 
 
@@ -101,7 +102,28 @@ def health_block(headers) -> dict | None:
     """What GET /health hands the page: the token and this process's boot id. None for a foreign origin."""
     if not origin_ok(headers):
         return None
-    return {"token": TOKEN, "boot_id": BOOT_ID, "restart_log": str(RESTART_LOG), "live": is_live()}
+    return {"token": TOKEN, "boot_id": BOOT_ID, "restart_log": str(RESTART_LOG), "live": is_live(), "restart_last": last_log_line()}
+
+
+def last_log_line(max_bytes: int = 4000) -> str:
+    """The last line of restart.log (read only), so the page can say WHY a restart did not finish. '' when unreadable."""
+    try:
+        with open(RESTART_LOG, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - max_bytes))
+            lines = [ln.strip() for ln in fh.read().decode("utf-8", "replace").splitlines() if ln.strip()]
+        return lines[-1][:300] if lines else ""
+    except OSError:
+        return ""
+
+
+def note_restart(pid) -> None:
+    _restart.update(at=time.time(), pid=pid)
+
+
+def recent_restart(within: float = 60.0):
+    """The helper's pid when this process already started a restart less than `within` seconds ago, else None."""
+    return _restart["pid"] if _restart["pid"] and time.time() - _restart["at"] < within else None
 
 
 def busy() -> dict:

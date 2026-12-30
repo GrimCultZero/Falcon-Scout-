@@ -93,8 +93,14 @@ r = client.post("/admin/restart", headers={"Origin": OWN, "X-Falcon-Admin-Token"
 check(r.status_code == 202 and len(spawned) == 1 and r.json()["helper_pid"] == 4242 and r.json()["boot_id"] == admin.BOOT_ID,
       f"valid (own page origin + token) -> 202, the helper spawned once ({r.status_code})")
 check("access-control-allow-origin" not in {k.lower() for k in r.headers}, "no CORS allow-origin header on the /admin answer")
+# Task 25.6: the page retries a request that got lost; a second one within a minute joins the first restart
+r = client.post("/admin/restart", headers={"Origin": OWN, "X-Falcon-Admin-Token": T})
+check(r.status_code == 202 and r.json().get("already") is True and r.json()["helper_pid"] == 4242 and len(spawned) == 1, "a second request within 60 s -> 202, the helper is NOT spawned twice")
+admin._restart.update(at=time.time() - 61)
+check(admin.recent_restart() is None, "after 60 s a new press starts a new restart")
 r = client.post("/admin/restart", headers={"Origin": "http://127.0.0.1:5180", "Sec-Fetch-Site": "same-origin", "X-Falcon-Admin-Token": T})
 check(r.status_code == 202 and len(spawned) == 2, "the 127.0.0.1:5180 spelling of the page works too")
+admin._restart.update(at=0.0, pid=None)
 r = client.post("/admin/restart", headers={"X-Falcon-Admin-Token": T})
 check(r.status_code == 202 and len(spawned) == 3, "a local tool with the token and no Origin -> 202 (the token is the gate)")
 os.environ["FALCON_BACKEND_PORT"] = "8001"

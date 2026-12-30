@@ -247,7 +247,9 @@ for f in [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef)]
     for n in ast.walk(f):
         if (isinstance(n, ast.Attribute) and n.attr in names) or (isinstance(n, ast.Name) and n.id in names):
             users.add(f.name)
-check(users <= {"record_proposal_submitted", "bid_signals_card", "style_variants_card", "_ensure_job_columns", "_fit_rows"}, f"in api/main.py only the submit handler, the two cards and the migration touch them (found: {sorted(users)})")
+check(users <= {"record_proposal_submitted", "bid_signals_card", "style_variants_card", "_ensure_job_columns", "_fit_rows",
+                "_serialize_proposal"},   # Task 25.7: connects_bid is shown on the "APPLIED" banner
+      f"in api/main.py only the submit handler, the two cards, the serializer and the migration touch them (found: {sorted(users)})")
 jd = (ROOT / "frontend" / "src" / "components" / "JobDetail.jsx").read_text(encoding="utf-8")
 check(not re.search(r"boost_ladder_json|applicants_band|connects_bid|client_spend_band|title_has_audit|/bid-signals|/style-variants", jd), "JobDetail.jsx (the generator) never reads the snapshot columns or the cards' endpoints")
 sys.path.insert(0, str(ROOT / "api"))

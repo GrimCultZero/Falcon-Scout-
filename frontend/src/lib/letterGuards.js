@@ -1003,7 +1003,7 @@ const _ONGOING_FEE_CTX_RE = /\b(?:ongoing|management|manage|managing|retainer|af
 const _FEE_FIGURE_RE = /\$\s?(\d[\d,]*(?:\.\d+)?)\s*(k)?(\s*[-–]\s*\$?\s?\d[\d,]*(?:\.\d+)?\s*k?)?(?:(\s*\/\s*(?:hr|hour|h)\b|\s+per\s+hour\b|\s+an\s+hour\b|\s+hourly\b)|(\s*\/\s*mo(?:nth)?\b|\s+per\s+month\b|\s+a\s+month\b|\s+monthly\b))/gi
 const _BUDGET_AFTER_RE = /^[^.\n]{0,22}\b(?:budgets?|ad\s+spend|in\s+spend|spend|in\s+ads?)\b/i
 const _BUDGET_BEFORE_RE = /\b(?:budgets?|spend(?:ing)?|spent|managed|from|revenue)\b[^.\n$]{0,28}$/i
-export function findOffStandardOngoingFee(letter, { postingText = '' } = {}) {
+export function findOffStandardOngoingFee(letter, { postingText = '', allowed = [] } = {}) {   // allowed: the figures of the owner's own audit price (Task 25.5)
   const t = String(letter || '')
   if (!/\b(?:google\s+ads|adwords|ppc|pmax|performance\s+max|search\s+campaigns?|shopping\s+(?:ads|campaigns?))\b/i.test(postingText)) return null
   if (!/\$(?:150|300)\b/.test(t) || !/\baudit\b/i.test(t)) return null   // 22.1: $150 since 2026-12-16
@@ -1016,7 +1016,7 @@ export function findOffStandardOngoingFee(letter, { postingText = '' } = {}) {
         if (_BUDGET_AFTER_RE.test(after) || _BUDGET_BEFORE_RE.test(before)) continue
         const n = parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1)
         // hourly: never; a range: never ("never a range"); otherwise the fixed figures
-        if (m[4] || m[3] || (n !== 550 && n !== 600 && n !== 700 && n !== 1050)) off.push(m[0].trim())   // 22.1: $550 = first month after the $150 audit
+        if (m[4] || m[3] || (n !== 550 && n !== 600 && n !== 700 && n !== 1050 && !allowed.includes(n))) off.push(m[0].trim())   // 22.1: $550 = first month after the $150 audit
       }
       if (off.length) return { sentence: s.trim(), figures: off }
     }

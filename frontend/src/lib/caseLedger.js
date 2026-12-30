@@ -309,7 +309,14 @@ export function scrubRetiredCases(text) {
 //   - the Google Ads audit: "$300" next to "audit" becomes "$150" (the credit stays; first month $550 after it)
 //   - FridgeFix: "booked jobs" / "qualified leads" in a sentence that names FridgeFix becomes "conversions"
 export const DERMA_REAL_USERS_LINE = '357 → 7,001 organic search users (Sep 19-Oct 20, 2022 vs Sep 18-Oct 19, 2023)'
-const _DERMA_MISQUOTE_RE = /(?:from\s+)?(?:about\s+|around\s+|roughly\s+|~\s*)?3[45]\d(?:\s*(?:\/\s*mo(?:nth)?|users?\s*\/\s*month|(?:organic\s+)?users?(?:\s+a\s+month)?))?\s*(?:→|->|–>|to)\s*(?:about\s+|around\s+)?25,?989(?:\s*\/\s*mo(?:nth)?|\s+(?:monthly\s+)?(?:organic\s+)?(?:users?|visitors?|visits)(?:\s*\/\s*month|\s+(?:a|per|each)\s+month|\s+monthly)?|\s+(?:a|per)\s+month|\s+monthly(?:\s+(?:organic\s+)?(?:users?|visitors?))?)?/gi
+const _DERMA_MISQUOTE_RE = /(?:from\s+)?(?:about\s+|around\s+|roughly\s+|~\s*)?3[45]\d(?:\s*(?:\/\s*mo(?:nth)?|users?\s*\/\s*month|(?:monthly\s+)?(?:organic\s+)?(?:users?|visitors?)(?:\s+a\s+month)?))?\s*(?:→|->|–>|to)\s*(?:about\s+|around\s+|roughly\s+|~\s*)?(?:25,?989|26,?000|26\s?k\b)(?:\s*\/\s*mo(?:nth)?|\s+(?:monthly\s+)?(?:organic\s+)?(?:users?|visitors?|visits)(?:\s*\/\s*month|\s+(?:a|per|each)\s+month|\s+monthly)?|\s+(?:a|per)\s+month|\s+monthly(?:\s+(?:organic\s+)?(?:users?|visitors?))?)?/gi
+// Task 25.4: the rounded copy (KB #396, sent letters #546 / #576 / #877). Without the 357 it is corrected only in a sentence
+// that names Derma: "$26K spent" and another client's 26,000 users stay.
+export const DERMA_REAL_USERS_SHORT = '7,001 organic search users'
+const _DERMA_ROUNDED_RE = /(?<![$€£\d.,])(?:about\s+|around\s+|roughly\s+|~\s*)?(?:26,?000|26\s?k)\b(?:\s*\/\s*mo(?:nth)?\b|\s+(?:monthly\s+)?(?:organic\s+)?(?:search\s+)?(?:users?|visitors?|visits)\b(?:\s*\/\s*month\b|\s+(?:a|per|each)\s+month\b|\s+monthly\b)?|\s+(?:a|per)\s+month\b)/gi
+// Whole sentences first, the name inside each one after: "[^.]*derma" on a long text without full stops takes minutes.
+const _scrubDermaRounded = (t) => (/\bderma\b/i.test(t)
+  ? t.replace(/(?:[^.!?\n]|\.(?=\S))+/g, s => (/\bderma\b/i.test(s) ? s.replace(_DERMA_ROUNDED_RE, DERMA_REAL_USERS_SHORT) : s)) : t)
 const _CHRONO_STALE_RES = [
   /^[ \t]*[-*•][ \t]*(?:conversions\s+generated|clicks|monthly\s+ad\s+spend)[ \t]*:[ \t]*(?:4,?690|9,?210|€\s?4[.,]?83\d?k?)[^\n]*\n?/gim,
   /,?\s*4[.,]?69k?\s*(?:k\s+)?conversions\s+from\s+9[.,]?21k?\s*(?:k\s+)?clicks(?:\s+on\s+(?:EUR|€)\s?4[.,]?83\s?k\s+monthly(?:\s+ad)?\s+spend)?(?:\s*\(Feb(?:ruary)?\s+2025\))?/gi,
@@ -328,21 +335,26 @@ export function scrubStaleFacts(text) {
   let t = scrubRetiredCases(text)
   if (!t) return t
   t = t.replace(_DERMA_MISQUOTE_RE, DERMA_REAL_USERS_LINE)
+  t = _scrubDermaRounded(t)   // 25.4
   for (const re of _CHRONO_STALE_RES) t = t.replace(re, '')
   t = t.replace(_AUDIT300_RE, '$150')
   for (const re of _MAP_PACK_CLAIM_RES) t = t.replace(re, GST_LOCAL_FACT)   // 23.8
-  t = t.replace(/[^.!?\n]*\bfridge\s*fix\b[^.!?\n]*/gi,
-    s => s.replace(/\bbooked\s+jobs\b/gi, 'conversions').replace(/\bbooked\s+job\b/gi, 'conversion')
+  if (!/\bfridge\s*fix\b/i.test(t)) return t
+  t = t.replace(/[^.!?\n]+/g,                                // sentence by sentence, for the same reason as the Derma scrub
+    s => !/\bfridge\s*fix\b/i.test(s) ? s : s.replace(/\bbooked\s+jobs\b/gi, 'conversions').replace(/\bbooked\s+job\b/gi, 'conversion')
       .replace(/\bqualified\s+leads\b/gi, 'conversions').replace(/\bqualified\s+lead\b/gi, 'conversion'))
   return t
 }
 
-/** 22.5 (record-only): a letter quoting Derma's 25,989 as a monthly figure or next to 357. */
+/** 22.5 (record-only): a letter quoting Derma's 25,989 as a monthly figure or next to 357; 25.4: 26,000 / 26k next to Derma or 357. */
 export function dermaMisquote(letter) {
   const t = String(letter || '')
   for (const m of t.matchAll(/25,?989/g)) {
     const win = t.slice(Math.max(0, m.index - 90), m.index + 60)
     if (/\b(?:month|monthly|\/mo)\b/i.test(t.slice(m.index, m.index + 45)) || /\b3[45]\d\b/.test(win)) return true
+  }
+  for (const m of t.matchAll(/(?<![$€£\d.,])(?:26,?000|26\s?k)\b/gi)) {
+    if (/\b357\b|\bderma\b/i.test(t.slice(Math.max(0, m.index - 120), m.index + 60))) return true
   }
   return false
 }

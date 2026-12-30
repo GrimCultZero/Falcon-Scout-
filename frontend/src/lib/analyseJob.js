@@ -455,13 +455,13 @@ FLAT-RATE / FIXED-PRICE EXCEPTION: When the job is fixed-price (flat budget, not
 
 INTERVIEWING-COUNT SIGNAL (mandatory — most-missed shortlist-saturation flag):
 The "interviewing" count is the number of candidates the client is ALREADY in active interview conversations with. It is the single strongest leading indicator that the funnel is closing. Entering the funnel late, after the client has shortlisted multiple candidates, rarely converts even with strong fit.
-Owner, 2026-11-24: a job scored 8/10 with the client already interviewing 3 people was too generous. The deductions are now steeper, and the score also has a CEILING that code enforces after you answer:
-- If interviewing is 1 or 2: subtract 1 point, score AT MOST 8. Flag: "Client already interviewing N candidate(s) — someone is already ahead of you".
-- If interviewing >= 3 but < 5: subtract 2 points, score AT MOST 7. Flag: "Client already interviewing N candidates — funnel is filling".
-- If interviewing >= 5 but < 10: subtract 3 points, score AT MOST 6 AND cap verdict at MAYBE (never APPLY). Flag: "Client already interviewing N candidates — funnel heavily shortlisted; entering this late is uphill".
-- If interviewing >= 10: subtract 4 points, score AT MOST 5 AND cap verdict at MAYBE (never APPLY). Flag: "Client already interviewing N candidates — shortlist is closing; entering this late rarely converts even with strong fit. Strongly consider SKIP unless fit is exceptional and budget alignment is provable".
+A shortlist or a crowd is never APPLY (owner, 2026-12-29). The deductions below also carry a CEILING that code enforces after you answer. The pre-check already wrote the red-flag line for this (see MANDATORY FLAGS): use that line, never write points or ceilings into any text:
+- If interviewing is 1 or 2: subtract 1 point, score AT MOST 8.
+- If interviewing is 3 or 4: subtract 2 points, score AT MOST 6, verdict at most MAYBE.
+- If interviewing is 5 to 9: subtract 3 points, score AT MOST 5, verdict at most MAYBE.
+- If interviewing is 10 or more: subtract 4 points, score AT MOST 4, verdict SKIP.
 - If interviewing is 0 or absent: no penalty.
-CROWDED POOL: an applicants band of "50+" subtracts 1 point and caps the score at 7 (our own reply rate is about 2% at 50+ applicants against about 20% at 20-49). Pools below 50 are NOT penalised for applicant count (see COMPETITIVE POSITIONING). 50+ applicants together with 3 or more interviewing caps the score at 6 (MAYBE).
+CROWDED POOL: an applicants band of "50+" subtracts 1 point and caps the score at 6, verdict at most MAYBE (our own reply rate is about 2% at 50+ applicants against about 20% at 20-49). Pools below 50 are NOT penalised for applicant count (see COMPETITIVE POSITIONING). 50+ applicants together with 3 or more interviewing caps the score at 4 (SKIP).
 
 CONNECTS COST — IGNORE (mandatory): Do NOT factor the "connects required" number into the score or verdict, and do NOT flag it. Artem boosts every proposal, so connect cost has no bearing on his decision. Even a very high connect requirement is irrelevant — never deduct points for it or mention it as a concern.
 CRITICAL — connects required is NOT a competition signal: the "connects required" number is a flat ENTRY PRICE Upwork sets, NOT a measure of how contested the job is. NEVER describe connects as a "competitive auction", "premium auction", "high competition", or infer demand/competition from it. Competition is read ONLY from (a) the applicant count and (b) the BOOST COMPETITION bids below. A high connects-required number with few applicants and low boost bids is an UNCONTESTED job — do not call it competitive. Conflating connect cost with auction/competition is a specific error to avoid.
@@ -623,9 +623,19 @@ function _copiesNote(text, item) {
 const _ADMIT_ADVICE_RE = /\b(?:state|say|admit|mention|acknowledge|disclose|tell\s+(?:them|the\s+client)|be\s+(?:honest|upfront|transparent|open|clear)\s+(?:about|that))\b[^.!?]{0,80}\b(?:there\s+is\s+no\b|no\s+(?:[\w-]+\s+){0,3}(?:case|experience|background|proof|example)|(?:he|artem|you)\s+(?:has|have)\s+(?:no|not)\b|(?:does\s+not|doesn['’]t|do\s+not|don['’]t)\s+have\b|the\s+(?:gap|lack)\b)/i
 
 /** Task 24.3 / 24.2: removes a copied internal NOTE (a flag becomes its SHOW line) and any sentence advising to admit a gap. */
+// Task 25.1 (job 30568): "..., funnel is filling: -2 points, score at most 7" is the scoring instruction, not a red flag.
+const _POINTS_NOTE = '(?:[-\\u2212\\u2013]\\s?\\d(?:\\.\\d)?\\s+points?|score\\s+(?:is\\s+)?(?:at\\s+most|capped\\s+at|max(?:imum)?(?:\\s+of)?)\\s+\\d+(?:\\s*\\/\\s*10)?|cap(?:s|ped)?\\s+(?:the\\s+)?verdict\\s+at\\s+\\w+|verdict\\s+(?:at\\s+most\\s+)?(?:MAYBE|SKIP))'
+const _POINTS_NOTE_RE = new RegExp(`\\s*(?:\\(\\s*${_POINTS_NOTE}(?:\\s*[,;]\\s*(?:and\\s+)?${_POINTS_NOTE})*\\s*\\)|[:;,\\u2013\\u2014-]*\\s*${_POINTS_NOTE}(?:\\s*[,;]\\s*(?:and\\s+)?${_POINTS_NOTE})*)(?=\\s*(?:[.;,)]|$))`, 'gi')
+export function stripPointsNote(text) {
+  const s = String(text == null ? '' : text)
+  const t = s.replace(_POINTS_NOTE_RE, '')
+  if (t === s) return s
+  return t.replace(/\s+([.,;])/g, '$1').replace(/[\s:;,\u2013\u2014-]+$/, '').trim()
+}
+
 export function stripInternalNotes(parsed, items = []) {
   if (!parsed || typeof parsed !== 'object') return parsed
-  const clean = (text) => String(text).split(/(?<=[.!?])\s+/).filter((s) => !_ADMIT_ADVICE_RE.test(s)).join(' ').trim()
+  const clean = (text) => stripPointsNote(text).split(/(?<=[.!?])\s+/).filter((s) => !_ADMIT_ADVICE_RE.test(s)).join(' ').trim()
   const list = (arr) => (Array.isArray(arr) ? arr : [])
   const flags = []
   for (const f of list(parsed.flags)) {
@@ -637,7 +647,7 @@ export function stripInternalNotes(parsed, items = []) {
   const key_points = list(parsed.key_points).filter((k) => {
     const t = k && typeof k === 'object' ? k.text : k
     return !items.some((i) => _copiesNote(t, i)) && !_ADMIT_ADVICE_RE.test(String(t))
-  })
+  }).map((k) => (k && typeof k === 'object' ? { ...k, text: stripPointsNote(k.text) } : stripPointsNote(k)))
   const summary = String(parsed.summary || '').split(/(?<=[.!?])\s+/).filter((s) => !items.some((i) => _copiesNote(s, i)) && !_ADMIT_ADVICE_RE.test(s)).join(' ')
   return { ...parsed, flags, reasons, key_points, summary }
 }

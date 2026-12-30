@@ -48,28 +48,28 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   assert(sig({ interviewing: 0, proposals: '5 to 10' }) === null, 'nothing interviewing, small pool: no ceiling')
   assert(sig({ interviewing: 1, proposals: '5 to 10' }) === 8, '1 interviewing: score at most 8 (a point off)')
   assert(sig({ interviewing: 2, proposals: '10 to 15' }) === 8, '2 interviewing: score at most 8')
-  assert(sig({ interviewing: 3, proposals: '5 to 10' }) === 7, '3 interviewing: score at most 7 (the reported 8/10 case)')
-  assert(sig({ interviewing: 4 }) === 7, '4 interviewing: at most 7')
-  assert(sig({ interviewing: 5 }) === 6, '5 interviewing: at most 6')
-  assert(sig({ interviewing: 9 }) === 6, '9 interviewing: at most 6')
-  assert(sig({ interviewing: 10 }) === 5, '10 interviewing: at most 5')
+  assert(sig({ interviewing: 3, proposals: '5 to 10' }) === 6, '3 interviewing: score at most 6 (25.1)')
+  assert(sig({ interviewing: 4, proposals: '15 to 20' }) === 6, '4 interviewing: at most 6 (job 30568)')
+  assert(sig({ interviewing: 5 }) === 5, '5 interviewing: at most 5')
+  assert(sig({ interviewing: 9 }) === 5, '9 interviewing: at most 5')
+  assert(sig({ interviewing: 10 }) === 4, '10 interviewing: at most 4')
   assert(sig({ interviewing: 0, proposals: '20 to 50' }) === null, '20-50 applicants: NOT penalised')
-  assert(sig({ interviewing: 0, proposals: '50+' }) === 7, '50+ applicants: at most 7')
-  assert(sig({ interviewing: 3, proposals: '50+' }) === 6, '50+ applicants AND 3 interviewing: at most 6')
-  assert(sig({ interviewing: 10, proposals: '50+' }) === 5, 'the lowest ceiling wins')
-  assert(competitionFlags({ interviewing: 3 }).some(f => /-2 points, score at most 7/.test(f.note) && !/points|score/.test(f.show)), '3 interviewing: the note states -2 and the ceiling, the shown line does not')
+  assert(sig({ interviewing: 0, proposals: '50+' }) === 6, '50+ applicants: at most 6')
+  assert(sig({ interviewing: 3, proposals: '50+' }) === 4, '50+ applicants AND 3 interviewing: at most 4')
+  assert(sig({ interviewing: 2, proposals: '50+' }) === 6, 'the lowest ceiling wins')
+  assert(competitionFlags({ interviewing: 3 }).some(f => /-2 points, score at most 6/.test(f.note) && !/points|score/.test(f.show)), '3 interviewing: the note states -2 and the ceiling, the shown line does not')
   assert(competitionFlags({ interviewing: 1 }).length === 1 && /-1 point, score at most 8/.test(competitionFlags({ interviewing: 1 })[0].note), '1 interviewing: a flag that states -1 and the ceiling')
   assert(competitionFlags({ interviewing: 0, proposals: '5 to 10' }).length === 0, 'no signal, no flags')
 
   // ── the guard: enforce in code ─────────────────────────────────────────────
   const base = { verdict: 'APPLY', score: 8, summary: 's', reasons: ['r'], flags: [] }
   let r = applyClientRiskGuards(base, { interviewing: 3, proposals: '5 to 10', payment_verified: true })
-  assert(r.parsed.score === 7 && r.parsed.verdict === 'APPLY', '8/10 with 3 interviewing -> 7/10, still APPLY')
-  assert(r.parsed.flags.some(f => /Score capped at 7/.test(f)) && r.events.includes('competition-ceiling'), '...with a visible flag and a telemetry event')
+  assert(r.parsed.score === 6 && r.parsed.verdict === 'MAYBE', '8/10 with 3 interviewing -> 6/10 MAYBE, never APPLY')
+  assert(r.parsed.flags.some(f => /Score capped at 6/.test(f)) && r.events.includes('competition-ceiling'), '...with a visible flag and a telemetry event')
   r = applyClientRiskGuards(base, { interviewing: 5, payment_verified: true })
-  assert(r.parsed.score === 6 && r.parsed.verdict === 'MAYBE', '8/10 with 5 interviewing -> 6/10 and MAYBE, never APPLY')
+  assert(r.parsed.score === 5 && r.parsed.verdict === 'MAYBE', '8/10 with 5 interviewing -> 5/10 and MAYBE, never APPLY')
   r = applyClientRiskGuards({ ...base, score: 9 }, { interviewing: 12, payment_verified: true })
-  assert(r.parsed.score === 5 && r.parsed.verdict === 'MAYBE', '9/10 with 12 interviewing -> 5/10 MAYBE')
+  assert(r.parsed.score === 4 && r.parsed.verdict === 'SKIP', '9/10 with 12 interviewing -> 4/10 SKIP')
   r = applyClientRiskGuards({ ...base, score: 10 }, { interviewing: 1, payment_verified: true })
   assert(r.parsed.score === 8 && r.parsed.verdict === 'APPLY', '10/10 with someone already interviewing -> 8/10, still APPLY')
   r = applyClientRiskGuards({ ...base, score: 9 }, { interviewing: 2, payment_verified: true })
@@ -92,6 +92,31 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   r = applyClientRiskGuards(null, {})
   assert(r.parsed === null, 'null answer passes through')
 
+  // 25.1: the verdict follows the ceiling even when the score is already at or under it; the flags and the ceiling agree
+  r = applyClientRiskGuards({ ...base, score: 6 }, { interviewing: 4, proposals: '15 to 20', payment_verified: true })
+  assert(r.parsed.score === 6 && r.parsed.verdict === 'MAYBE' && r.events.includes('competition-verdict'), '25.1: APPLY 6 with 4 interviewing -> MAYBE 6')
+  r = applyClientRiskGuards({ ...base, score: 4, verdict: 'MAYBE' }, { interviewing: 3, proposals: '50+', payment_verified: true })
+  assert(r.parsed.score === 4 && r.parsed.verdict === 'SKIP', '25.1: a ceiling of 4 is a SKIP, not a MAYBE')
+  r = applyClientRiskGuards({ ...base, score: 7 }, { interviewing: 0, proposals: '50+', payment_verified: true })
+  assert(r.parsed.score === 6 && r.parsed.verdict === 'MAYBE', '25.1: APPLY 7 in a 50+ pool -> MAYBE 6')
+  for (const [n, pool] of [[1, '5 to 10'], [2, '50+'], [3, '5 to 10'], [4, '50+'], [5, null], [9, '20 to 50'], [10, null], [0, '50+']]) {
+    const j = { interviewing: n, proposals: pool }
+    const nums = competitionFlags(j).map(f => Number((f.note.match(/score at most (\d+)/) || [])[1])).filter(Number.isFinite)
+    assert(Math.min(...nums) === sig(j), `25.1: competitionFlags and competitionSignal agree for ${JSON.stringify(j)} (${sig(j)})`)
+  }
+
+  // ── 25.2: the current ceiling on a stored score, no AI call ────────────────
+  const stored = { verdict: 'APPLY', score: 7, summary: 's', flags: ['f'], ran_at: 'then' }
+  let c = m.recapScore(stored, { interviewing: 4, proposals: '15 to 20' })
+  assert(c && c.score === 6 && c.verdict === 'MAYBE' && c.ran_at === 'then' && stored.score === 7, '25.2: 7 with 4 interviewing -> 6 MAYBE; the stored object is not mutated')
+  assert(m.recapText(c.recap) === 'was 7, now 6: 4 candidates interviewing', `25.2: the owner's line: "${m.recapText(c.recap)}"`)
+  assert(m.recapScore(c, { interviewing: 4, proposals: '15 to 20' }) === null, '25.2: applied once, then nothing more changes')
+  const c2 = m.recapScore(c, { interviewing: 4, proposals: '50+' })
+  assert(c2.score === 4 && c2.verdict === 'SKIP' && m.recapText(c2.recap) === 'was 7, now 4: 4 candidates interviewing, 50+ applicants', '25.2: a second refresh lowers it again and still says "was 7"')
+  assert(m.recapScore({ ...stored, score: 5, verdict: 'MAYBE' }, { interviewing: 4 }) === null && m.recapScore(c2, { interviewing: 0, proposals: '5 to 10' }) === null, '25.2: never raises a score')
+  assert(m.recapText(m.recapScore({ ...stored, score: 6 }, { interviewing: 3 }).recap) === 'was APPLY 6, now MAYBE 6: 3 candidates interviewing', '25.2: when only the verdict moves, the line says so')
+  assert(m.recapScore(null, { interviewing: 4 }) === null && m.recapScore({ verdict: 'APPLY' }, { interviewing: 4 }) === null, '25.2: no stored score, nothing to do')
+
   // ── key points ─────────────────────────────────────────────────────────────
   const kp = cleanKeyPoints([{ text: 'Interviewing 3 already', tone: 'bad' }, 'plain string', { text: '' }, { text: 'x'.repeat(300), tone: 'nonsense' }, { text: 'd' }, { text: 'e' }])
   assert(kp.length === 4, 'at most 4 key points, blanks dropped')
@@ -112,6 +137,9 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   assert(!/Payment NOT verified AND client has under 5 reviews/.test(src), 'the old hard-disqualifier wording is gone from the prompt')
   has(/Payment NOT verified AND the client is in a HIGH-RISK country \(\$\{highRiskCountriesLabel\(\)\}\)/, 'the prompt states the country-based rule from the shared list')
   has(/If interviewing is 1 or 2: subtract 1 point, score AT MOST 8/, 'the prompt deducts a point for 1-2 interviewing')
+  has(/If interviewing is 3 or 4: subtract 2 points, score AT MOST 6, verdict at most MAYBE/, '25.1: the prompt states the new ceiling for 3-4')
+  has(/caps the score at 6, verdict at most MAYBE \(our own/, '25.1: the prompt states the new ceiling for 50+')
+  assert(!/funnel is filling"\.|Flag: "Client already interviewing/.test(src), '25.1: the prompt no longer dictates flag lines the model copied points into')
   has(/"key_points":\[/, 'the output schema asks for key_points')
   has(/data-testid="key-points"/, 'the key points are rendered')
 

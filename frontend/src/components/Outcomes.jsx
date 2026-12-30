@@ -609,6 +609,25 @@ export default function Outcomes({ active = false }) {
   }, [filter])
 
   useEffect(() => { fetchProposals() }, [fetchProposals])
+
+  // Task 25.7: the "APPLIED" banner on a job opens that proposal's row here: every filter off, the row open and in view.
+  const [goToId, setGoToId] = useState(null)
+  useEffect(() => {
+    const go = (e) => {
+      const id = e.detail && e.detail.proposalId
+      if (id == null) return
+      setFilter('all'); setExpandedId(id); setGoToId(id); fetchProposals()
+    }
+    window.addEventListener('falcon:open-outcome', go)
+    return () => window.removeEventListener('falcon:open-outcome', go)
+  }, [fetchProposals])
+  useEffect(() => {
+    if (goToId == null) return
+    const el = document.getElementById(`outcome-row-${goToId}`)
+    if (!el) return
+    setGoToId(null)
+    setTimeout(() => el.scrollIntoView({ block: 'start' }), 60)
+  }, [goToId, proposals])
   // Re-fetch whenever the Outcomes tab becomes visible (captures happen while on other tabs)
   const prevActive = useRef(false)
   useEffect(() => {
@@ -965,7 +984,7 @@ export default function Outcomes({ active = false }) {
           const dirty = !isKb && hasUnsavedEdits(p)
           const msg = rowMsg[p.id]
           return (
-            <div key={p.id} style={{ borderBottom: '1px solid var(--border)', background: expanded ? 'var(--bg2)' : 'transparent' }}>
+            <div key={p.id} id={`outcome-row-${p.id}`} style={{ borderBottom: '1px solid var(--border)', background: expanded ? 'var(--bg2)' : 'transparent' }}>
               {/* Row header */}
               <div
                 onClick={() => setExpandedId(expanded ? null : p.id)}

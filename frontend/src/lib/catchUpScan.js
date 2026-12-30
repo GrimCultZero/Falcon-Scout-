@@ -15,7 +15,8 @@
 // This file has no React in it: components/CatchUpScan.jsx is the thin UI over createCatchUpStore().
 import { runJobAnalysis, analysisSaveBody } from './analyseJob.js'
 import { applicantsBand, parseTs } from './bidSignals.js'
-import { applicantsLowerBound } from './clientRisk.js'
+import { applicantsLowerBound, recapText } from './clientRisk.js'
+import { isApplied } from './appliedState.js'
 
 export const CATCH_UP_SOURCE = 'catch_up_scan'
 export const SCAN_KINDS = {
@@ -188,10 +189,110 @@ export function scanRow(job, analysis, { origin = 'scan', seconds = null } = {})
     applicants: band,
     applicantsLow: applicantsLowerBound(job && job.proposals),
     crowded: band === '50+',
+    // Task 25.2: what the score was based on, and when it was read (the extension's read, else the feed's capture)
+    interviewing: job.interviewing ?? null,
+    readAt: job.enriched_at || job.captured_at || null,
+    recap: (analysis && analysis.recap && recapText(analysis.recap)) || null,
+    applied: isApplied(job.proposal_status),
     postedAt: job.posted_date || job.captured_at || null,
     origin,
     seconds,
   }
+}
+
+// ── competition on the row (25.2) ─────────────────────────────────────────────
+export const STALE_READ_MS = 2 * 3600000
+
+/** "just now" / "35 min" / "1 h 35 min" / "3 days" (no "ago"). '' when the time is unknown. */
+export function readAgeText(readAt, now = Date.now()) {
+  const t = parseTs(readAt)
+  if (Number.isNaN(t)) return ''
+  const min = Math.max(0, Math.floor((now - t) / 60000))
+  if (min < 1) return 'just now'
+  if (min < 60) return `${min} min`
+  if (min < 48 * 60) return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`
+  return `${Math.floor(min / 1440)} days`
+}
+
+/** "interviewing 4, applicants 15 to 20, read 1 h 35 min ago"; older than 2 h adds "(may be out of date)". */
+export function competitionLine(row, now = Date.now()) {
+  const age = readAgeText(row && row.readAt, now)
+  const t = parseTs(row && row.readAt)
+  const stale = !Number.isNaN(t) && now - t > STALE_READ_MS
+  return { stale, text: [`interviewing ${row && row.interviewing != null ? row.interviewing : 'unknown'}`,
+    `applicants ${(row && row.applicants) || 'unknown'}`,
+    age ? `read ${age}${age === 'just now' ? '' : ' ago'}` : 'read time unknown'].join(', ') + (stale ? ' (may be out of date)' : '') }
+}
+
+// ── progress and endings (25.3) ───────────────────────────────────────────────
+
+/** "40 s" / "4 min 10 s" / "1 h 5 min": the ticking clocks. */
+export function clockText(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0))
+  if (s < 60) return `${s} s`
+  if (s < 3600) return `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`
+  return `${Math.floor(s / 3600)} h${Math.floor((s % 3600) / 60) ? ` ${Math.floor((s % 3600) / 60)} min` : ''}`
+}
+
+/** Everything the progress bar shows. The average is this run's own once a job is scored, before that the average the
+ *  confirmation used. `slow`: the current job has run for more than 3 times the average. */
+export function scanProgress(scan, now = Date.now()) {
+  if (!scan) return null
+  const total = scan.total || 0
+  const done = Math.min(scan.done || 0, total)
+  const live = scan.phase === 'running' || scan.phase === 'stopping'
+  const times = (scan.timings || []).filter(t => t.run === scan.runStartedAt || t.run == null).map(t => Number(t.seconds)).filter(n => n > 0)
+  const avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : Number(scan.avgBefore) > 0 ? Number(scan.avgBefore) : FALLBACK_SECONDS_PER_JOB
+  const cur = live && scan.current && scan.current.startedAt ? Math.max(0, (now - scan.current.startedAt) / 1000) : null
+  const n = live ? Math.min(done + 1, total) : done
+  const jobsLeft = scan.phase === 'stopping' ? (scan.current ? 1 : 0) : total - done
+  return {
+    n, done, total, live, avg,
+    pct: total ? Math.round((done / total) * 100) : 0,
+    currentSeconds: cur,
+    leftSeconds: live && jobsLeft > 0 ? Math.max(0, avg * jobsLeft - Math.min(cur || 0, avg)) : 0,
+    slow: cur != null && cur > 3 * avg,
+    waitingFor: (live && scan.waitingFor) || null,
+  }
+}
+
+/** Why a scan ended on an error, in the owner's words. code: login | limit | bridge | backend | reload | other. */
+export function scanErrorReason(message) {
+  const m = String(message || '').replace(/^Stopped at job \d+ of \d+ \("[\s\S]*?"\): /, '')   // the job's title is not the reason
+  if (/page was (?:reloaded|closed)/i.test(m)) return { code: 'reload', reason: 'the page was reloaded or closed', fix: '' }
+  if (/login expired|\/login|not logged in|sign[-\s]?in expired|oauth|authentication|invalid api key|api key error/i.test(m)) {
+    return { code: 'login', reason: 'the Claude sign-in expired', fix: 'Open a terminal, run claude, type /login, then press "Score next".' }
+  }
+  if (/usage limit|rate limit|limit reached|hit your limit|quota|credits? (?:balance|exhausted)|out of credits/i.test(m)) {
+    return { code: 'limit', reason: 'the Claude usage limit was reached', fix: 'Press "Score next" after the limit resets.' }
+  }
+  if (/bridge/i.test(m)) return { code: 'bridge', reason: 'the CLI bridge is down or not answering', fix: 'Check the CLI bridge window, then press "Score next".' }
+  if (/failed to fetch|networkerror|load failed|HTTP 50[0234]|API error 50[0234]|did not answer/i.test(m)) {
+    return { code: 'backend', reason: 'the Falcon Scout backend did not answer', fix: 'Check that the backend is running, then press "Score next".' }
+  }
+  return { code: 'other', reason: 'an error', fix: '' }
+}
+
+/** The ending: {tone:'ok'|'stopped'|'error', title, detail}, or null while the scan runs. */
+export function scanEnding(scan) {
+  if (!scan || scan.phase === 'running' || scan.phase === 'stopping') return null
+  const top = rankResults(scan.rows).top.length
+  const jobs = `${top} job${top === 1 ? '' : 's'} at ${MIN_TOP_SCORE}+`
+  const count = `${scan.done} of ${scan.total}`
+  if (scan.phase === 'done') return { tone: 'ok', title: `Scan finished: ${count} scored or checked, ${jobs}.`, detail: '' }
+  const why = scan.error ? scanErrorReason(scan.error) : null
+  if (scan.phase === 'stopped' && !scan.error) return { tone: 'stopped', title: `Stopped by you after ${count}. ${jobs}.`, detail: 'Every score so far is kept.' }
+  return { tone: 'error', title: `Stopped by an error after ${count}: ${why.reason}. ${jobs}.`, detail: [why.fix, scan.error].filter(Boolean).join(' ') }
+}
+
+/** The header chip: "Scan 5/34" while running, "Scan done: 6 jobs at 5+" at the end. */
+export function scanChipText(scan) {
+  if (!scan) return ''
+  const p = scanProgress(scan)
+  if (p.live) return `Scan ${p.n}/${p.total}${scan.phase === 'stopping' ? ' (stopping)' : ''}`
+  const top = rankResults(scan.rows).top.length
+  const jobs = `${top} job${top === 1 ? '' : 's'} at ${MIN_TOP_SCORE}+`
+  return scan.phase === 'done' ? `Scan done: ${jobs}` : scan.error ? `Scan stopped by an error: ${jobs}` : `Scan stopped: ${jobs}`
 }
 
 /** Top list (score >= 5): score high to low; at the same score a 50+ applicant job goes BELOW the others; then fewer
@@ -316,16 +417,19 @@ const _errText = (e) => {
 export function createCatchUpStore({ storage = null } = {}) {
   const subs = new Set()
   let stopRequested = false
-  let state = { plan: null, scan: _load(storage), busy: false }
+  // view: the panel is 'open', 'min' (minimised to the header chip) or 'hidden' (X). seen: the ending has been looked at.
+  let state = { plan: null, scan: _load(storage), busy: false, view: 'hidden', seen: true }
   if (state.scan && (state.scan.phase === 'running' || state.scan.phase === 'stopping')) {
     state.scan = { ...state.scan, phase: 'stopped', current: null, waiting: _leftOver(state.scan),
-      error: 'The page was reloaded while the scan was running. Every score finished before that is kept.' }
+      error: 'The page was reloaded or closed while the scan was running. Every score finished before that is kept.' }
     _save(storage, state.scan)
   }
   const emit = () => subs.forEach(f => { try { f() } catch { /* a bad listener never breaks the scan */ } })
   const setState = (patch) => { state = { ...state, ...patch }; emit() }
   const setScan = (patch) => { state = { ...state, scan: { ...state.scan, ...patch } }; _save(storage, state.scan); emit() }
   const running = () => state.scan && (state.scan.phase === 'running' || state.scan.phase === 'stopping')
+  // The ending is "seen" at once only when the panel is open in front of the owner; otherwise the header chip keeps it.
+  const _ended = () => { state = { ...state, seen: state.view === 'open' } }
 
   // Count, cap and estimate; shared by the two scan buttons and "Score next 60". `only` = the waiting ids.
   async function plan(def, kind, { fetch, now, max, feedLimit, only = null, carry = null }) {
@@ -362,6 +466,21 @@ export function createCatchUpStore({ storage = null } = {}) {
   return {
     getState: () => state,
     subscribe(f) { subs.add(f); return () => subs.delete(f) },
+    isRunning: () => !!running(),
+
+    /** The panel: open | min | hidden. The scan itself never depends on it. */
+    setView(view) {
+      const ended = state.scan && !running()
+      setState({ view, seen: view === 'open' && ended ? true : state.seen })
+    },
+
+    /** One results row changed outside the scan: a fresh read lowered the score (25.2) or a proposal was sent (25.7). */
+    patchRow(id, patch) {
+      const sc = state.scan
+      if (!sc || !(sc.rows || []).some(r => String(r.id) === String(id))) return false
+      setScan({ rows: sc.rows.map(r => (String(r.id) === String(id) ? { ...r, ...patch } : r)) })
+      return true
+    },
 
     /** Step 1 (12.3): count and estimate; nothing is scored until start(). `max` = the falconCatchUpMax knob or null. */
     async prepare(kind, { fetch = globalThis.fetch, now = Date.now(), max = null, feedLimit = 800 } = {}) {
@@ -394,10 +513,12 @@ export function createCatchUpStore({ storage = null } = {}) {
       if (!plan || !plan.queue || !plan.queue.length) { setState({ plan: null }); return }
       stopRequested = false
       const carry = plan.carry || { rows: [], skipped: [] }
+      const runStartedAt = new Date().toISOString()
+      const avgBefore = plan.timing && plan.timing.count > 0 && Number(plan.timing.avg_seconds) > 0 ? Number(plan.timing.avg_seconds) : null
       const reusedRows = plan.reused.map(j => scanRow(j, j.last_analysis, { origin: 'earlier' }))
-      state = { ...state, plan: null, scan: {
+      state = { ...state, plan: null, view: 'open', seen: false, scan: {
         kind: plan.kind, label: plan.label, hours: plan.hours, phase: 'running',
-        startedAt: (plan.next && carry.startedAt) || new Date().toISOString(), runStartedAt: new Date().toISOString(),
+        startedAt: (plan.next && carry.startedAt) || runStartedAt, runStartedAt, avgBefore, waitingFor: null,
         finishedAt: null, total: plan.queue.length, done: 0, current: null, rows: _mergeRows(carry.rows, reusedRows),
         skipped: [...carry.skipped, ...plan.skipped], error: null, estimate: plan.text, timings: [],
         cap: plan.cap, queued: plan.queue.map(j => waitingEntry(j, 'stopped')), waiting: plan.remainder || [],
@@ -405,7 +526,13 @@ export function createCatchUpStore({ storage = null } = {}) {
       _save(storage, state.scan); emit()
       for (const job of plan.queue) {
         if (stopRequested) break
-        setScan({ current: { id: job.id, title: job.title } })
+        // Task 25.3: the owner's own Analyse / Generate goes first. Only the NEXT job waits; Stop is honoured while waiting.
+        if (deps.waitForOwner) {
+          await deps.waitForOwner({ shouldStop: () => stopRequested, onWait: (what) => setScan({ current: null, waitingFor: what || 'your work' }) })
+          if (state.scan.waitingFor) setScan({ waitingFor: null })
+          if (stopRequested) break
+        }
+        setScan({ current: { id: job.id, title: job.title, startedAt: Date.now() } })
         try {
           const res = await scoreOneJob(job, deps)
           const sc = state.scan
@@ -415,15 +542,18 @@ export function createCatchUpStore({ storage = null } = {}) {
             setScan({ done: sc.done + 1, skipped: [...sc.skipped, res.skipped], rows })
           } else {
             setScan({ done: sc.done + 1, rows: _mergeRows(sc.rows, [res.row]),
-              timings: [...sc.timings, { id: job.id, title: res.row.title, score: res.row.score, verdict: res.row.verdict, seconds: res.row.seconds }] })
+              timings: [...sc.timings, { id: job.id, title: res.row.title, score: res.row.score, verdict: res.row.verdict, seconds: res.row.seconds, run: runStartedAt }] })
           }
         } catch (e) {
-          setScan({ phase: 'failed', current: null, finishedAt: new Date().toISOString(), waiting: _leftOver(state.scan),
+          _ended()
+          setScan({ phase: 'failed', current: null, waitingFor: null, finishedAt: new Date().toISOString(), waiting: _leftOver(state.scan),
             error: `Stopped at job ${state.scan.done + 1} of ${state.scan.total} ("${job.title}"): ${_errText(e)}. Every score before it is kept.` })
           return
         }
       }
-      setScan({ phase: stopRequested ? 'stopped' : 'done', current: null, finishedAt: new Date().toISOString(), waiting: _leftOver(state.scan) })
+      _ended()
+      // Stop pressed during the last job: everything was scored, so the scan finished
+      setScan({ phase: stopRequested && state.scan.done < state.scan.total ? 'stopped' : 'done', current: null, waitingFor: null, finishedAt: new Date().toISOString(), waiting: _leftOver(state.scan) })
     },
 
     /** Stop: the job in flight finishes (its score is kept, it already cost a call), then the scan stops. */

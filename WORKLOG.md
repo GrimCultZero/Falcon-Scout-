@@ -12132,3 +12132,17 @@ All of 25.1 to 25.7 with tests; DESIGN.md (new section 30) and WORKLOG.md; the p
 
 ### What I did NOT do
 Everything above from 25.1 on. No merge. Ports 27183/27184, the bridge, api/upwork_api.py and Scripts\ were not changed (logs only read).
+
+## 2026-12-30: Task 25 done on `feature/scan-and-scoring` (not merged; waits for the owner's OK)
+
+- Done: 25.1 to 25.7, decisions in DESIGN.md section 30. Proof on a scratch copy through the CLI bridge, 9 AI calls.
+- Job 30568: opening it lowered 7 APPLY to 6 MAYBE with no AI call; a fresh analysis gives 6 MAYBE. Job 30716 (50+): 6 MAYBE;
+  30718 (50+): 3 SKIP.
+- Job 30612: the $150 letter and the $300 letter both have four price lines that add up to $1,300; nothing changes before approval.
+- The Restart button: the logs show that no POST reached the backend on the first presses of 25 and 29 Dec. Two likely causes were
+  removed (buttons that moved under the pointer; requests without a time limit), but the exact cause at click level is UNPROVEN.
+- Found and fixed on the way: the first version of the Derma scrub, and the older FridgeFix line beside it, were quadratic on
+  long text without full stops. The existing test test_chat_kb_samples.py caught it by hanging.
+- 25,989 also stands in KB #1 and #506; the scrub corrects them before a prompt sees them. Only #396 was asked for.
+- Testing in a worktree: link the root's `.venv` and copy `tests/.letters.json` from the root. Without them about 13 corpus tests
+  read zero rows and fail. A freshly dumped corpus also fails 7 of them: their thresholds date from September.

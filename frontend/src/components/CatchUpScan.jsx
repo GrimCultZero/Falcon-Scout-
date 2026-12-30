@@ -2,15 +2,31 @@
 //   <CatchUpButtons />  the two manual buttons + the status chip, under the feed filters
 //   <CatchUpPanel />    the confirmation dialog and the "Catch-up results" drawer
 // The store is a module singleton, so the scan keeps running through the 10 s feed refresh, job switches and
-// view switches; a page reload stops it (scores already saved are kept, and the last results are restored).
+// view switches (Task 25.3: minimised it shows as a chip in the header, <ScanHeaderChip />); a page reload stops it (scores already saved are kept, and the last results are restored).
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { createCatchUpStore, rankResults, skippedSummary, telemetryPoster, waitingText, nextLabel, SCAN_KINDS, SCAN_CAP } from '../lib/catchUpScan'
+import { createCatchUpStore, rankResults, skippedSummary, telemetryPoster, waitingText, nextLabel, SCAN_KINDS, SCAN_CAP,
+  scanProgress, scanEnding, scanChipText, competitionLine, clockText } from '../lib/catchUpScan'
+import { ownerWork } from '../lib/ownerWork'
+import { isApplied } from '../lib/appliedState'
 import { agoText } from '../lib/bidSignals'
 import { FEED_LIMIT } from '../lib/feedLimit'
 import { rulesForAnalyser, _friendlyApiError } from './JobDetail'
 
 const store = createCatchUpStore({ storage: typeof localStorage !== 'undefined' ? localStorage : null })
-const OPEN_EVENT = 'falcon:catchup-open'
+const RECAP_EVENT = 'falcon:recapped'      // detail {jobId, patch}: a fresh read lowered a score (Task 25.2)
+
+// Reloading or closing the page stops a running scan, so the browser asks first. The Restart button has asked already.
+let _unloadAllowed = false
+export const allowUnload = () => { _unloadAllowed = true }
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('beforeunload', (e) => {
+    if (_unloadAllowed || !store.isRunning()) return
+    e.preventDefault()
+    e.returnValue = 'A catch-up scan is running. Leaving stops it; the scores so far are kept.'
+  })
+  window.addEventListener(RECAP_EVENT, (e) => { if (e.detail) store.patchRow(e.detail.jobId, e.detail.patch) })
+  window.addEventListener('falcon:applied', (e) => { if (e.detail) store.patchRow(e.detail.jobId, { applied: true }) })
+}
 
 /** The scan's current state, for the Restart dialog ("a catch-up scan is running"). */
 export const catchUpScanState = () => store.getState()
@@ -30,7 +46,7 @@ export function CatchUpButtons() {
   const { scan, busy, plan } = useScan()
   const running = scan && (scan.phase === 'running' || scan.phase === 'stopping')
   const prep = (kind) => store.prepare(kind, { fetch: window.fetch.bind(window), max: _maxJobs(), feedLimit: FEED_LIMIT })
-  const openPanel = () => window.dispatchEvent(new CustomEvent(OPEN_EVENT))
+  const openPanel = () => store.setView('open')
   const chip = scan && (running
     ? `${scan.phase === 'stopping' ? 'Stopping' : 'Scanning'} ${Math.min(scan.done + (scan.phase === 'running' ? 1 : 0), scan.total)} of ${scan.total}`
     : `Catch-up results (${rankResults(scan.rows).top.length})`)
@@ -51,16 +67,56 @@ export function CatchUpButtons() {
   )
 }
 
+/** Header chip (25.3): "Scan 5/34" while the panel is minimised, then "Scan done: 6 jobs at 5+" until it has been opened. */
+export function ScanHeaderChip() {
+  const { scan, view, seen } = useScan()
+  if (!scan) return null
+  const running = scan.phase === 'running' || scan.phase === 'stopping'
+  if (running ? view !== 'min' : seen) return null
+  const color = running ? '#00c8d4' : scan.phase === 'done' ? '#00d070' : '#f59e0b'
+  return (
+    <button data-testid="scan-header-chip" onClick={() => store.setView('open')} title={running ? 'The catch-up scan is running. Click to open it.' : 'Click to see the results'}
+      style={{ background: `${color}22`, border: `1px solid ${color}88`, borderRadius: 4, padding: '4px 10px', fontSize: 10.5, fontWeight: 700,
+        fontFamily: 'Inter, sans-serif', color, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+      {scanChipText(scan)}
+    </button>
+  )
+}
+
+/** The bar: which job, percent, time left, and the clock of the job in progress (it ticks every second). */
+function ScanProgress({ scan }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const p = scanProgress(scan, now)
+  if (!p.live) return null
+  return (
+    <div data-testid="scan-progress" data-n={p.n} data-total={p.total} data-pct={p.pct} style={{ padding: '10px 16px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, fontWeight: 700 }}>
+        <span>Scoring {p.n} of {p.total}</span>
+        <span>{p.pct}%{scan.phase === 'stopping' ? ' · stopping after this job' : ` · about ${clockText(p.leftSeconds)} left`}</span>
+      </div>
+      <div style={{ height: 8, borderRadius: 4, background: 'var(--bg3)', overflow: 'hidden' }}>
+        <div style={{ width: `${p.pct}%`, height: '100%', background: '#00c8d4', transition: 'width 0.4s' }} />
+      </div>
+      <div data-testid="scan-current" style={{ fontSize: 11.5, color: p.slow ? '#d97706' : 'var(--text2)' }}>
+        {p.waitingFor
+          ? <>Waiting for your own work to finish ({p.waitingFor}); the next job starts after it.</>
+          : <>{scan.current ? scan.current.title : 'Starting the next job'}{p.currentSeconds != null ? ` · ${clockText(p.currentSeconds)}` : ''}{p.slow ? ` · taking longer than usual (average ${clockText(p.avg)})` : ''}</>}
+      </div>
+    </div>
+  )
+}
+
 const VERDICT_COLOR = { APPLY: '#00c8d4', MAYBE: '#f59e0b', SKIP: '#ef4444' }
 
-function Row({ r, onOpen }) {
+function Row({ r, onOpen, applied }) {
+  const comp = competitionLine(r)
   const color = VERDICT_COLOR[r.verdict] || 'var(--text2)'
   const bits = [
     r.budget,
     r.spend,
     r.paymentVerified === true ? 'payment verified' : r.paymentVerified === false ? 'payment NOT verified' : 'payment unknown',
     r.country,
-    r.applicants ? `${r.applicants} applicants` : 'applicants unknown',
     r.postedAt ? `posted ${agoText(r.postedAt)}` : null,
   ].filter(Boolean)
   return (
@@ -75,31 +131,32 @@ function Row({ r, onOpen }) {
         <div style={{ fontSize: 12.5, fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <span>{r.title}</span>
           {r.crowded && <span data-testid="catchup-crowded" style={{ fontSize: 10, fontWeight: 700, color: '#ef4444', border: '1px solid #ef444466', borderRadius: 3, padding: '0 5px' }}>50+ applicants, check bids</span>}
+          {applied && <span data-testid="catchup-applied" style={{ fontSize: 10, fontWeight: 800, color: '#04794a', background: 'rgba(0,208,112,0.16)', border: '1px solid #00b060', borderRadius: 3, padding: '0 5px' }}>APPLIED</span>}
           {r.origin === 'earlier' && <span style={{ fontSize: 10, color: 'var(--text3)' }}>(earlier score)</span>}
         </div>
         {r.reason && <div style={{ fontSize: 11.5, color: 'var(--text2)', marginTop: 3, lineHeight: 1.45 }}>{r.reason}</div>}
-        <div style={{ fontSize: 10.5, color: 'var(--text3)', marginTop: 4 }}>{bits.join(' · ')}</div>
+        {r.recap && <div data-testid="catchup-recap" style={{ fontSize: 11, fontWeight: 700, color: '#d97706', marginTop: 3 }}>{r.recap}</div>}
+        <div data-testid="catchup-competition" style={{ fontSize: 11, color: comp.stale ? '#d97706' : 'var(--text2)', marginTop: 4 }}>{comp.text}</div>
+        <div style={{ fontSize: 10.5, color: 'var(--text3)', marginTop: 2 }}>{bits.join(' · ')}</div>
       </div>
     </button>
   )
 }
 
-export function CatchUpPanel({ onOpenJob }) {
-  const { scan, plan } = useScan()
-  const [open, setOpen] = useState(false)
+export function CatchUpPanel({ onOpenJob, jobs = [] }) {
+  const { scan, plan, view } = useScan()
+  const open = view === 'open'
   const [showUnder, setShowUnder] = useState(false)
   const [showSkipped, setShowSkipped] = useState(false)
   const [showWaiting, setShowWaiting] = useState(false)
-  useEffect(() => {
-    const onOpen = () => setOpen(true)
-    window.addEventListener(OPEN_EVENT, onOpen)
-    return () => window.removeEventListener(OPEN_EVENT, onOpen)
-  }, [])
+  const appliedIds = new Set((jobs || []).filter(j => isApplied(j.proposal_status)).map(j => String(j.id)))
+  const openRow = (id) => { store.setView('min'); onOpenJob(id) }
+  const row = (r) => <Row key={r.id} r={r} applied={r.applied || appliedIds.has(String(r.id))} onOpen={openRow} />
 
   const start = () => {
-    setOpen(true)
     const f = window.fetch.bind(window)
-    store.start({ fetch: f, rulesForAnalyser, friendlyApiError: _friendlyApiError, recordViolations: telemetryPoster(f) })
+    store.start({ fetch: f, rulesForAnalyser, friendlyApiError: _friendlyApiError, recordViolations: telemetryPoster(f),
+      waitForOwner: (o) => ownerWork.waitIdle(o) })
   }
 
   const confirm = plan && (
@@ -132,13 +189,10 @@ export function CatchUpPanel({ onOpenJob }) {
   const running = scan.phase === 'running' || scan.phase === 'stopping'
   const waiting = scan.waiting || []
   const scoreNext = () => store.prepareNext({ fetch: window.fetch.bind(window), max: _maxJobs(), feedLimit: FEED_LIMIT })
-  const status = {
-    running: `Scoring ${Math.min(scan.done + 1, scan.total)} of ${scan.total}${scan.current ? `: ${scan.current.title}` : ''}`,
-    stopping: `Stopping after the job in progress (${scan.done} of ${scan.total} done)`,
-    done: `Finished: ${scan.done} of ${scan.total} processed`,
-    stopped: `Stopped: ${scan.done} of ${scan.total} processed`,
-    failed: `Stopped on an error: ${scan.done} of ${scan.total} processed`,
-  }[scan.phase] || ''
+  const status = { running: 'Running. You can keep working; your own Analyse and Generate go first.',
+    stopping: `Stopping after the job in progress (${scan.done} of ${scan.total} done)`, done: 'Finished', stopped: scan.error ? 'Stopped by an error' : 'Stopped by you', failed: 'Stopped by an error' }[scan.phase] || ''
+  const ending = scanEnding(scan)
+  const endTone = ending && { ok: ['#04794a', 'rgba(0,208,112,0.14)', '#00b060'], stopped: ['#b45309', 'rgba(245,158,11,0.12)', '#f59e0b'], error: ['#ef4444', 'rgba(239,68,68,0.08)', '#ef4444'] }[ending.tone]
   return (
     <>
       {confirm}
@@ -151,19 +205,26 @@ export function CatchUpPanel({ onOpenJob }) {
             <div data-testid="catchup-status" style={{ fontSize: 11.5, color: 'var(--text2)', marginTop: 2 }}>{status}</div>
           </div>
           {scan.phase === 'running' && <button data-testid="catchup-stop" className="btn-ghost" onClick={() => store.stop()} style={{ padding: '3px 12px', fontSize: 11.5, color: '#ef4444' }}>■ Stop</button>}
-          <button className="btn-ghost" onClick={() => setOpen(false)} title="Close (the scan keeps running)" style={{ padding: '3px 10px', fontSize: 12 }}>✕</button>
+          {running && <button data-testid="catchup-minimise" className="btn-ghost" onClick={() => store.setView('min')} title="Minimise to the header; the scan keeps running" style={{ padding: '3px 10px', fontSize: 11.5 }}>– Minimise</button>}
+          <button data-testid="catchup-hide" className="btn-ghost" onClick={() => store.setView('hidden')} title={running ? 'Hide this window (the scan keeps running; Stop ends it)' : 'Close'} style={{ padding: '3px 10px', fontSize: 12 }}>✕</button>
         </div>
+        {running && <ScanProgress scan={scan} />}
+        {ending && (
+          <div data-testid="scan-ending" data-tone={ending.tone} style={{ padding: '10px 16px', color: endTone[0], background: endTone[1], borderBottom: `2px solid ${endTone[2]}`, overflowWrap: 'anywhere' }}>
+            <div style={{ fontSize: 14, fontWeight: 800 }}>{ending.title}</div>
+            {ending.detail && <div data-testid="catchup-error" style={{ fontSize: 11.5, marginTop: 3 }}>{ending.detail}</div>}
+          </div>
+        )}
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {scan.error && <div data-testid="catchup-error" style={{ fontSize: 12, color: '#ef4444', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 6, padding: '8px 10px' }}>{scan.error}</div>}
           <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>Scores from feed data only (no Upwork page was opened). Score 5+ shown, best first.</div>
           {top.length === 0 && <div style={{ fontSize: 12, color: 'var(--text3)', padding: '10px 0' }}>{running ? 'No job at 5 or higher yet.' : 'No job scored 5 or higher.'}</div>}
-          {top.map(r => <Row key={r.id} r={r} onOpen={(id) => { setOpen(false); onOpenJob(id) }} />)}
+          {top.map(row)}
           {under.length > 0 && (
             <div>
               <button data-testid="catchup-under" className="btn-ghost" onClick={() => setShowUnder(v => !v)} style={{ fontSize: 11.5, padding: '3px 8px' }}>
                 {showUnder ? '▾' : '▸'} {under.length} scored under 5
               </button>
-              {showUnder && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>{under.map(r => <Row key={r.id} r={r} onOpen={(id) => { setOpen(false); onOpenJob(id) }} />)}</div>}
+              {showUnder && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>{under.map(row)}</div>}
             </div>
           )}
           {waiting.length > 0 && (

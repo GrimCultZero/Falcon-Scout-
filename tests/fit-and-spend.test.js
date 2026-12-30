@@ -41,6 +41,19 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   assert(CL.dermaMisquote('Derma Solution went from 357 to 25,989 monthly users.') && CL.dermaMisquote('25,989 users a month for the client') && CL.dermaMisquote('from 357 to 25,989 organic users'), '22.5: dermaMisquote fires on 25,989 near "month" and on 25,989 next to 357')
   assert(!CL.dermaMisquote('Derma Solution grew organic search users 357 → 7,001 (+1,861%).'.replace('357 → ', '')) && !CL.dermaMisquote('25,989 organic users in total across Aug 2022-Oct 2023.'), '22.5: the correct statements do not fire')
   assert(CL.scrubStaleFacts('Derma Solution: ~357/month → 25,989/month organic users').includes('7,001') && !/25,989\/month/.test(CL.scrubStaleFacts('Derma Solution: ~357/month → 25,989/month organic users')), '22.5: the KB form is scrubbed everywhere')
+  // 25.4: the rounded copy, in the shapes KB #396 and the sent letters #546 / #576 / #877 carry
+  const R = [
+    'Recent YMYL project: 357→26,000 monthly users (+1,861%), +14,342% conversions.',
+    'Experience: Derma Solution (YMYL, +1,861% traffic, 350→25,989 monthly users, +14,342% conversions via E-E-A-T)',
+    'scaled restricted YMYL ecommerce from 357 to 26,000 monthly users by fixing Core Web Vitals',
+    'Grew organic traffic +1,861% (357 → 26k monthly users), conversions +14,342%',
+    '+1,861% organic traffic (357 monthly users → 25,989), +14,342% conversions',
+    'Derma Solution now gets about 26,000 users a month.', 'Derma Solution: 26k monthly organic users.',
+  ]
+  for (const s of R) { const o = CL.scrubStaleFacts(s); assert(!/26,?000|26k|25,989/.test(o) && /7,001/.test(o) && CL.scrubStaleFacts(o) === o, `25.4: "${s.slice(0, 60)}" -> "${o.slice(0, 120)}"`) }
+  { const t0 = Date.now(); const o = CL.scrubStaleFacts('Derma Solution ' + 'word '.repeat(12000) + 'about 26,000 users a month'); assert(Date.now() - t0 < 5000 && o.endsWith('7,001 organic search users'), `25.4: 60,000 characters without a full stop are scrubbed quickly (${Date.now() - t0} ms)`) }
+  for (const s of ['Total spent: $26K', 'Another client reached 26,000 monthly users.', 'Derma Solution client. Total spent: $26K a month', 'Derma Solution: 25,989 organic users in total across Aug 2022-Oct 2023.', 'We ship 26,000 products']) assert(CL.scrubStaleFacts(s) === s, `25.4: left alone: "${s}"`)
+  assert(CL.dermaMisquote('One project went 357 → 26,000 monthly users.') && CL.dermaMisquote('Derma Solution reached 26k users') && !CL.dermaMisquote('Total spent: $26K') && !CL.dermaMisquote('a store with 26,000 products'), '25.4: dermaMisquote catches 26,000 / 26k')
   const chrono = CL.CASE_LEDGER.find(c => c.id === 'chronocash')
   assert(JSON.stringify(chrono.metrics) === JSON.stringify(['€0.52 CPC', '+42% conversions']), '22.5 ChronoCash: only €0.52 CPC and +42% conversions')
   assert(CL.chronocashStaleFigure('ChronoCash: 4,690 conversions from 9,210 clicks') && CL.chronocashStaleFigure('on €4.83K monthly ad spend (ChronoCash)') && !CL.chronocashStaleFigure('ChronoCash: €0.52 CPC and +42% conversions.'), '22.5: chronocashStaleFigure')
@@ -150,7 +163,7 @@ const assert = (ok, msg) => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL
   assert(FW.connectsOverWarning(180, 30)?.code === 'connects_over' && FW.connectsOverWarning(100, 30) === null && FW.connectsOverWarning(170, 30) === null, '22.3: the warning says when a send would pass 200 (and 200 exactly is allowed)')
   assert(FW.connectsLevel(149) === 'ok' && FW.connectsLevel(150) === 'amber' && FW.connectsLevel(199) === 'amber' && FW.connectsLevel(200) === 'red', '22.3: amber at 150, red at 200')
   const app = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'App.jsx'), 'utf8')
-  assert(/data-testid="connects-chip"/.test(app) && /Connects today:/.test(app) && /fetch\('\/connects\/today'\)/.test(app) && /<ConnectsChip \/>/.test(app), '22.3: the header chip "Connects today: X / 200"')
+  assert(/data-testid="connects-chip"/.test(app) && /Connects today:/.test(app) && /connectsToday\.load/.test(app) && /fetch\('\/connects\/today'\)/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'lib', 'connectsToday.js'), 'utf8')) && /<ConnectsChip \/>/.test(app), '22.3: the header chip "Connects today: X / 200"')
   const vite = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'vite.config.js'), 'utf8')
   assert(/'\/connects'/.test(vite) && /'\/fit'/.test(vite) && /'\/fit-spend'/.test(vite), 'vite proxy: /connects, /fit and /fit-spend reach the backend')
   const dash = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'components', 'Dashboard.jsx'), 'utf8')

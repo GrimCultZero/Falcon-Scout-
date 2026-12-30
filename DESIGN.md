@@ -3343,3 +3343,38 @@ came out APPLY 7/10 because the audit rule said an audit job is "always worth ap
 - **One page server.** The restart loop in `logs/frontend_watchdog.log` was not a second watchdog: stopping the preview
   killed `npm.cmd` only, and the orphaned vite kept port 5180. The watchdog now stops the whole process tree, and exits
   (with code 3, so `run_frontend_watchdog_forever.bat` stops too) when the port already answers as Falcon Scout.
+
+## 30. Scan window, competition ceilings, the client's budget, the applied job (Task 25, 2026-12-30)
+
+**Competition ceilings** (`lib/clientRisk.js`, replaces the Task 23/24 numbers). 1-2 interviewing: at most 8; 3-4: 6; 5-9: 5;
+10+: 4; 50+ applicants: 6; 50+ and 3+ interviewing: 4. A ceiling of 6 or lower turns APPLY into MAYBE, 4 or lower into SKIP.
+The code sets the ceiling, not the model: on job 30568 the model itself answered 7 with 4 interviewing.
+
+**A stored score follows fresh page data, downwards only.** `recapScore(analysis, job)` runs when the owner opens a job: no AI
+call, never raises, saves the lowered score with `recap {was, now, why}` and shows "was 7, now 6: 4 candidates interviewing".
+
+**Scan window** (`lib/catchUpScan.js`, `components/CatchUpScan.jsx`). The scan lives in a module store, so changing the job or
+the tab never stops it. X hides, Minimise leaves a header chip, only Stop ends it. Three endings with their own words:
+finished, stopped by you, stopped by an error with the reason. The owner's Analyse / Generate / Short reply go first
+(`lib/ownerWork.js`: a localStorage mark, so another tab counts too; a mark expires by itself). The scan waits only BEFORE a
+job: the call already running is not cut. The chip sits LEFT of the tabs: the right end of the header runs off the window.
+
+**The client's own audit budget** (`lib/clientBudget.js`). Asked only when the posting names a budget for an AUDIT that is
+higher than ours (PPC $150, SEO $700). Monthly management budgets are not covered. The standard price is prefilled; only the owner's
+number changes it, for that job, until the page is reloaded. The credit and the total follow. `generations.audit_price` holds
+the chosen price; the proposal takes it only if the sent text has it. From 30 Dec a $300 letter is the owner's choice, so it is
+not counted in the "old price" group of the $150 test.
+**More than one price = one line per price, with a total**; the code writes the block into the prompt, the model copies it.
+**The client's order**: audit, review, then changes. The prompt says nothing changes in the account before approval.
+**Proof not on record** is said before Generate, and the letter does not answer as if there were one.
+Record-only checks: `priceMathWrong`, `pricesNotItemised`, `changesBeforeApproval`, `proofNotOnRecordClaimed`.
+
+**Applied job** (`lib/appliedState.js`, `components/AppliedBanner.jsx`). `/jobs/{id}` carries `proposal_status`, so an applied
+job never shows Generate first. Any recorded send fires `falcon:proposal-recorded`; the banner, the scan row and the one
+Connects store (`lib/connectsToday.js`) listen. A draft in Outcomes is not "applied".
+
+**Restart** (`lib/restart.js`, `api/admin_restart.py`). Every request has a time limit and one retry; the backend joins a second request
+within 60 s to the first (one helper only); after 60 s the page says why. Dialog buttons keep their place.
+
+**Regex rule learnt here.** Never write `[^.!?\n]*\bname\b` over a whole KB bundle: on text without full stops it is quadratic (53 s
+in /chat's test). Split into sentences first, look for the name inside each.

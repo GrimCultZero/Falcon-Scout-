@@ -50,9 +50,9 @@ const DATA = path.join(__dirname, '.letters.json');
     '…the same figures _forceFixOngoingFee and the generator prompt already use');
   assert(/`• FIXED FEES — exactly these when pricing is asked for \(retainers first\): \$\{ARTEM_FIXED_FEES\}`/.test(src) && !/LANDING-PAGE TURNAROUND and MONTHLY RETAINER: not fixed/.test(src),
     'facts block: the fixed fees, and no more "MONTHLY RETAINER: not fixed — roughly $800–$2,500/mo" for Google Ads');
-  assert(/ARTEM'S FIXED FEES — use exactly these whenever a price goes into the letter[^`]*\$\{ARTEM_FIXED_FEES\} If Artem names a different figure in this chat, use his\./.test(src),
+  assert(/ARTEM'S FIXED FEES — use exactly these whenever a price goes into the letter[^`]*\$\{feesWithAuditPrice\(ARTEM_FIXED_FEES, _auditPriceFor\(job\)\)\} If Artem names a different figure in this chat, use his\./.test(src),
     'letter chat: told the fixed fees on every turn, with Artem\'s own figure winning');
-  assert(/_liveOffStandardFee = proposal \? findOffStandardOngoingFee\(proposal, \{ postingText: _postingForNotes \}\)/.test(src) && /\{_liveOffStandardFee && \(/.test(src),
+  assert(/_liveOffStandardFee = proposal \? findOffStandardOngoingFee\(proposal, \{ postingText: _postingForNotes, allowed: /.test(src) && /\{_liveOffStandardFee && \(/.test(src),
     'the note under the letter box covers generator and chat letters alike');
 
   // ── the chat follows Artem over a rule ────────────────────────────────────

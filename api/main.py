@@ -616,7 +616,12 @@ async def admin_restart(request: Request):
         raise HTTPException(status_code=409, detail=(
             f"only the live backend (run_backend.py on port {_admin.LIVE_PORT}) can restart Falcon Scout; "
             f"this one runs on port {_admin.backend_port() or 'unknown'}"))
+    # Task 25.6: the page retries a lost request; a second one within a minute joins the restart already under way
+    running = _admin.recent_restart()
+    if running:
+        return {"ok": True, "already": True, "helper_pid": running, "boot_id": _admin.BOOT_ID, "restart_log": str(_admin.RESTART_LOG)}
     pid = _admin.spawn_helper()
+    _admin.note_restart(pid)
     print(f"[admin] restart requested: helper pid {pid}, log {_admin.RESTART_LOG}")
     return {"ok": True, "helper_pid": pid, "boot_id": _admin.BOOT_ID, "restart_log": str(_admin.RESTART_LOG)}
 
@@ -2123,7 +2128,11 @@ def get_job(job_id: int):
         job = session.get(Job, job_id)
         if not job:
             raise HTTPException(status_code=404, detail="Job not found")
-        return _serialize(job)
+        out = _serialize(job)
+        # Task 25.7: the open job is re-read every few seconds; its "applied" state must arrive with it (as in the list route)
+        row = session.query(Proposal.status).filter(Proposal.job_id == job_id).order_by(Proposal.id.desc()).first()
+        out["proposal_status"] = row.status if row else None
+        return out
 
 
 @app.get("/jobs/by-upwork-id/{upwork_job_id}")
@@ -3485,10 +3494,26 @@ def _scrub_retired_cases(text):
 # edited; the text is corrected before the model sees it. Idempotent.
 DERMA_REAL_USERS_LINE = "357 \u2192 7,001 organic search users (Sep 19-Oct 20, 2022 vs Sep 18-Oct 19, 2023)"
 _DERMA_MISQUOTE_RE = _re_mod.compile(
-    r"(?:from\s+)?(?:about\s+|around\s+|roughly\s+|~\s*)?3[45]\d(?:\s*(?:/\s*mo(?:nth)?|users?\s*/\s*month|(?:organic\s+)?users?(?:\s+a\s+month)?))?"
-    r"\s*(?:\u2192|->|\u2013>|to)\s*(?:about\s+|around\s+)?25,?989"
+    r"(?:from\s+)?(?:about\s+|around\s+|roughly\s+|~\s*)?3[45]\d(?:\s*(?:/\s*mo(?:nth)?|users?\s*/\s*month|(?:monthly\s+)?(?:organic\s+)?(?:users?|visitors?)(?:\s+a\s+month)?))?"
+    r"\s*(?:\u2192|->|\u2013>|to)\s*(?:about\s+|around\s+|roughly\s+|~\s*)?(?:25,?989|26,?000|26\s?k\b)"
     r"(?:\s*/\s*mo(?:nth)?|\s+(?:monthly\s+)?(?:organic\s+)?(?:users?|visitors?|visits)(?:\s*/\s*month|\s+(?:a|per|each)\s+month|\s+monthly)?"
     r"|\s+(?:a|per)\s+month|\s+monthly(?:\s+(?:organic\s+)?(?:users?|visitors?))?)?", _re_mod.I)
+# Task 25.4: the rounded copy (KB #396, sent letters #546 / #576 / #877); mirrors _scrubDermaRounded in caseLedger.js.
+DERMA_REAL_USERS_SHORT = "7,001 organic search users"
+_DERMA_ROUNDED_RE = _re_mod.compile(
+    r"(?<![$\u20ac\u00a3\d.,])(?:about\s+|around\s+|roughly\s+|~\s*)?(?:26,?000|26\s?k)\b(?:\s*/\s*mo(?:nth)?\b"
+    r"|\s+(?:monthly\s+)?(?:organic\s+)?(?:search\s+)?(?:users?|visitors?|visits)\b(?:\s*/\s*month\b|\s+(?:a|per|each)\s+month\b|\s+monthly\b)?"
+    r"|\s+(?:a|per)\s+month\b)", _re_mod.I)
+
+
+def _scrub_derma_rounded(t):
+    named = _re_mod.compile(r"\bderma\b", _re_mod.I).search
+    if not named(t):
+        return t
+    # whole sentences first, the name inside each one after: "[^.]*derma" on a long text without full stops takes minutes
+    return _re_mod.sub(r"(?:[^.!?\n]|\.(?=\S))+", lambda m: _DERMA_ROUNDED_RE.sub(DERMA_REAL_USERS_SHORT, m.group(0)) if named(m.group(0)) else m.group(0), t)
+
+
 _CHRONO_STALE_RES = [
     _re_mod.compile(r"^[ \t]*[-*\u2022][ \t]*(?:conversions\s+generated|clicks|monthly\s+ad\s+spend)[ \t]*:[ \t]*(?:4,?690|9,?210|\u20ac\s?4[.,]?83\d?k?)[^\n]*\n?", _re_mod.I | _re_mod.M),
     _re_mod.compile(r",?\s*4[.,]?69k?\s*(?:k\s+)?conversions\s+from\s+9[.,]?21k?\s*(?:k\s+)?clicks(?:\s+on\s+(?:EUR|\u20ac)\s?4[.,]?83\s?k\s+monthly(?:\s+ad)?\s+spend)?(?:\s*\(Feb(?:ruary)?\s+2025\))?", _re_mod.I),
@@ -3527,19 +3552,26 @@ def _scrub_stale_facts(text):
     if not t:
         return t
     t = _DERMA_MISQUOTE_RE.sub(DERMA_REAL_USERS_LINE, t)
+    t = _scrub_derma_rounded(t)   # Task 25.4
     for rx in _CHRONO_STALE_RES:
         t = rx.sub("", t)
     t = _audit300_to_150(t)
     for rx in _MAP_PACK_CLAIM_RES:   # Task 23.8
         t = rx.sub(GST_LOCAL_FACT, t)
 
+    fridge = _re_mod.compile(r"\bfridge\s*fix\b", _re_mod.I).search
+    if not fridge(t):
+        return t
+
     def ff(m):
         s2 = m.group(0)
+        if not fridge(s2):
+            return s2
         for a, b in ((r"\bbooked\s+jobs\b", "conversions"), (r"\bbooked\s+job\b", "conversion"),
                      (r"\bqualified\s+leads\b", "conversions"), (r"\bqualified\s+lead\b", "conversion")):
             s2 = _re_mod.sub(a, b, s2, flags=_re_mod.I)
         return s2
-    return _re_mod.sub(r"[^.!?\n]*\bfridge\s*fix\b[^.!?\n]*", ff, t, flags=_re_mod.I)
+    return _re_mod.sub(r"[^.!?\n]+", ff, t)   # sentence by sentence, for the same reason as the Derma scrub
 
 
 
@@ -4124,6 +4156,7 @@ def _serialize_proposal(p: Proposal) -> dict:
         "job_snapshot": snapshot,
         "bid_amount": p.bid_amount,
         "bid_currency": p.bid_currency,
+        "connects_bid": p.connects_bid,                  # Task 25.7: the "APPLIED ... - 16 Connects" banner
         "upwork_proposal_id": p.upwork_proposal_id,
         "submitted_at": p.submitted_at.isoformat() if p.submitted_at else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
@@ -6910,6 +6943,9 @@ def record_generation(data: dict):
             meta = _letters_exp.inherit_for_chat(session, Generation, job_id, meta)
         meta.update(_fit.clean_fit(data))                         # Task 22: fit_override / fit_warnings, record-only
         meta["audit_price"] = _fit.audit_price_offered(text, datetime.now(timezone.utc))   # Task 22: the $150 test
+        chosen = data.get("audit_price_chosen")                   # Task 25.5: the owner's price for this client's stated budget
+        if isinstance(chosen, int) and not isinstance(chosen, bool) and 0 < chosen <= 20000 and f"${chosen:,}" in text:
+            meta["audit_price"] = chosen
         g = Generation(job_id=job_id, kind=kind,
                        model=(str(data.get("model") or "").strip() or None), provider=_get_ai_provider(),
                        text=text, fired_checks=_generations.clean_checks(data.get("fired_checks")),

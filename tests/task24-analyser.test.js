@@ -49,9 +49,9 @@ const assert = (ok, msg) => { if (!ok) bad++; log(`${ok ? 'PASS' : 'FAIL'}  ${ms
   assert(p.verdict === 'MAYBE' && p.score === 5, 'no "lowered_by" in the answer -> unknown reason -> left alone')
 
   p = await run(audit({ proposals: '50+' }), ans({ score: 9 }))
-  assert(p.score === 7 && p.flags.some((f) => /Score capped at 7\/10/.test(f)), 'an audit job with 50+ applicants gets the same ceiling as any job')
+  assert(p.score === 6 && p.verdict === 'MAYBE' && p.flags.some((f) => /Score capped at 6\/10/.test(f)), 'an audit job with 50+ applicants gets the same ceiling as any job')
   p = await run(audit({ proposals: '50+', interviewing: 3 }), ans({ verdict: 'SKIP', score: 3, lowered_by: ['rate'] }))
-  assert(p.score === 6 && p.verdict === 'MAYBE', 'the money override runs first; the competition ceiling still applies on top')
+  assert(p.score === 4 && p.verdict === 'SKIP', 'the money override runs first; the competition ceiling still applies on top')
 
   // ── 24.2: a mandatory niche no case covers ──
   const THERAPY = audit({ title: 'Google Ads Expert For Mental Health Therapist', proposals: 'Less than 5',
@@ -105,6 +105,20 @@ const assert = (ok, msg) => { if (!ok) bad++; log(`${ok ? 'PASS' : 'FAIL'}  ${ms
     payment_verified: false, client_country: 'Germany', interviewing: 6, proposals: '50+', boost_bids: [{ rank: 1, connects: 120 }] }, ans())
   const shows = [...userText().matchAll(/SHOW: ([^\n]+)/g)].map((m) => m[1])
   assert(shows.length >= 5 && shows.every((s) => s.length <= 140 && !/verdict|deduct|cap\b|points?\b|do not|must include|NOT a/i.test(s)), `every SHOW line is short and carries no order: ${JSON.stringify(shows)}`)
+
+  // 25.1 (job 30568): scoring instructions copied into a flag are stripped; ordinary text with numbers stays
+  const { stripPointsNote } = await import(require('url').pathToFileURL(path.join(__dirname, '../frontend/src/lib/analyseJob.js')).href)
+  const S = [
+    ['Client already interviewing 4 candidates, funnel is filling: -2 points, score at most 7', 'Client already interviewing 4 candidates, funnel is filling'],
+    ['Crowded: 50+ applicants (-1 point, score at most 6).', 'Crowded: 50+ applicants.'],
+    ['Client already interviewing 4 candidates — funnel is filling, -2 points.', 'Client already interviewing 4 candidates — funnel is filling.'],
+    ['Heavy boost competition: top bid 120 Connects, -1 point', 'Heavy boost competition: top bid 120 Connects'],
+  ]
+  for (const [a, b] of S) assert(stripPointsNote(a) === b, `25.1: "${a}" -> "${stripPointsNote(a)}"`)
+  for (const t of ['-92% cost per conversion on FridgeFix.', 'Client wants 3 points of contact.', 'Lighthouse score of 45 to 90, a 5-star rating.', 'Budget $2,500; 4 candidates interviewing.']) assert(stripPointsNote(t) === t, `25.1: left alone: "${t}"`)
+  p = await run({ id: 3, title: 'Google Ads manager', description_full: 'Manage our campaigns.', hourly_rate_max: 60, payment_verified: true, interviewing: 4, proposals: '15 to 20' },
+    ans({ score: 7, flags: ['Client already interviewing 4 candidates, funnel is filling: -2 points, score at most 7'] }))
+  assert(p.verdict === 'MAYBE' && p.score === 6 && !p.flags.some((f) => /points|score at most/i.test(f)), `25.1: the 30568 shape is MAYBE 6 with plain flags: ${JSON.stringify(p.flags)}`)
 
   // the fit panel lives in ProposalColumn, which must be GIVEN the analysis (a bare `analysis` there crashed the job page)
   const jsx = require('fs').readFileSync(path.join(__dirname, '../frontend/src/components/JobDetail.jsx'), 'utf8')

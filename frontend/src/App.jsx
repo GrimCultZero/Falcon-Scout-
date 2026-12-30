@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as XLSX from 'xlsx'
 import Dashboard from './components/Dashboard'
 import JobDetail, { AhrefsBar, MyRulesBar, DropZoneBar, DigitBombBar } from './components/JobDetail'
@@ -11,7 +11,9 @@ import BackupChip from './components/BackupChip'
 import FocusTestChip from './components/FocusTestChip'
 import HealthStrip from './components/HealthStrip'
 import RestartButton from './components/RestartButton'
-import { CatchUpButtons, CatchUpPanel } from './components/CatchUpScan'
+import { CatchUpButtons, CatchUpPanel, ScanHeaderChip } from './components/CatchUpScan'
+import { OPEN_OUTCOME_EVENT } from './components/AppliedBanner'
+import { connectsToday } from './lib/connectsToday'
 import { FEED_LIMIT } from './lib/feedLimit'
 import { aiProviderChipView, authReasonFromBridgeStatus } from './lib/aiProviderChip'
 import { getNotifySettings, notifyPermission, passesNotifyFilter, notifyNewJobs } from './lib/notifications'
@@ -703,6 +705,13 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
     handleSelect(id)
   }, [handleSelect])
 
+  // Task 25.7: the "APPLIED" banner opens its row in Outcomes (Outcomes itself listens for the row id).
+  useEffect(() => {
+    const go = () => setView('outcomes')
+    window.addEventListener(OPEN_OUTCOME_EVENT, go)
+    return () => window.removeEventListener(OPEN_OUTCOME_EVENT, go)
+  }, [])
+
   // Star / unstar a job (green tick) — used by the ✓ button on JobList cards.
   const toggleStar = useCallback(async (jobId, currentlyStarred) => {
     try {
@@ -722,7 +731,7 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
   return (
     <div style={{ display:'flex', flexDirection:'column', height:'100%', background:'var(--bg)', color:'var(--text)', fontFamily:'Inter, sans-serif', overflow:'hidden' }}>
       <FeedSettings open={feedSettingsOpen} onClose={() => setFeedSettingsOpen(false)} onSaved={() => {}} />
-      <CatchUpPanel onOpenJob={openFromCatchUp} />
+      <CatchUpPanel onOpenJob={openFromCatchUp} jobs={jobs} />
       <style>{`
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
         /* Splash animations — only opacity & transform (GPU-composited, no layout/repaint). */
@@ -864,6 +873,9 @@ export default function App({ sideSwitch = null, activityStrip = null } = {}) { 
         </div>
 
         {sideSwitch}
+
+        {/* 25.3: on the left, because the right end of this header runs off a window narrower than about 2,300 px */}
+        <ScanHeaderChip />
 
         <div style={{ width:1, height:22, background:'rgba(0,185,210,0.18)', marginLeft:2 }} />
 
@@ -1265,18 +1277,13 @@ function ShareWithClaudeButton({ job }) {
 // "Connects today: X / 200" from connects_bid of the proposals submitted today (Kyiv day, GET /connects/today).
 // Amber from 150, red from 200. It informs, it never blocks a send.
 function ConnectsChip() {
-  const [d, setD] = useState(null)
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch('/connects/today')
-      if (res.ok) setD(await res.json())
-    } catch { /* keep the last value */ }
-  }, [])
+  // Task 25.7: the same value the letter panel shows (lib/connectsToday.js), so the two change together after a send
+  const d = useSyncExternalStore(connectsToday.subscribe, connectsToday.get)
   useEffect(() => {
-    load()
-    const i = setInterval(load, 60000)
+    connectsToday.load()
+    const i = setInterval(connectsToday.load, 60000)
     return () => clearInterval(i)
-  }, [load])
+  }, [])
   if (!d) return null
   const level = d.level || 'ok'
   const color = level === 'red' ? '#ef4444' : level === 'amber' ? '#f59e0b' : '#00c8d4'

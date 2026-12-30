@@ -26,6 +26,7 @@ AUDIT_PRICE = 150
 AUDIT_PRICE_OLD = 300
 AUDIT_PRICE_TEST_SINCE = "2026-12-16"  # the $150 test starts (lettersV2.js AUDIT_PRICE_TEST_SINCE)
 AUDIT_OLD_COMPARE_SINCE = "2026-11-01" # the $300 letters it is compared with
+AUDIT_OWNER_CHOICE_SINCE = "2026-12-30" # Task 25.5: the owner may set another price per client from here on
 CONTRACT_TYPES = ("hourly", "fixed", "retainer")
 POS = frozenset({"replied", "interviewing", "hired"})
 LOW_SAMPLE_N = 30
@@ -123,7 +124,9 @@ def audit_price_test(rows, now=None):
         if at is None:
             continue
         price = p.get("audit_price") or audit_price_offered(p.get("sent_text"), at)
-        key = "new" if price == AUDIT_PRICE and at >= new_since else "old" if price == AUDIT_PRICE_OLD and at >= old_since else None
+        # from AUDIT_OWNER_CHOICE_SINCE a $300 letter is a price the owner chose for that client (Task 25.5), not the old price
+        key = ("new" if price == AUDIT_PRICE and at >= new_since
+               else "old" if price == AUDIT_PRICE_OLD and old_since <= at < datetime.fromisoformat(AUDIT_OWNER_CHOICE_SINCE) else None)
         if key:
             out[key]["letters"] += 1
             out[key]["replies"] += int(replied(p))
@@ -312,6 +315,9 @@ def fill_snapshot(proposal, gen, submitted_at=None) -> list:
     wrote = []
     sub = submitted_at if submitted_at is not None else getattr(proposal, "submitted_at", None)
     sent_price = audit_price_offered(getattr(proposal, "sent_text", None), sub)
+    chosen = getattr(gen, "audit_price", None)
+    if chosen and re.search(r"\$\s?" + f"{int(chosen):,}".replace(",", ",?") + r"\b", str(getattr(proposal, "sent_text", None) or "")):
+        sent_price = int(chosen)                      # Task 25.5: the owner's own audit price for this client ($750) is in the letter
     values = {
         "audit_price": sent_price if sent_price is not None else getattr(gen, "audit_price", None),
         "fit_override": getattr(gen, "fit_override", None),

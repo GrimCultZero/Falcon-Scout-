@@ -14,6 +14,9 @@
 //    Extend or trim the list here; the prompt and the tests read it from this constant.
 // 2. COMPETITION: a client who is already interviewing anyone (even one or two), or a pool of 50+ applicants,
 //    caps the score. Our own reply rate at 50+ applicants is about 2%, against about 20% at 20-49.
+//    Task 25.1 (owner, 2026-12-29): a shortlist (3+) or a crowd (50+) is never APPLY. Job 30568 stayed APPLY 7 with 4
+//    interviewing because the old ceiling was 7 and 7 is already APPLY. Ceilings: 1-2 -> 8, 3-4 -> 6, 5-9 -> 5, 10+ -> 4,
+//    50+ applicants -> 6, 50+ AND 3+ interviewing -> 4. A ceiling of 6 or lower turns APPLY into MAYBE; 4 or lower is a SKIP.
 
 export const HIGH_RISK_UNVERIFIED_COUNTRIES = ['pakistan', 'nigeria', 'bangladesh', 'ghana']
 
@@ -57,14 +60,14 @@ export function competitionSignal(job) {
   let ceiling = null
   const cap = (n, why) => { ceiling = ceiling == null ? n : Math.min(ceiling, n); reasons.push(why) }
 
-  if (interviewing >= 10) cap(5, `client is already interviewing ${interviewing} candidates, the shortlist is closing`)
-  else if (interviewing >= 5) cap(6, `client is already interviewing ${interviewing} candidates, the funnel is heavily shortlisted`)
-  else if (interviewing >= 3) cap(7, `client is already interviewing ${interviewing} candidates, the funnel is filling`)
+  if (interviewing >= 10) cap(4, `client is already interviewing ${interviewing} candidates, the shortlist is closing`)
+  else if (interviewing >= 5) cap(5, `client is already interviewing ${interviewing} candidates, the funnel is heavily shortlisted`)
+  else if (interviewing >= 3) cap(6, `client is already interviewing ${interviewing} candidates, the funnel is filling`)
   else if (interviewing >= 1) cap(8, `client is already interviewing ${interviewing} candidate${interviewing === 1 ? '' : 's'}`)
 
   const crowded = applicants != null && applicants >= 50
-  if (crowded) cap(7, 'a crowded pool of 50+ applicants')
-  if (crowded && interviewing >= 3) cap(6, '50+ applicants AND an interview shortlist already forming')
+  if (crowded) cap(6, 'a crowded pool of 50+ applicants')
+  if (crowded && interviewing >= 3) cap(4, '50+ applicants AND an interview shortlist already forming')
 
   return { interviewing, applicants, crowded, ceiling, reasons }
 }
@@ -77,13 +80,55 @@ export function competitionFlags(job) {
   const n = sig.interviewing
   const add = (show, note) => out.push({ show, note })
   const interviewing = `Client is already interviewing ${n} candidate${n === 1 ? '' : 's'}.`
-  if (n >= 10) add(interviewing, 'The shortlist is closing: cap verdict at MAYBE, -4 points, score at most 5')
-  else if (n >= 5) add(interviewing, 'The funnel is heavily shortlisted: cap verdict at MAYBE, -3 points, score at most 6')
-  else if (n >= 3) add(interviewing, 'The funnel is filling: -2 points, score at most 7')
+  if (n >= 10) add(interviewing, 'The shortlist is closing: verdict SKIP, -4 points, score at most 4')
+  else if (n >= 5) add(interviewing, 'The funnel is heavily shortlisted: cap verdict at MAYBE, -3 points, score at most 5')
+  else if (n >= 3) add(interviewing, 'The funnel is filling: cap verdict at MAYBE, -2 points, score at most 6')
   else if (n >= 1) add(interviewing, 'Someone is already ahead: -1 point, score at most 8')
-  if (sig.crowded) add('Crowded: 50+ applicants (your reply rate there is about 2%).', '-1 point, score at most 7 (our own reply rate at 50+ is about 2%, against about 20% at 20-49)')
-  if (sig.crowded && n >= 3) add('50+ applicants and a shortlist already forming.', 'Cap verdict at MAYBE, score at most 6')
+  if (sig.crowded) add('Crowded: 50+ applicants (your reply rate there is about 2%).', 'Cap verdict at MAYBE, -1 point, score at most 6 (our own reply rate at 50+ is about 2%, against about 20% at 20-49)')
+  if (sig.crowded && n >= 3) add('50+ applicants and a shortlist already forming.', 'Verdict SKIP, score at most 4')
   return out
+}
+
+/** The verdict a ceiling allows: 4 or lower is a SKIP, 6 or lower is never an APPLY (Task 25.1). A SKIP stays a SKIP. */
+export function verdictUnderCeiling(verdict, ceiling) {
+  if (ceiling == null) return verdict
+  if (ceiling <= 4) return 'SKIP'
+  return ceiling <= 6 && String(verdict || '').toUpperCase() === 'APPLY' ? 'MAYBE' : verdict
+}
+
+/** "4 candidates interviewing", "50+ applicants": the short reasons for the "was 7, now 6" line (Task 25.2). */
+export function competitionShort(job) {
+  const sig = competitionSignal(job)
+  const out = []
+  if (sig.interviewing >= 1) out.push(`${sig.interviewing} candidate${sig.interviewing === 1 ? '' : 's'} interviewing`)
+  if (sig.crowded) out.push('50+ applicants')
+  return out.join(', ')
+}
+
+/** Task 25.2: the ceiling of the CURRENT stored counts applied to an already stored score, without an AI call.
+ *  Returns the changed analysis (with `recap`: was / now / why), or null when nothing changes. Never raises a score.
+ *  `was` stays the first score when a second refresh lowers it again. */
+export function recapScore(analysis, job, now = new Date()) {
+  if (!analysis || typeof analysis !== 'object' || !job) return null
+  const score = Number(analysis.score)
+  const sig = competitionSignal(job)
+  if (sig.ceiling == null || analysis.score == null || !Number.isFinite(score)) return null
+  const next = Math.min(score, sig.ceiling)
+  const verdict = verdictUnderCeiling(analysis.verdict, sig.ceiling)
+  if (next === score && verdict === analysis.verdict) return null
+  const prev = analysis.recap && typeof analysis.recap === 'object' ? analysis.recap : null
+  const recap = { was: prev ? prev.was : score, was_verdict: prev ? prev.was_verdict : (analysis.verdict || null), now: next, verdict,
+    why: competitionShort(job), interviewing: sig.interviewing, applicants: (job && job.proposals) ?? null, at: now.toISOString() }
+  return { ...analysis, score: next, verdict, recap }
+}
+
+/** "was 7, now 6: 4 candidates interviewing"; when only the verdict moved: "was APPLY 6, now MAYBE 6: ...". */
+export function recapText(recap) {
+  if (!recap) return ''
+  const same = Number(recap.was) === Number(recap.now)
+  const a = same ? `${recap.was_verdict || ''} ${recap.was}`.trim() : recap.was
+  const b = same ? `${recap.verdict || ''} ${recap.now}`.trim() : recap.now
+  return `was ${a}, now ${b}: ${recap.why}`
 }
 
 export const PAYMENT_UNVERIFIED_SHOW = 'Payment not verified: ask the client to verify before accepting a contract.'
@@ -117,11 +162,19 @@ export function applyClientRiskGuards(parsed, job, { skipCeiling = false } = {})
 
   const sig = competitionSignal(job)
   const score = Number(parsed.score)
-  if (!skipCeiling && sig.ceiling != null && Number.isFinite(score) && score > sig.ceiling) {
-    const verdict = (sig.ceiling <= 6 && parsed.verdict === 'APPLY') ? 'MAYBE' : parsed.verdict
-    parsed = { ...parsed, score: sig.ceiling, verdict }
-    addFlag(`Score capped at ${sig.ceiling}/10: ${sig.reasons.join('; ')}.`)
-    events.push('competition-ceiling')
+  if (!skipCeiling && sig.ceiling != null) {
+    // 25.1: the verdict follows the ceiling even when the model already scored at or under it (APPLY 6 is a MAYBE).
+    const over = Number.isFinite(score) && score > sig.ceiling
+    const verdict = verdictUnderCeiling(parsed.verdict, sig.ceiling)
+    if (over) {
+      parsed = { ...parsed, score: sig.ceiling, verdict }
+      addFlag(`Score capped at ${sig.ceiling}/10: ${sig.reasons.join('; ')}.`)
+      events.push('competition-ceiling')
+    } else if (verdict !== parsed.verdict) {
+      parsed = { ...parsed, verdict }
+      addFlag(`${verdict}: ${sig.reasons.join('; ')}.`)
+      events.push('competition-verdict')
+    }
   }
   return { parsed: { ...parsed, flags }, events }
 }

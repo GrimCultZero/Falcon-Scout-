@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, memo } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useSyncExternalStore, memo } from 'react'
 import { geoVerdict, geoPromptValue } from '../lib/geoEvidence'
 import { testWeekActive, priceEvidence, testWeekRateLine, testWeekFlags, testWeekPromptBlock, testWeekGuard } from '../lib/priceEvidence'
 import { analyserHintsBlock } from '../lib/analyserHints'
@@ -25,6 +25,12 @@ import { ladderView, agoText, previewCheck, PREVIEW_CHARS, PREVIEW_MIN_SPECIFIC 
 import { cleanupNotes, casesAlreadyNamedNote, stripNotAgencyClaims, postingAsksSeoPlan } from '../lib/letterCleanup'   // Task 23
 import { classifyAdsIntent, adsIntentNote, intentBlocksAudit, openCartMislabeledAsPlatform as _openCartMislabeled, PPC_AUDIT_PRICE, PPC_AUDIT_FEE_FACT, auditPriceStated, staleAuditPrice, classifyPostingInstructions, requiredStartPhrase, postingInstructionsNote, applyPostingInstructions, LETTERS_V2_RULES, CORRECT_WRITING_RULE, agencyReplacementNote, usdCurrencyNote, lettersV2Checks, rateFloorFor, postingRateBelowFloor, subFloorRateNote, SUB_FLOOR_RATE_RULE, isCaseIntroSentence, caseLeadInFor, CASE_LEADINS_PLURAL, vaguePostingNote, postingScopeItems, scopeItemsNote, buildPostingNote, postingAsksHourlyRate, CHATBOT_SETUP_FACT, ARTEM_HOURLY_RATES_FACT, WEB_DEV_PRICING_FACT, SHOPIFY_LIVE_STORES, previewBoxText, previewWarnings, PREVIEW_BOX_CHARS } from '../lib/lettersV2'
 import { fitWarnings, fitWarningCodes, CONNECTS_DAILY_LIMIT } from '../lib/fitWarnings'
+import { clientAuditBudget, clientBudgetNote, chosenAuditPrice, applyAuditPrice, feesWithAuditPrice, monthsAfterAudit, pricesNote, sequenceNote, proofNote, proofNotOnRecord, proofNotOnRecordText, budgetChecks, dropChosenPrice, usd } from '../lib/clientBudget'   // Task 25.5
+import { recapScore, recapText } from '../lib/clientRisk'   // Task 25.2
+import { isApplied } from '../lib/appliedState'
+import { ownerWork } from '../lib/ownerWork'   // Task 25.3
+import { connectsToday as connectsTodayStore } from '../lib/connectsToday'
+import { useAppliedProposal, AppliedBanner, MarkApplied, APPLY_EVENT } from './AppliedBanner'   // Task 25.7
 import { firstLineRule, buildShortReplyPrompt, shortScreeningBlock, shortReplyChecks, screeningAnswersTooLong, cleanObservation, replyBody, wordCount, OBSERVATION_PROMPT } from '../lib/shortReply'
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -920,6 +926,7 @@ function JobDetail({
   const [bidsMsg, setBidsMsg] = useState('')
   // Task 24.2: the analysis on screen, so the fit panel beside it sees the analyser's must_have_misses at once
   const [shownAnalysis, setShownAnalysis] = useState(null)   // { jobId, analysis }
+  const appliedProposal = useAppliedProposal(job)   // Task 25.7: the sent proposal of this job, or null
   // Snapshot of job.boost_bids_captured_at taken when "Update bids" is clicked.
   // Lets us confirm success by observing the timestamp advance (via the App-level
   // rapid-poll re-fetch) even if the extension's BIDS_UPDATED notification never
@@ -1120,6 +1127,8 @@ function JobDetail({
           <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text)', lineHeight: 1.35, marginBottom: 12, fontFamily: 'var(--font-display)' }}>
             {job.title || 'Untitled'}
           </div>
+
+          <AppliedBanner proposal={appliedProposal} place="title" />
 
           {/* Header badges */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
@@ -1554,7 +1563,7 @@ function JobDetail({
         <Divider />
 
         {/* ══ PROPOSAL ═════════════════════════════════════════════════════ */}
-        <ProposalColumn job={job} bridgeReady={bridgeReady} droppedFiles={droppedFiles}
+        <ProposalColumn job={job} bridgeReady={bridgeReady} droppedFiles={droppedFiles} appliedProposal={appliedProposal}
           analysis={shownAnalysis && shownAnalysis.jobId === job?.id ? shownAnalysis.analysis : null}
           ahrefsResult={ahrefsResult} websiteText={websiteText}
           digitBombArmed={digitBombArmed} digitBombCaseId={digitBombCaseId} setDigitBombArmed={setDigitBombArmed} />
@@ -3447,6 +3456,11 @@ function _jobIntentFallback(job) {
   if (typeof raw === 'object') return raw
   try { return JSON.parse(raw) } catch (_) { return null }
 }
+// Task 25.5: the audit price the owner set for a job whose client stated a higher audit budget (jobId -> dollars). Nothing is
+// ever put here by the app itself: without his entry every letter keeps the standard price.
+const _auditPriceChoice = {}
+const _askText = (job) => [job?.title, job?.description_full || job?.description_snippet || job?.raw_message, job?.screening_questions].filter(Boolean).join('\n')
+const _auditPriceFor = (job) => _auditPriceChoice[job?.id] || null
 const _letterMeta = {}
 function _setLetterMeta(jobId, meta) { if (jobId != null) _letterMeta[jobId] = meta }
 function _recordGeneration(jobId, kind, text, model, bomb = null) {
@@ -3457,6 +3471,7 @@ function _recordGeneration(jobId, kind, text, model, bomb = null) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ job_id: jobId, kind, model: model || null, text, fired_checks: _getRunViolations(),
         ...(_letterMeta[jobId] || {}),
+        ...(_auditPriceChoice[jobId] ? { audit_price_chosen: _auditPriceChoice[jobId] } : {}),   // Task 25.5
         ...(bomb ? { digit_bomb_case: bomb.case, digit_bomb_score: bomb.score, style_variant: 'digit-bomb' } : {}) }),
     }).catch(() => {})
   } catch (_) {}
@@ -4192,7 +4207,7 @@ function InlineChat({ job, systemSuffix, extraContext, onMessagesChange, onRewor
         // the client's ask or by Artem's — never another number, never hourly for
         // ongoing Google Ads work. Artem's own explicit figure in this chat wins.
         effectiveSuffix += (effectiveSuffix ? '\n\n' : '') +
-          `ARTEM'S FIXED FEES — use exactly these whenever a price goes into the letter (the client asks for pricing, or Artem asks you to add it); never invent another figure: ${ARTEM_FIXED_FEES} If Artem names a different figure in this chat, use his.`
+          `ARTEM'S FIXED FEES — use exactly these whenever a price goes into the letter (the client asks for pricing, or Artem asks you to add it); never invent another figure: ${feesWithAuditPrice(ARTEM_FIXED_FEES, _auditPriceFor(job))} If Artem names a different figure in this chat, use his.`
         effectiveSuffix += '\n\n' + (_chatRequiredOpener
           ? `VERIFICATION PHRASE (KB #427): this posting asks the letter to start with "${_chatRequiredOpener}". Keep it as the very first words, exactly as written.`
           : 'VERIFICATION PHRASE (KB #427): this posting asks for NONE. A letter that opens with a lone capitalised code word ("SCALE", "BUILD") is an error copied from another posting\'s request: remove it, and if Artem asks about it, say exactly that.')
@@ -5116,6 +5131,22 @@ function AIAnalysisColumn({ job, hasEnrichment, bridgeReady, onEnrich, onAnalysi
     }
   }, [analysis, feedback, job?.id])
 
+  // Task 25.2: a fresh read of the job shows more people interviewing (or 50+ applicants) than the score was made on: the ceiling
+  // is applied to the stored score at once, without an AI call. It only ever lowers. A sent job is left alone.
+  useEffect(() => {
+    if (loading || job?.id == null || !job.last_analysis || isApplied(job.proposal_status)) return
+    const changed = recapScore(job.last_analysis, job)
+    if (!changed) return
+    setAnalysis(changed)
+    const value = { analysis: changed, feedback, enriched_at: job?.enriched_at || null }
+    cacheRef.current[job.id] = value
+    _lsSave('analysis', job.id, value)
+    fetch(`/jobs/${job.id}/analysis`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changed) }).catch(() => {})
+    window.dispatchEvent(new CustomEvent('falcon:recapped', { detail: { jobId: job.id, patch: { score: changed.score, verdict: changed.verdict,
+      recap: recapText(changed.recap), interviewing: job.interviewing ?? null, readAt: job.enriched_at || null } } }))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job?.id, job?.enriched_at, job?.interviewing, job?.proposals, job?.last_analysis_at, job?.proposal_status, loading])
+
   // "Share with Claude" hook — when the header button dispatches the event,
   // contribute this column's state to the snapshot collector object on event.detail.
   useEffect(() => {
@@ -5191,6 +5222,7 @@ function AIAnalysisColumn({ job, hasEnrichment, bridgeReady, onEnrich, onAnalysi
       onEnrich()
       return
     }
+    const _endWork = ownerWork.begin('Analyse')   // Task 25.3: the catch-up scan waits before its next job
     setLoading(true)
     setError(null)
     setAnalysis(null)
@@ -5248,6 +5280,7 @@ function AIAnalysisColumn({ job, hasEnrichment, bridgeReady, onEnrich, onAnalysi
     } catch (e) {
       setError(e.message)
     } finally {
+      _endWork()
       setLoading(false)
     }
   }
@@ -5319,6 +5352,7 @@ function AIAnalysisColumn({ job, hasEnrichment, bridgeReady, onEnrich, onAnalysi
               <span style={{ fontSize: 20, fontWeight: 800, color: verdictColor[analysis.verdict] }}>{analysis.score}/10</span>
             </div>
             <div style={{ fontSize: 13, fontWeight: 700, color: verdictColor[analysis.verdict], marginBottom: 6 }}>{analysis.verdict}</div>
+            {analysis.recap && <div data-testid="score-recap" style={{ fontSize: 12, fontWeight: 700, color: '#d97706', marginBottom: 6 }}>{recapText(analysis.recap)}</div>}
             <div style={{ fontSize: 11, color: 'var(--text2)', lineHeight: 1.5 }}>{analysis.summary}</div>
             {/* Key points (owner, 2026-11-24): the few things that most decide the verdict, most important first.
                 Absent on analyses cached before this field existed: nothing is drawn then. */}
@@ -6126,10 +6160,37 @@ function FitPanel({ job, warnings, overridden, onOverride, todaySpent, plannedBi
   )
 }
 
+// Task 25.5: what the client's own posting asks for that the owner must decide or know BEFORE Generate. A note, never a block.
+function ClientAsks({ budget, proof, price, onPrice }) {
+  if (!budget && !proof) return null
+  const chosen = budget ? chosenAuditPrice(budget, price) : null
+  return (
+    <div data-testid="client-asks" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', borderRadius: 6, fontSize: 12, lineHeight: 1.5, border: '1px solid #00c8d4', background: 'rgba(0,200,212,0.07)', color: 'var(--text)' }}>
+      {budget && (
+        <div data-testid="client-budget">
+          <b>{clientBudgetNote(budget)}</b>
+          <label style={{ display: 'flex', gap: 5, alignItems: 'center', marginTop: 4 }}>
+            Audit price in the letter: $
+            <input data-testid="client-budget-price" type="number" min="1" value={price ?? String(budget.standard)} onChange={(e) => onPrice(e.target.value)} style={{ width: 80, fontSize: 12, padding: '2px 5px', border: '1px solid var(--text3)', borderRadius: 4 }} />
+            <span data-testid="client-budget-used" style={{ color: 'var(--text3)', fontSize: 11 }}>{chosen === budget.standard ? 'your standard price' : `the next letter uses ${usd(chosen)}`}</span>
+          </label>
+        </div>
+      )}
+      {proof && <div data-testid="proof-not-on-record"><b>{proof}</b> The letter will not claim one.</div>}
+    </div>
+  )
+}
+
 function ProposalColumn({
   job, bridgeReady = false, droppedFiles = [], ahrefsResult = null, websiteText = null,
-  digitBombArmed = false, digitBombCaseId = '', setDigitBombArmed, analysis = null,
+  digitBombArmed = false, digitBombCaseId = '', setDigitBombArmed, analysis = null, appliedProposal = null,
 }) {
+  // Task 25.7: once applied, the column shows what was sent; writing again is one small link away.
+  // The job itself says so first; the proposal (banner line, letter) follows a moment later, and Generate never flashes in between.
+  const applied = !!appliedProposal || isApplied(job?.proposal_status)
+  const [writeAnother, setWriteAnother] = useState(false)
+  useEffect(() => { setWriteAnother(false) }, [job?.id, appliedProposal?.id])
+  const locked = applied && !writeAnother
   // Same enrichment check the JobDetail/AnalysisColumn use — gate cached
   // cover-letter output behind this so a stale proposal from a previous
   // enrichment state doesn't appear on a now-un-enriched job.
@@ -6193,7 +6254,7 @@ function ProposalColumn({
   //                fixed $700 first month / $600 a month (job 17799, 2026-10-09:
   //                the chat wrote "$30/hr or $1,500/month"). A note, not a
   //                rewrite — a figure Artem chose on purpose stays his.
-  const _liveOffStandardFee = proposal ? findOffStandardOngoingFee(proposal, { postingText: _postingForNotes }) : null
+  const _liveOffStandardFee = proposal ? findOffStandardOngoingFee(proposal, { postingText: _postingForNotes, allowed: _auditPriceFor(job) ? monthsAfterAudit(_auditPriceFor(job), 2) : [] }) : null
   // Numbered application questions in the posting: which numbers the letter answers, and the facts NOT on record that
   // the owner has to supply (the letter says nothing about them). A note, never a block.
   const _screening = screeningFromJob(job, job?.description_full || job?.description_snippet || job?.raw_message || '')
@@ -6214,18 +6275,29 @@ function ProposalColumn({
   useEffect(() => { setShortObservation(''); setShortOpen(false) }, [job?.id])
   // Task 22.2 / 22.3: the fit panel. /fit/stats gives the live "50+ applicants" figures, /connects/today the Kyiv day.
   const [fitStats, setFitStats] = useState(null)
-  const [connectsToday, setConnectsToday] = useState(null)
+  const connectsToday = useSyncExternalStore(connectsTodayStore.subscribe, connectsTodayStore.get)   // Task 25.7: one value with the header chip
+  // Task 25.5: the client's stated audit budget and the proof that is not on record
+  const _asks = useMemo(() => { const t = _askText(job); return { budget: clientAuditBudget(t), proof: proofNotOnRecordText(proofNotOnRecord(t)) } },
+    [job?.id, job?.title, job?.description_full, job?.description_snippet, job?.screening_questions])
+  const [auditPriceTyped, setAuditPriceTyped] = useState(null)
+  useEffect(() => { setAuditPriceTyped(_auditPriceChoice[job?.id] != null ? String(_auditPriceChoice[job.id]) : null) }, [job?.id])
+  const _onAuditPrice = (v) => {
+    setAuditPriceTyped(v)
+    const n = chosenAuditPrice(_asks.budget, v)
+    if (_asks.budget && n !== _asks.budget.standard) _auditPriceChoice[job.id] = n
+    else delete _auditPriceChoice[job.id]
+  }
   const [fitOverridden, setFitOverridden] = useState(false)
   const [plannedBid, setPlannedBidState] = useState(null)
   useEffect(() => {
     let live = true
     setFitOverridden(!!_fitOverride[job?.id]); setPlannedBidState(_plannedBid[job?.id] ?? null)
     fetch('/fit/stats').then(r => (r.ok ? r.json() : null)).then(d => { if (live && d) setFitStats(d.crowded || null) }).catch(() => {})
-    fetch('/connects/today').then(r => (r.ok ? r.json() : null)).then(d => { if (live && d) setConnectsToday(d) }).catch(() => {})
+    connectsTodayStore.load()
     return () => { live = false }
   }, [job?.id])
-  const _fitWarnings = useMemo(() => fitWarnings(job, { stats: fitStats, todaySpent: connectsToday?.spent, plannedBid, analysis }),
-    [job?.id, job?.proposals, job?.enriched_at, job?.description_full, job?.description_snippet, job?.hourly_rate_max, job?.geo_restriction, job?.connects_required, fitStats, connectsToday?.spent, plannedBid, analysis])
+  const _fitWarnings = useMemo(() => applied ? [] : fitWarnings(job, { stats: fitStats, todaySpent: connectsToday?.spent, plannedBid, analysis }),
+    [job?.id, job?.proposals, job?.enriched_at, job?.description_full, job?.description_snippet, job?.hourly_rate_max, job?.geo_restriction, job?.connects_required, fitStats, connectsToday?.spent, plannedBid, analysis, applied])
   const _fitBlocked = _fitWarnings.some((w) => !w.soft) && !fitOverridden   // 24.7: a soft warning blocks nothing
   const _fitMeta = () => {
     const codes = fitWarningCodes(_fitWarnings)
@@ -6457,6 +6529,15 @@ function ProposalColumn({
     return () => { cancelled = true }
   }, [job?.id])
 
+  // Task 25.7: a send recorded while the job is open (or a status changed in Outcomes) reaches the Outcome fields too.
+  useEffect(() => {
+    if (!appliedProposal || appliedProposal.job_id !== job?.id) return
+    setSavedProposal(appliedProposal)
+    setStatusValue(appliedProposal.status || 'sent')
+    setReplyText(appliedProposal.client_reply_text || '')
+    setNotesText(appliedProposal.notes || '')
+  }, [appliedProposal, job?.id])
+
   // Continuously persist the proposal draft to localStorage as the user edits
   // it (so a page refresh mid-typing doesn't lose work). Skip when there's a
   // DB-saved proposal — that's the source of truth.
@@ -6515,6 +6596,8 @@ function ProposalColumn({
       return
     }
     generatingRef.current = true
+    const _endWork = ownerWork.begin('Generate')   // Task 25.3: the catch-up scan waits before its next job
+    if (applied) setWriteAnother(true)              // 25.7: asked for from the chat; the sent record itself is not touched
 
     // If not explicitly passed, pull the latest chat transcript so any "Redo" picks up the user's notes.
     const adjustments = typeof adjustmentsArg === 'string'
@@ -7228,6 +7311,7 @@ function ProposalColumn({
       // line (+ agency replacement), D the one checkable proof line. Sent NEXT TO jobContext, never inside
       // it: jobContext is also regex-tested further down (the regulated-niche strip, the check block's job
       // classification), and this block names "Google Ads audit" / "technical SEO audit" on every job.
+      const _pricesNote = pricesNote(_askText(job), { asksRate: _postingAsksRate, ongoing: wantsOngoingWork })
       const _lettersV2Block = [
         postingInstructionsNote(_postingInstr),
         LETTERS_V2_RULES,
@@ -7238,6 +7322,7 @@ function ProposalColumn({
         buildPostingNote(`${job.title || ''}\n${fullDescription}`),   // 20.3 / 20.4 / 20.7: a build headline: no unasked audit, a build proof, no unasked build price
         adsIntentNote(classifyAdsIntent(`${job.title || ''}\n${fullDescription}`, { fallback: _jobIntentFallback(job) })),   // 22.4: the offer matches what the client buys
         cleanupNotes(`${job.title || ''}\n${fullDescription}`, { openerCaseId: _digitBombCase ? _digitBombCase.id : null }),   // Task 23: who does the work, the case limit, one offer
+        sequenceNote(_askText(job)), proofNote(_askText(job)), _pricesNote,   // Task 25.5: the client's order, the proof not on record, prices as lines
       ].filter(Boolean).join('\n\n')
 
       // Is there FIRST-PARTY evidence about the client's own site in this prompt?
@@ -10036,6 +10121,10 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       // three preview warnings on the first ~200 characters. Outside the KB-rules block on purpose: they run
       // even when no KB rule is active. The recent openers come from GET /letters/recent-openers (the owner's
       // last 20 sent letters, else generations); a failed fetch only skips previewRepeatsRecent.
+      // Task 25.5: the owner's audit price goes in here, after every guard that knows only the standard one, and before the checks
+      if (_auditPriceChoice[_jobIdAtCallTime]) {
+        text = applyAuditPrice(text, { kind: clientAuditBudget(_askText(job))?.kind || 'ppc', price: _auditPriceChoice[_jobIdAtCallTime] })
+      }
       try {
         let _recent = []
         try {
@@ -10044,7 +10133,8 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         } catch (_) { /* no recent openers: previewRepeatsRecent is skipped */ }
         const _pv = previewWarnings(text, { title: job?.title || '', description: fullDescription, recent: _recent,
           phrases: _postingInstr.readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase) })
-        const _v2 = [...lettersV2Checks(text, { postingText: `${job?.title || ''}\n${fullDescription}`, standard: true, screeningAnswers: !!(inlineScreening || applicationChecklist), intentFallback: _jobIntentFallback(job) }), ..._pv.codes]
+        const _v2 = [...lettersV2Checks(text, { postingText: `${job?.title || ''}\n${fullDescription}`, standard: true, screeningAnswers: !!(inlineScreening || applicationChecklist), intentFallback: _jobIntentFallback(job) }), ..._pv.codes, ...budgetChecks(text, { postingText: _askText(job), priceLines: !!_pricesNote })]
+          .filter((c, _i, all) => dropChosenPrice(all, _auditPriceChoice[_jobIdAtCallTime]).includes(c))
         if (_v2.length) {
           console.warn(`[Falcon] Letters v2 checks (record-only): ${_v2.join(', ')}`)
           _recordViolations('generator', job?.id, _v2)
@@ -10074,6 +10164,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
     } catch (e) {
       if (!_isStaleGenerate()) setProposal(`Error generating cover letter: ${e.message}`)
     } finally {
+      _endWork()
       setLoading(false)
       generatingRef.current = false
     }
@@ -10091,6 +10182,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       return
     }
     generatingRef.current = true
+    const _endWork = ownerWork.begin('Short reply')
     setLoading(true)
     setFeedback(null)
     setRuleFlags([])
@@ -10120,7 +10212,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         }
       } catch (_) { /* the facts block still binds */ }
       const p = buildShortReplyPrompt({ title: job.title || '', postingText, rule, observation, instr, hourlyMax: job.hourly_rate_max, intentFallback: _jobIntentFallback(job),
-        facts: `\n\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}`, kbRules, screeningBlock: shortScreeningBlock(sq) })
+        facts: `\n\n${buildArtemFactsBlock(titleDesc)}${renderCaseFactsBlock()}${[sequenceNote(_askText(job)), proofNote(_askText(job))].filter(Boolean).map(n => `\n\n${n}`).join('')}`, kbRules, screeningBlock: shortScreeningBlock(sq) })
       const res = await fetch('/claude', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -10182,6 +10274,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       if (_pi.inserted.length) _recordViolations('generator', job?.id, ['readCheckInserted'])
       if (_pi.needsOwner.length) _recordViolations('generator', job?.id, ['readCheckNeedsOwner'])
       text = _gcShadow(text, job)
+      if (_auditPriceChoice[_jobIdAtCallTime]) text = applyAuditPrice(text, { kind: clientAuditBudget(_askText(job))?.kind || 'ppc', price: _auditPriceChoice[_jobIdAtCallTime] })   // Task 25.5
       // record-only checks: Letters v2 (C / D / F) and the Short reply shape (B / E)
       let _recent = []
       try {
@@ -10194,7 +10287,8 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         ...previewWarnings(text, { title: job.title || '', description: postingText, recent: _recent, phrases: _phr }).codes,
         ...shortReplyChecks(text, { postingText: titleDesc, rule }),
         ...(screeningAnswersTooLong(text).length ? ['screeningAnswerTooLong'] : []),
-      ]
+        ...budgetChecks(text, { postingText: _askText(job) }),
+      ].filter((c, _i, all) => dropChosenPrice(all, _auditPriceChoice[_jobIdAtCallTime]).includes(c))
       if (_codes.length) _recordViolations('generator', job?.id, _codes)
       console.log(`[Falcon] Short reply: rule ${rule}, observation ${observation ? 'owner' : 'generated'}, ${wordCount(replyBody(text))} words in the reply body, checks: ${_codes.join(', ') || 'none'}`)
       setRuleFlags(_getRunViolations().filter(n => !_INFO_ONLY_CODES.has(n)))
@@ -10212,6 +10306,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
     } catch (e) {
       if (!_isStale()) setProposal(`Error generating cover letter: ${e.message}`)
     } finally {
+      _endWork()
       setLoading(false)
       generatingRef.current = false
     }
@@ -10287,6 +10382,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         window.dispatchEvent(new CustomEvent('cockpit:enrich', { detail: { url: getUpworkUrl(job, { forEnrichment: true }) } }))
       }
     } catch (_) {}
+    window.dispatchEvent(new CustomEvent(APPLY_EVENT, { detail: { jobId: job.id } }))   // 25.7: watch for the recorded send
     const url = getUpworkUrl(job, { forApply: true })
     const reduced = (typeof window !== 'undefined' && window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -10297,12 +10393,12 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
   }
 
   // Save proposal to /proposals for outcome tracking (Outcomes tab)
-  const saveToKB = async () => {
-    if (!job?.id || !proposal.trim()) {
+  const saveToKB = async ({ keepText = false } = {}) => {
+    if (!job?.id || (!keepText && !proposal.trim())) {
       setSaveMsg({ kind: 'err', text: 'Nothing to save' })
       return
     }
-    const _sendText = _cleanForSend(proposal)
+    const _sendText = keepText ? null : _cleanForSend(proposal)
     setSaving(true)
     setSaveMsg(null)
     try {
@@ -10310,7 +10406,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       const url = isUpdate ? `/proposals/${savedProposal.id}` : '/proposals'
       const method = isUpdate ? 'PUT' : 'POST'
       const body = isUpdate ? {
-        sent_text: _sendText,
+        ...(keepText ? {} : { sent_text: _sendText }),   // 25.7: the applied view saves status / reply / notes only
         status: statusValue,
         client_reply_text: replyText || null,
         notes: notesText || null,
@@ -10331,6 +10427,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       const saved = await res.json()
       setSavedProposal(saved)
       setStatusValue(saved.status || statusValue)
+      if (isApplied(saved.status)) window.dispatchEvent(new CustomEvent('falcon:proposal-recorded', { detail: { jobId: job.id } }))   // 25.7
       // Clear unsaved draft cache since it's now persisted
       delete proposalCacheRef.current[job.id]
       _lsRemove('proposalDraft', job.id)
@@ -10355,6 +10452,51 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
     expired: '#9ca3af', withdrawn: '#6b7280',
   }
 
+  const _outcomePanel = (
+            <div style={{ marginTop: 6, padding: 14, background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>▸ Outcome</div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <label style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 50 }}>Status</label>
+                <select
+                  value={statusValue}
+                  onChange={e => setStatusValue(e.target.value)}
+                  style={{ flex: 1, background: '#fff', border: '1px solid var(--border2)', borderRadius: 4, padding: '5px 8px', fontSize: 11, fontFamily: 'inherit', color: 'var(--text)', cursor: 'pointer' }}
+                >
+                  {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: 4 }}>Client Response (paste here when it arrives)</label>
+                <textarea
+                  value={replyText}
+                  onChange={e => setReplyText(e.target.value)}
+                  placeholder="Paste the client's response here..."
+                  style={{ width: '100%', minHeight: 70, background: '#fff', border: '1px solid var(--border2)', borderRadius: 4, padding: '8px 10px', fontSize: 11, color: 'var(--text)', fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical', outline: 'none', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: 4 }}>Notes</label>
+                <textarea
+                  value={notesText}
+                  onChange={e => setNotesText(e.target.value)}
+                  placeholder="What you'd want to remember about this cover letter / why it did or didn't land..."
+                  style={{ width: '100%', minHeight: 50, background: '#fff', border: '1px solid var(--border2)', borderRadius: 4, padding: '8px 10px', fontSize: 11, color: 'var(--text)', fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical', outline: 'none', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ fontSize: 10, color: 'var(--text3)', fontStyle: 'italic' }}>
+                {locked ? '' : 'Click "Update in Outcomes" above to persist status / response / notes changes.'}
+                {locked && (
+                  <button data-testid="save-outcome" className="btn-secondary" disabled={saving} onClick={() => saveToKB({ keepText: true })} style={{ padding: '3px 12px', fontSize: 11 }}>{saving ? 'Saving…' : '↻ Update in Outcomes'}</button>
+                )}
+                {locked && saveMsg && <span style={{ marginLeft: 8, color: saveMsg.kind === 'ok' ? '#00b060' : '#ef4444' }}>{saveMsg.text}</span>}
+              </div>
+            </div>
+  )
+
   return (
     <div data-col-id="proposal" style={{ flex: 1, overflow: 'hidden', minWidth: '15%', display: 'flex', flexDirection: 'column' }}>
       {/* Cover letter section — flex: 1 so it fills the column above the chat.
@@ -10363,12 +10505,34 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 12, overflowAnchor: 'none' }}>
 
+      {/* Task 25.7: applied. The banner stays on top; the sent letter is read-only; everything that writes or sends steps back. */}
+      {applied && <AppliedBanner proposal={appliedProposal} place="panel" />}
+      {applied && writeAnother && (
+        <button data-testid="back-to-sent" className="btn-ghost" onClick={() => setWriteAnother(false)} style={{ alignSelf: 'flex-start', padding: '1px 8px', fontSize: 11 }}>← Back to the sent letter</button>
+      )}
+      {locked && (
+        <div data-testid="applied-view" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {connectsToday && <div data-testid="applied-connects" style={{ fontSize: 11, color: 'var(--text3)' }}>Connects today: {connectsToday.spent} / {connectsToday.limit}</div>}
+          <div data-testid="sent-letter" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: '12px 14px', fontSize: 12.5, lineHeight: 1.65, color: 'var(--text)', userSelect: 'text' }}>
+            {!appliedProposal ? 'Applied. Reading the sent proposal...' : appliedProposal.sent_text && appliedProposal.sent_text !== '(submitted via Upwork)' ? appliedProposal.sent_text : 'The text of the sent letter was not recorded.'}
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <button data-testid="copy-sent" className="btn-primary" disabled={!appliedProposal} style={{ padding: '3px 14px', fontSize: 11 }}
+              onClick={() => { navigator.clipboard.writeText(appliedProposal.sent_text || ''); setCopied(true); setTimeout(() => setCopied(false), 2000) }}>{copied ? '✓ Copied!' : '⎘ Copy'}</button>
+            <button data-testid="write-another" onClick={() => setWriteAnother(true)}
+              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, color: 'var(--text3)', textDecoration: 'underline' }}>Write another version</button>
+          </div>
+        </div>
+      )}
+      {!applied && !loading && <MarkApplied job={job} connects={plannedBid ?? job?.connects_required ?? null} letter={proposal && !proposal.startsWith('Error generating') ? proposal : ''} />}
+      {!locked && hasEnrichment && !loading && <ClientAsks budget={_asks.budget} proof={_asks.proof} price={auditPriceTyped} onPrice={_onAuditPrice} />}
+
       {/* Task 22.2: a job that already has a letter keeps its warning above it; Redo / Rescan / Short reply wait for "Write anyway" too */}
       {proposal && hasEnrichment && !loading && _fitWarnings.length > 0 && (
         <FitPanel job={job} warnings={_fitWarnings} overridden={fitOverridden} onOverride={_onFitOverride}
           todaySpent={connectsToday?.spent} plannedBid={plannedBid} onPlannedBid={_onPlannedBid} />
       )}
-      {(!proposal || !hasEnrichment) && !loading && (
+      {!locked && (!proposal || !hasEnrichment) && !loading && (
         <>
           <p style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.6 }}>
             {hasEnrichment
@@ -10418,7 +10582,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         </>
       )}
 
-        {autoBombPreview && !digitBombArmed && (
+        {!locked && autoBombPreview && !digitBombArmed && (
           <div data-testid="auto-bomb-note" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: 'var(--text3)', marginTop: 6 }}>
             <span>{autoBombOff ? '💣 Digit Bomb: auto is off for this letter' : `💣 Digit Bomb: auto, case ${autoBombPreview.caseName}, match ${autoBombPreview.score}%`}</span>
             <button onClick={() => setAutoBombOff(o => !o)} className="btn-ghost" style={{ padding: '1px 8px', fontSize: 10.5 }}
@@ -10434,7 +10598,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
         </div>
       )}
 
-      {proposal && hasEnrichment && (
+      {!locked && proposal && hasEnrichment && (
         // flex: 1 + minHeight: 0 — the proposal block grows to fill whatever
         // vertical space the cover-letter section has, instead of sitting at
         // its natural ~280px height with blank space below. Dragging the
@@ -10599,48 +10763,10 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           )}
 
           {/* Outcome panel — visible only after first save */}
-          {savedProposal && (
-            <div style={{ marginTop: 6, padding: 14, background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>▸ Outcome</div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <label style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 50 }}>Status</label>
-                <select
-                  value={statusValue}
-                  onChange={e => setStatusValue(e.target.value)}
-                  style={{ flex: 1, background: '#fff', border: '1px solid var(--border2)', borderRadius: 4, padding: '5px 8px', fontSize: 11, fontFamily: 'inherit', color: 'var(--text)', cursor: 'pointer' }}
-                >
-                  {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: 4 }}>Client Response (paste here when it arrives)</label>
-                <textarea
-                  value={replyText}
-                  onChange={e => setReplyText(e.target.value)}
-                  placeholder="Paste the client's response here..."
-                  style={{ width: '100%', minHeight: 70, background: '#fff', border: '1px solid var(--border2)', borderRadius: 4, padding: '8px 10px', fontSize: 11, color: 'var(--text)', fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical', outline: 'none', boxSizing: 'border-box' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: 4 }}>Notes</label>
-                <textarea
-                  value={notesText}
-                  onChange={e => setNotesText(e.target.value)}
-                  placeholder="What you'd want to remember about this cover letter / why it did or didn't land..."
-                  style={{ width: '100%', minHeight: 50, background: '#fff', border: '1px solid var(--border2)', borderRadius: 4, padding: '8px 10px', fontSize: 11, color: 'var(--text)', fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical', outline: 'none', boxSizing: 'border-box' }}
-                />
-              </div>
-
-              <div style={{ fontSize: 10, color: 'var(--text3)', fontStyle: 'italic' }}>
-                Click "Update in Outcomes" above to persist status / response / notes changes.
-              </div>
-            </div>
-          )}
+          {savedProposal && _outcomePanel}
         </div>
       )}
+      {locked && savedProposal && _outcomePanel}
 
       </div>{/* end scrollable content */}
 
@@ -10651,7 +10777,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           the action row orphaned (as the user saw on zoom-out) is confusing.
           When the job becomes enriched again, the cached proposal + actions
           reappear together. */}
-      {proposal && hasEnrichment && (
+      {!locked && proposal && hasEnrichment && (
         <div style={{
           display: 'flex', gap: 8, flexWrap: 'wrap', flexShrink: 0,
           padding: '10px 20px',
@@ -10679,12 +10805,13 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             {copied ? '✓ Copied!' : '⎘ Copy'}
           </button>
           <button
-            onClick={saveToKB}
+            onClick={() => saveToKB()}
+            title={applied ? 'Replaces the sent letter recorded in Outcomes with the text above' : ''}
             disabled={saving || !proposal.trim()}
             className="btn-secondary"
             style={{ flex: 1, minWidth: 130, paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}
           >
-            {saving ? 'Saving…' : (savedProposal ? '↻ Update in Outcomes' : '✚ Save to Outcomes')}
+            {saving ? 'Saving…' : (applied ? '↻ Replace the sent letter' : savedProposal ? '↻ Update in Outcomes' : '✚ Save to Outcomes')}
           </button>
           <button data-testid="redo" onClick={() => generate(null, { ...(digitBombArmed ? { digitBombCaseId } : {}) })} disabled={_fitBlocked}
             title={_fitBlocked ? 'Read the fit warning above, then click "Write anyway"' : ''} className="btn-ghost" style={{ paddingTop: 2, paddingBottom: 2, paddingLeft: 10, paddingRight: 10, fontSize: 10.5 }}>
@@ -10744,7 +10871,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
           >{flagged ? '✓ 🚩' : '🚩'}</button>
         </div>
       )}
-      {proposal && hasEnrichment && !loading && shortReplyPanel}
+      {!locked && proposal && hasEnrichment && !loading && shortReplyPanel}
 
       </div>{/* end cover letter section */}
 
@@ -10792,6 +10919,7 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
             const _chatInstr = classifyPostingInstructions(_chatPost)
             const _chatPi = applyPostingInstructions(_blockPlaceholders(_gcShadow(repairDoubleParenOrphan(stripNotAgencyClaims(stripAdmissions(text).text).text).text, job), job, 'chat'), _chatInstr, { postingText: _chatPost })
             const _t = _chatPi.text
+            if (applied) setWriteAnother(true)   // 25.7: the new text is another version, not the sent one
             _recordGeneration(job?.id, 'chat', _t, SONNET_MODEL)
             setProposal(_t)
             // Task 7.4 (owner, 2026-11-23, job 25615): run the same deliverable
@@ -10819,7 +10947,8 @@ ${buildArtemFactsBlock(_postingTitleDesc)}${renderCaseFactsBlock()}`,
               ...lettersV2Checks(_t, { postingText: _chatPostingText, intentFallback: _jobIntentFallback(job) }),
               ...previewWarnings(_t, { title: job?.title || '', description: _chatPost, recent: recentOpeners,
                 phrases: _chatInstr.readChecks.filter(r => r.kind === 'phrase').map(r => r.phrase) }).codes,
-            ].filter(Boolean)
+              ...budgetChecks(_t, { postingText: _askText(job) }),
+            ].filter(Boolean).filter((c, _i, all) => dropChosenPrice(all, _auditPriceFor(job)).includes(c))
             if (_chatChecks.length) {
               console.warn(`[Falcon] chat: ${_chatChecks.length} deliverable check(s) fired: ${_chatChecks.join(', ')}`)
               _recordViolations('chat', job?.id, _chatChecks)
